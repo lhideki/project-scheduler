@@ -31,8 +31,9 @@ export {
 } from "../lib/i18n.js";
 
 export {
-  checkFieldShapes, analyzeIntegrity, findParentCycles, validateProjectData,
+  checkFieldShapes, analyzeIntegrity, findParentCycles, validateProjectData, isISODate,
   projectDependencyIssue, isBlockingProjectIssue,
 } from "../lib/projectValidation.js";
 
 export { expandRecurringTasks, occurrenceId, isOccurrenceTask } from "../lib/recurrence.js";
+export { forecastEffort } from "../lib/effortForecast.js";

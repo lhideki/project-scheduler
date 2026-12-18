@@ -72,6 +72,7 @@ CLI（`cli.mjs`）が担当する。**CLIはJSONファイルを一切書き換�
 ```
 node <CLI> validate <file> [--leveling on|off|auto]
 node <CLI> recalc   <file> [--leveling on|off|auto]
+node <CLI> forecast <file> --as-of YYYY-MM-DD
 node <CLI> plan     <original.json> <edited.json> [--reschedule] [--leveling on|off|auto]
 node <CLI> explain  <file> --task <taskId> [--leveling on|off|auto]
 ```
@@ -96,6 +97,11 @@ node <CLI> explain  <file> --task <taskId> [--leveling on|off|auto]
   なるため、`dependency-violation` は原則出ない。型エラー・ID重複・親子循環などは入力検証で拒否され、
   `schemaValid: false` と `issues[]` を返す（`scheduleChecks` は付かない）。読み込み後の日程計算に
   失敗した場合は `scheduleChecks.performed: false` と `reason` を返す。
+
+### `forecast <file> --as-of YYYY-MM-DD`
+指定日の進捗率から総工数・残工数と延長候補を返す。観測日、稼働日の数え方、
+除外条件、影響の確認方法は [schedule-forecast](../schedule-forecast/SKILL.md) を参照。
+工数を自動変更しない。選んだ候補の影響は `plan` で確認する。
 
 ### `recalc <file>`
 非破壊。現在のファイルの実効スケジュールを返す（アプリを開いた状態と一致）。

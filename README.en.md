@@ -146,6 +146,16 @@ The repository includes the `schedule-adjust` Skill for Claude Code. It reads an
 
 The included CLI (`.claude/skills/schedule-adjust/cli.mjs`) performs CPM recalculation, resource leveling, validation, and impact reporting. It requires Node.js 18 or later and no additional installation. The CLI itself does **not** overwrite JSON files. The Skill first reports the proposed changes, asks for approval, and writes them only after approval. Before writing, it saves the previous state in a `versions[]` snapshot that you can compare or restore in the app.
 
+### Estimate remaining effort
+
+Ask the included [schedule-forecast Skill](.claude/skills/schedule-forecast/SKILL.md) how much effort a task might need at its current pace. Supply the date the progress was measured. You can also run the read-only command directly.
+
+```shell
+node .claude/skills/schedule-adjust/cli.mjs forecast plan.json --as-of 2026-09-08
+```
+
+At 30% complete after six working days, a steady pace of one person-day per working day implies 20 person-days in total and 14 remaining. The estimate includes the start and reference dates when they are working days. It accounts for Japanese holidays and project calendar overrides. Check actual time spent, especially for part-time work. The Skill uses `plan` to show the effects of a proposed extension on successors and fixed milestones before asking for approval.
+
 ### Install the Skill
 
 When Claude Code is opened in this repository, `.claude/skills/schedule-adjust/` is available automatically as a project Skill. To use it elsewhere, install it as a Claude Code plugin:
