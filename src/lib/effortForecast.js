@@ -1,9 +1,6 @@
 import { isISODate } from "./projectValidation.js";
 import { isRecurringTask } from "./recurrence.js";
 
-// Match the precision accepted by the WBS effort field.
-const roundDays = value => Math.round(value * 100) / 100;
-
 /**
  * Read-only linear extrapolation through the end of asOf. This assumes one
  * person-day per project working day, not actual time tracking. Only saved
@@ -37,13 +34,19 @@ export function forecastEffort(tasks, asOf, cal, { leveling = false } = {}) {
     // A tiny progress fraction can overflow or exceed even the number of
     // calendar days expressible by the four-digit dates used in a plan.
     const calendarDaysLeft = (Date.parse("9999-12-31") - Date.parse(startDate)) / 86400000 + 1;
-    if (total > calendarDaysLeft) return { ...row, elapsedWorkdays, reason: "out-of-range" };
+    const plannedHundredths = Math.round(plannedDays * 100);
+    if (total > calendarDaysLeft || !Number.isSafeInteger(plannedHundredths)) {
+      return { ...row, elapsedWorkdays, reason: "out-of-range" };
+    }
 
-    const forecastTotalDays = roundDays(total);
-    const differenceDays = roundDays(total - plannedDays);
+    // Round once to WBS precision. Derive the difference and the remaining
+    // effort from the same displayed total, including at half-hundredths.
+    const totalHundredths = Math.round(elapsedWorkdays * 10000 / progress);
+    const forecastTotalDays = totalHundredths / 100;
+    const differenceDays = (totalHundredths - plannedHundredths) / 100;
     const forecast = {
-      ...row, elapsedWorkdays, forecastTotalDays, forecastRemainingDays: roundDays(total - elapsedWorkdays),
-      differenceDays,
+      ...row, elapsedWorkdays, forecastTotalDays, differenceDays,
+      forecastRemainingDays: (totalHundredths - elapsedWorkdays * 100) / 100,
     };
     if (leveling && task.assigneeId) return { ...forecast, reason: "capacity-review" };
     if (differenceDays <= 0) return { ...forecast, reason: "within-plan" };

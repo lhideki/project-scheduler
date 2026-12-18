@@ -6218,7 +6218,6 @@ function normalizeImportedProject(data, options = {}) {
 var DEFAULT_MERMAID_LABELS = MESSAGES[DEFAULT_LOCALE].mermaid;
 
 // src/lib/effortForecast.js
-var roundDays = (value) => Math.round(value * 100) / 100;
 function forecastEffort(tasks, asOf, cal, { leveling = false } = {}) {
   if (!isISODate2(asOf)) throw new RangeError("Invalid forecast date");
   const parents = new Set(tasks.map((task) => task.parentId));
@@ -6242,15 +6241,19 @@ function forecastEffort(tasks, asOf, cal, { leveling = false } = {}) {
     if (!elapsedWorkdays) return { ...row, reason: "no-workdays" };
     const total = elapsedWorkdays * 100 / progress;
     const calendarDaysLeft = (Date.parse("9999-12-31") - Date.parse(startDate)) / 864e5 + 1;
-    if (total > calendarDaysLeft) return { ...row, elapsedWorkdays, reason: "out-of-range" };
-    const forecastTotalDays = roundDays(total);
-    const differenceDays = roundDays(total - plannedDays);
+    const plannedHundredths = Math.round(plannedDays * 100);
+    if (total > calendarDaysLeft || !Number.isSafeInteger(plannedHundredths)) {
+      return { ...row, elapsedWorkdays, reason: "out-of-range" };
+    }
+    const totalHundredths = Math.round(elapsedWorkdays * 1e4 / progress);
+    const forecastTotalDays = totalHundredths / 100;
+    const differenceDays = (totalHundredths - plannedHundredths) / 100;
     const forecast = {
       ...row,
       elapsedWorkdays,
       forecastTotalDays,
-      forecastRemainingDays: roundDays(total - elapsedWorkdays),
-      differenceDays
+      differenceDays,
+      forecastRemainingDays: (totalHundredths - elapsedWorkdays * 100) / 100
     };
     if (leveling && task.assigneeId) return { ...forecast, reason: "capacity-review" };
     if (differenceDays <= 0) return { ...forecast, reason: "within-plan" };

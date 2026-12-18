@@ -42,6 +42,17 @@ describe("forecastEffort", () => {
     expect(single({ progress: 75 })).toMatchObject({ differenceDays: -2, recommendedDays: null, reason: "within-plan" });
   });
 
+  it("uses the rounded total for the difference and extension at half-hundredth boundaries", () => {
+    expect(single({ progress: 32, duration: 3.12 }, "2026-09-01")).toMatchObject({
+      forecastTotalDays: 3.13, forecastRemainingDays: 2.13, differenceDays: 0.01,
+      recommendedDays: 3.13, reason: "extension",
+    });
+    expect(single({ progress: 32, duration: 9.38 }, "2026-09-03")).toMatchObject({
+      forecastTotalDays: 9.38, forecastRemainingDays: 6.38, differenceDays: 0,
+      recommendedDays: null, reason: "within-plan",
+    });
+  });
+
   it("leaves groups, milestones, recurrence and resource-limited work out of the extension list", () => {
     const tasks = [
       { ...work, id: "group" }, { ...work, parentId: "group", assigneeId: "r" },
@@ -59,7 +70,7 @@ describe("forecastEffort", () => {
     [{ progress: 0 }, "not-started"], [{ progress: undefined }, "missing-progress"],
     [{ progress: 100 }, "completed"], [{ duration: 0 }, "no-effort"],
     [{ startDate: undefined }, "missing-start"], [{ startDate: "2026-09-09" }, "future-start"],
-    [{ progress: 1e-300 }, "out-of-range"],
+    [{ progress: 1e-300 }, "out-of-range"], [{ duration: 1e308 }, "out-of-range"],
   ])("does not extend %j (%s)", (change, reason) => {
     expect(single(change)).toMatchObject({ reason, recommendedDays: null });
     expect(single(change)).not.toHaveProperty("forecastTotalDays");
