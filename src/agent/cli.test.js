@@ -678,7 +678,7 @@ describe("recurrence-aware explain command", () => {
   });
 });
 
-describe("recurring occurrence status reports", () => {
+describe("read-only CLI reports", () => {
   const directories = [];
   afterEach(() => directories.splice(0).forEach(path => rmSync(path, { recursive: true, force: true })));
   const project = () => buildProjectExport([
@@ -692,8 +692,8 @@ describe("recurring occurrence status reports", () => {
       }, extension: "keep",
     },
   ], [], [], []);
-  function run(command, projects, opts = []) {
-    const directory = mkdtempSync(join(tmpdir(), "scheduler-occurrence-status-"));
+  function run(command, projects, opts = [], expectedStatus = 0) {
+    const directory = mkdtempSync(join(tmpdir(), "scheduler-report-"));
     directories.push(directory);
     const paths = projects.map((data, i) => {
       const path = join(directory, `project-${i}.json`);
@@ -701,11 +701,56 @@ describe("recurring occurrence status reports", () => {
       return path;
     });
     const result = spawnSync(process.execPath, [fileURLToPath(new URL("./cli.js", import.meta.url)), command, ...paths, ...opts], { encoding: "utf8" });
-    expect(result.status).toBe(0);
+    expect(result.status).toBe(expectedStatus);
     expect(result.stderr).toBe("");
     paths.forEach((path, i) => expect(readFileSync(path, "utf8")).toBe(JSON.stringify(projects[i])));
     return JSON.parse(result.stdout);
   }
+
+  it("forecasts without writeback and previews the selected effort with the existing plan command", () => {
+    const original = buildProjectExport([
+      { id: "build", name: "Build", parentId: null, order: 0, startDate: "2026-09-01", duration: 10, progress: 30 },
+      { id: "test", name: "Test", parentId: null, order: 1, duration: 2, progress: 0, predecessors: [{ id: "build", type: "FS", lag: 0 }] },
+      { id: "gate", name: "Gate", parentId: null, order: 2, duration: 0, progress: 0, milestone: true, milestoneMode: "fixed",
+        fixedDate: "2026-09-18", startDate: "2026-09-18", predecessors: [{ id: "test", type: "FS", lag: 0 }] },
+    ], [], [], [], false);
+    const report = run("forecast", [original], ["--as-of", "2026-09-08"]);
+    expect(report).toMatchObject({ ok: true, command: "forecast", asOf: "2026-09-08", blocked: false, leveling: false });
+    expect(report.tasks.map(row => row.recommendedDays)).toEqual([20, null, null]);
+    expect(report.tasks[0]).toMatchObject({ elapsedWorkdays: 6, forecastRemainingDays: 14, differenceDays: 10 });
+    expect(report).not.toHaveProperty("proposed");
+
+    const edited = structuredClone(original);
+    edited.tasks[0].duration = report.tasks[0].recommendedDays;
+    const plan = run("plan", [original, edited]);
+    expect(plan.blocked).toBe(false);
+    expect(plan.scheduleChanges.find(row => row.id === "test").schedFinish).toEqual({ from: "2026-09-16", to: "2026-10-05" });
+    expect(plan.dependencyIssues.before).toEqual([]);
+    expect(plan.dependencyIssues.after).toEqual([expect.objectContaining({
+      code: "fixed-milestone-overrun", actualDate: "2026-09-18", requiredDate: "2026-10-06",
+    })]);
+    expect(plan.proposed.tasks).toEqual(edited.tasks);
+    expect(plan.proposed.versions[0].rawTasks[0].duration).toBe(10);
+  });
+
+  it("uses calendar overrides and blocks integrity errors before recommending changes", () => {
+    const data = buildProjectExport([
+      { id: "task", name: "Task", order: 0, parentId: null, startDate: "2026-09-01", duration: 10, progress: 25 },
+    ], [], [], [], false);
+    data.calendarExceptions = [{ date: "2026-09-04", type: "holiday" }];
+    const args = ["--as-of", "2026-09-08"];
+    expect(run("forecast", [data], args).tasks[0]).toMatchObject({ elapsedWorkdays: 5, recommendedDays: 20 });
+    data.tasks[0].predecessors = [{ id: "task", type: "FS", lag: 0 }];
+    const blocked = run("forecast", [data], args);
+    expect(blocked.blocked).toBe(true);
+    expect(blocked).not.toHaveProperty("tasks");
+  });
+
+  it.each([[], ["--as-of"], ["--as-of", "2026-02-29"], ["--as-of", "2026-09-08", "--apply"]].map(args => [args]))(
+    "refuses missing or invalid forecast arguments %j", args => {
+      expect(run("forecast", [project()], args, 1)).toMatchObject({ ok: false });
+    },
+  );
 
   it.each(["off", "on"])("recalc and explain show effective status and finite counts with leveling %s", leveling => {
     const data = project();
