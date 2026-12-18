@@ -8,6 +8,7 @@ import { toISO, parseISO, cal_addDaysISO, isWeekend, nonWorkdaySegments } from "
 import { idleSegments, consecutiveDateRuns, allocationProgressPoint, DAILY_CAPACITY } from "../lib/workAllocation.js";
 import { isRecurringTask, isISODate, MAX_RECURRENCE_SPAN_DAYS } from "../lib/recurrence.js";
 import { uid, buildFlatList, allDescendantIds } from "../lib/taskTree.js";
+import { compareVersion } from "../lib/versionComparison.js";
 import { sprintColorForId } from "../lib/sprints.js";
 import { formatDependencyIssueMessage, dependencyIssueLabel } from "../lib/i18n.js";
 import { copyTextToClipboard } from "../lib/exportUtils.js";
@@ -71,17 +72,18 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   // 実効値は下で todayISO から導出する（日付を固定値で持たないので日跨ぎでもズレない）。
   const [baseDateOverride, setBaseDateOverride] = useState(null);
 
-  // --- バージョン比較（基準バージョンをWBS番号で突き合わせ、1行目=現在／2行目=基準として表示） ---
+  // 基準行・ガント・PNGで同じ照合結果を参照する。旧版のWBS番号は不要。
   const baselineVersion = useMemo(() => versions.find(v => v.id === baselineVersionId) || null, [versions, baselineVersionId]);
-  // 旧形式（WBS番号を保存する前）のバージョンは比較対象にできない。
-  const baselineUnsupported = !!baselineVersion && !baselineVersion.hasWbsInfo;
-  const compareOn = !!baselineVersion && !baselineUnsupported;
-  const baselineByWbsNo = useMemo(() => {
-    if (!compareOn) return null;
-    const m = new Map();
-    baselineVersion.tasks.forEach(t => { if (t.wbsNo) m.set(t.wbsNo, t); });
-    return m;
-  }, [compareOn, baselineVersion]);
+  const comparison = useMemo(() => baselineVersion ? compareVersion(baselineVersion, schedule) : null, [baselineVersion, schedule]);
+  const compareOn = !!comparison;
+  function baselineLabel(match) {
+    if (!match) return tr("wbs.compare.notInBaseline");
+    return match.partial ? tr("wbs.compare.partial", { name: baselineVersion.name, count: match.occurrences.size }) : baselineVersion.name;
+  }
+  function finishDifference(days) {
+    if (days === 0) return tr("wbs.compare.same");
+    return tr(days > 0 ? "wbs.compare.later" : "wbs.compare.earlier", { days: Math.abs(days) });
+  }
   // 比較モード時は「現在行(ROW_H) + 基準行(ROW_H_BASE)」の対で1タスク分の高さになる。
   // 比較モードOFF時は従来どおり1タスク=ROW_Hのまま（既存の挙動を変えない）。
   const rowStride = compareOn ? ROW_H + ROW_H_BASE : ROW_H;
@@ -264,6 +266,12 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
       lines.push(tr("recurrence.occurrenceIdentity", { date: s.occurrenceDate }));
       lines.push(tr(s.skipped ? "recurrence.skipped" : t.occurrenceOverrides?.[s.occurrenceDate] ? "recurrence.overridden" : "recurrence.scheduled"));
       lines.push(tr("recurrence.fixedDatesNote"));
+      if (compareOn) {
+        const pair = comparison.rows.get(t.id)?.occurrences?.get(s.occurrenceDate);
+        lines.push(pair ? tr("wbs.compare.occurrence", {
+          start: fmtDate(pair.saved.schedStart), finish: fmtDate(pair.saved.schedFinish), difference: finishDifference(pair.diffDays),
+        }) + (pair.saved.skipped ? ` (${tr("recurrence.skipped")})` : "") : tr("wbs.compare.notInBaseline"));
+      }
     }
     lines.push(tr("gantt.tooltip.period", { start: fmtDate(s.schedStart), finish: fmtDate(s.schedFinish) }));
     if (t.milestone) {
@@ -839,20 +847,21 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   const baseDateISO = baseDateOverride || todayISO;
 
   const minDate = useMemo(() => {
-    let m = null;
+    let m = comparison?.start || null;
     schedule.forEach(v => { if (v.schedStart && (!m || v.schedStart < m)) m = v.schedStart; });
     let start = m ? cal_addDaysISO(m, -3) : todayISO;
     // 基準日を範囲外に選んでも稲妻線・縦線が見切れないよう、チャート範囲へ含める。
     if (baseDateISO < start) start = baseDateISO;
     return start;
-  }, [schedule, baseDateISO, todayISO]);
+  }, [schedule, baseDateISO, todayISO, comparison]);
   // タスク内容から決まる本来の右端（プロジェクト終了 + 余白 + 基準日）。
   const contentMaxDate = useMemo(() => {
     let m = projectEnd || todayISO;
+    if (comparison?.finish && comparison.finish > m) m = comparison.finish;
     let end = cal_addDaysISO(m, 7);
     if (baseDateISO > end) end = baseDateISO;
     return end;
-  }, [projectEnd, baseDateISO, todayISO]);
+  }, [projectEnd, baseDateISO, todayISO, comparison]);
   // 実際に日付軸・網掛け・グリッド・SVG を描画する右端。
   //  1) タスク名ラベルはバー右端の外側へ描くため、常に LABEL_MARGIN_PX ぶんの日数を足す。
   //  2) それでも右ペインの表示幅に届かない場合は、画面の描画領域いっぱいまで軸を伸ばす。
@@ -985,7 +994,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
         ...task,
         name: task.name || tr("common.untitledTask"),
         collapsed: collapsed.has(task.id),
-        baselineName: compareOn ? (baselineByWbsNo.has(task.wbsNo) ? baselineVersion.name : tr("wbs.compare.notInBaseline")) : undefined,
+        baselineName: compareOn ? baselineLabel(comparison.rows.get(task.id)) : undefined,
       })),
       rowStride,
       rowHeight: ROW_H,
@@ -1028,9 +1037,9 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
             <option value="">{tr("wbs.compare.none")}</option>
             {versions.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
           </select>
-          {baselineUnsupported && (
-            <span className="text-[10px] text-amber-600 flex items-center gap-0.5" title={tr("wbs.compare.unsupportedTitle")}>
-              <AlertTriangle size={11} />{tr("wbs.compare.unsupported")}
+          {compareOn && (
+            <span className="text-[10px] text-slate-500" title={tr("wbs.compare.title")}>
+              {tr("wbs.compare.byId")}
             </span>
           )}
         </div>
@@ -1104,11 +1113,9 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
             const isSelected = selectedId === t.id;
             const isSummary = sched?.isSummary && !isRecurringTask(t);
             const isDragging = rowDrag && rowDrag.dragId === t.id;
-            // バージョン比較：WBS番号で基準バージョンの該当タスクを引く（無ければ「新規」扱い）。
-            const baselineRow = compareOn ? baselineByWbsNo.get(t.wbsNo) : null;
-            const diffDays = (compareOn && baselineRow && sched?.schedFinish && baselineRow.schedFinish)
-              ? Math.round((parseISO(sched.schedFinish) - parseISO(baselineRow.schedFinish)) / 86400000)
-              : null;
+            const match = comparison?.rows.get(t.id);
+            const baselineRow = match?.partial ? null : match?.saved;
+            const diffDays = match?.diffDays;
             return (
               <React.Fragment key={t.id}>
               <div
@@ -1212,7 +1219,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                       </span>
                     );
                   })()}
-                  {compareOn && !baselineRow && (
+                  {compareOn && !comparison.rows.has(t.id) && (
                     <span className="shrink-0 text-[9px] leading-none px-1 py-0.5 rounded-sm bg-emerald-50 text-emerald-600 border border-emerald-200" title={tr("wbs.compare.newTaskTitle")}>{tr("wbs.compare.newTask")}</span>
                   )}
                   <button
@@ -1330,16 +1337,15 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                 </div>
               </div>
               {compareOn && (
-                <div style={{ height: ROW_H_BASE }} className="flex items-center text-[10px] border-b border-slate-100 bg-slate-50">
+                <div data-baseline-row={t.id} style={{ height: ROW_H_BASE }} className="flex items-center text-[10px] border-b border-slate-100 bg-slate-50">
                   <div style={{ width: colWidths.grip }} />
                   <div style={{ width: colWidths.wbs }} />
                   <div style={{ width: colWidths.name }} className="px-1 flex items-center gap-1.5 min-w-0">
                     <span style={{ marginLeft: t.level * 12 + 12 }} className="w-[3px] self-stretch my-0.5 rounded-xs bg-slate-300 shrink-0" />
-                    {baselineRow ? (
-                      <span className="truncate italic text-slate-400" title={tr("wbs.compare.baselineTitle", { name: baselineVersion.name })}>{baselineVersion.name}</span>
-                    ) : (
-                      <span className="truncate text-slate-300">{tr("wbs.compare.notInBaseline")}</span>
-                    )}
+                    <span className={match ? "truncate italic text-slate-500" : "truncate text-slate-500"}
+                      title={match?.partial ? tr("wbs.compare.partialTitle") : match ? tr("wbs.compare.baselineTitle", { name: baselineVersion.name }) : undefined}>
+                      {baselineLabel(match)}
+                    </span>
                   </div>
                   <div style={{ width: colWidths.start }} className="px-1 font-mono text-slate-400" title={baselineRow ? fmtDateCompact(baselineRow.schedStart) : ""}>
                     {baselineRow ? fmtDateCompact(baselineRow.schedStart) : ""}
@@ -1352,7 +1358,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     {diffDays != null && diffDays !== 0 && (
                       <span
                         className={"font-sans font-medium shrink-0 " + (diffDays > 0 ? "text-orange-600" : "text-emerald-600")}
-                        title={diffDays > 0 ? tr("wbs.compare.later", { days: diffDays }) : tr("wbs.compare.earlier", { days: -diffDays })}
+                        title={finishDifference(diffDays)}
                       >
                         {diffDays > 0 ? `+${diffDays}` : `${diffDays}`}
                       </span>
@@ -1365,7 +1371,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                   </div>
                   <div style={{ width: colWidths.sprint }} />
                   <div style={{ width: colWidths.progress }} className="px-1 font-mono text-slate-400">
-                    {baselineRow ? `${baselineRow.progress ?? 0}%` : ""}
+                    {baselineRow?.progress != null ? `${baselineRow.progress}%` : ""}
                   </div>
                   <div style={{ width: colWidths.deps }} />
                   <div style={{ width: colWidths.actions }} />
@@ -1490,11 +1496,11 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                   const s = schedule.get(t.id);
                   const y = i * rowStride;
                   // バージョン比較：現在レーン（上段, 高さROW_H）の直下に基準レーン（下段, 高さROW_H_BASE）を描く。
-                  const baselineRow = compareOn ? baselineByWbsNo.get(t.wbsNo) : null;
+                  const match = comparison?.rows.get(t.id);
+                  const baselineRow = match?.saved;
                   const baseY = y + ROW_H;
-                  const baselineEl = (compareOn && baselineRow && baselineRow.schedStart) ? (() => {
-                    if (Array.isArray(baselineRow.occurrences)) return <g>{baselineRow.occurrences.map(occurrence => {
-                      if (!occurrence.schedStart || !occurrence.schedFinish) return null;
+                  const baselineEl = match ? (() => {
+                    if (match.occurrences) return <g data-baseline-task={t.id}>{Array.from(match.occurrences.values(), ({ saved: occurrence }) => {
                       const startX = xOf(occurrence.schedStart);
                       const width = Math.max(2, xOf(occurrence.schedFinish) + dayWidth - startX);
                       return <g key={occurrence.occurrenceDate}>
@@ -1508,13 +1514,13 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     const bx2 = xOf(baselineRow.schedFinish) + dayWidth;
                     if (baselineRow.milestone) {
                       const cx = bx1 + dayWidth / 2, cy = baseY + ROW_H_BASE / 2;
-                      return <rect x={cx - 4} y={cy - 4} width={8} height={8} fill="#94A3B8" transform={`rotate(45 ${cx} ${cy})`} />;
+                      return <rect data-baseline-task={t.id} x={cx - 4} y={cy - 4} width={8} height={8} fill="#94A3B8" transform={`rotate(45 ${cx} ${cy})`} />;
                     }
                     if (baselineRow.hasChildren) {
                       const y2 = baseY + ROW_H_BASE / 2;
-                      return <path d={`M${bx1},${y2 - 3} L${bx1},${y2 + 3} L${bx2},${y2 + 3} L${bx2},${y2 - 3}`} stroke="#94A3B8" strokeWidth={2} fill="none" />;
+                      return <path data-baseline-task={t.id} d={`M${bx1},${y2 - 3} L${bx1},${y2 + 3} L${bx2},${y2 + 3} L${bx2},${y2 - 3}`} stroke="#94A3B8" strokeWidth={2} fill="none" />;
                     }
-                    return <rect x={bx1} y={baseY + 4} width={Math.max(2, bx2 - bx1)} height={Math.max(4, ROW_H_BASE - 8)} rx={3} fill="#94A3B8" opacity={0.85} />;
+                    return <rect data-baseline-task={t.id} x={bx1} y={baseY + 4} width={Math.max(2, bx2 - bx1)} height={Math.max(4, ROW_H_BASE - 8)} rx={3} fill="#94A3B8" opacity={0.85} />;
                   })() : null;
                   if (!s || !s.schedStart) return baselineEl ? <React.Fragment key={t.id}>{baselineEl}</React.Fragment> : null;
                   const x1 = xOf(s.schedStart);

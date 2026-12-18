@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from "react";
 import { Save, RotateCcw, Trash2, ArrowLeftRight } from "lucide-react";
 import { toISO, parseISO } from "../lib/calendar.js";
+import { indexVersionTasks } from "../lib/versionComparison.js";
 import { makeDateScale } from "../dom/pointerDrag.js";
 import { IconBtn } from "./IconBtn.jsx";
 import { useI18n } from "./I18nProvider.jsx";
@@ -15,7 +16,9 @@ export function VersionsView({ versions, onSave, onDelete, onRename, onRestore, 
 
   function toggle(id) { setChecked(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]); }
 
-  const selected = versions.filter(v => checked.includes(v.id));
+  const selected = useMemo(() => versions.filter(v => checked.includes(v.id)).map(v => ({
+    ...v, tasksById: indexVersionTasks(v),
+  })), [versions, checked]);
   const allTaskIds = useMemo(() => {
     const map = new Map();
     selected.forEach(v => v.tasks.forEach(x => { if (!map.has(x.id)) map.set(x.id, x.name); }));
@@ -25,7 +28,7 @@ export function VersionsView({ versions, onSave, onDelete, onRename, onRestore, 
   const { minDate, maxDate } = useMemo(() => {
     let mn = null, mx = null;
     selected.forEach(v => v.tasks.forEach(x => {
-      if (!x.schedStart) return;
+      if (!x.schedStart || !x.schedFinish) return;
       if (!mn || x.schedStart < mn) mn = x.schedStart;
       if (!mx || x.schedFinish > mx) mx = x.schedFinish;
     }));
@@ -35,6 +38,7 @@ export function VersionsView({ versions, onSave, onDelete, onRename, onRestore, 
   const dayWidth = 8;
   const totalDays = Math.max(1, Math.round((parseISO(maxDate) - parseISO(minDate)) / 86400000) + 3);
   const chartWidth = totalDays * dayWidth;
+  const rowHeight = Math.max(26, selected.length * 6 + 6);
   const xOf = makeDateScale(minDate, dayWidth);
   const colors = ["#6366F1", "#F59E0B", "#10B981", "#EC4899", "#0EA5E9", "#8B5CF6"];
 
@@ -99,7 +103,7 @@ export function VersionsView({ versions, onSave, onDelete, onRename, onRestore, 
       {selected.length > 0 && (
         <div>
           <div className="flex items-center gap-3 mb-2 flex-wrap">
-            <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-1"><ArrowLeftRight size={14} />{t("versions.compare")}</h3>
+            <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-1" title={t("wbs.compare.title")}><ArrowLeftRight size={14} />{t("versions.compare")}</h3>
             {selected.map((v, i) => (
               <span key={v.id} className="flex items-center gap-1 text-[11px] text-slate-500">
                 <span style={{ width: 10, height: 10, background: colors[i % colors.length], display: "inline-block", borderRadius: 2 }} />{v.name}
@@ -109,16 +113,19 @@ export function VersionsView({ versions, onSave, onDelete, onRename, onRestore, 
           <div className="border border-slate-200 rounded-lg overflow-auto">
             <div style={{ width: chartWidth + 220 }}>
               {allTaskIds.map(([id, name]) => (
-                <div key={id} className="flex items-center border-b border-slate-50" style={{ height: 26 }}>
+                <div key={id} data-version-task={id} className="flex items-center border-b border-slate-50" style={{ height: rowHeight }}>
                   <div style={{ width: 220 }} className="text-[11px] text-slate-600 truncate px-2 shrink-0">{name}</div>
-                  <svg width={chartWidth} height={26}>
+                  <svg width={chartWidth} height={rowHeight}>
                     {selected.map((v, vi) => {
-                      const vt = v.tasks.find(x => x.id === id);
-                      if (!vt || !vt.schedStart) return null;
+                      const vt = v.tasksById.get(id);
+                      if (!vt?.schedStart || !vt.schedFinish) return null;
                       const y = 4 + vi * 6;
-                      return (vt.occurrences || [vt]).map((occurrence, index) => {
+                      return (vt.occurrences || [vt]).map(occurrence => {
                         const x1 = xOf(occurrence.schedStart), x2 = xOf(occurrence.schedFinish) + dayWidth;
-                        return <rect key={`${v.id}:${occurrence.occurrenceDate || index}`} x={x1} y={y} width={Math.max(2, x2 - x1)} height={4} fill={colors[vi % colors.length]} opacity={0.9} rx={1} />;
+                        return <rect key={`${v.id}:${occurrence.occurrenceDate || ""}`} data-version-id={v.id}
+                          data-version-occurrence={occurrence.occurrenceDate} x={x1} y={y} width={Math.max(2, x2 - x1)} height={4} fill={colors[vi % colors.length]} opacity={0.9} rx={1}>
+                          {occurrence.occurrenceDate && <title>{t("recurrence.baselineOccurrence", { date: occurrence.occurrenceDate }) + (occurrence.skipped ? ` (${t("recurrence.skipped")})` : "")}</title>}
+                        </rect>;
                       });
                     })}
                   </svg>
