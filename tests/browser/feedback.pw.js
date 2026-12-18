@@ -12,6 +12,9 @@ const base={tasks:[leaf('a','検証用: 設計',0),leaf('b','検証用: 実装',
 const url='http://127.0.0.1:4173/project_scheduler.html';
 await page.goto(url);
 async function load(data,locale='ja'){
+ // Complete the previous scenario before injecting a different plan. Otherwise
+ // the page's pending edit would be persisted over the fixture during reload.
+ await expect(page.getByTestId('save-status')).toHaveText(/^(Saved in this browser|このブラウザに保存済み)$/);
  await page.evaluate(({data,locale})=>{localStorage.clear();localStorage.setItem('pm_project',JSON.stringify(data));localStorage.setItem('pm_ui_locale',JSON.stringify(locale));},{data,locale});
  await page.reload(); await page.locator('[data-wbs-cell="a:name"]').waitFor();
 }

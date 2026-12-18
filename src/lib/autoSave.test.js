@@ -60,10 +60,40 @@ describe("serialized latest-edit saving", () => {
     expect(onState.mock.calls.map(([state]) => state.status)).not.toContain("failed");
     expect(onState).toHaveBeenLastCalledWith({ status: "saved", snapshot: 3 });
   });
+  it("flushes only the latest waiting edit once across repeated page lifecycle events", async () => {
+    const persist = vi.fn().mockResolvedValue(true), onState = vi.fn();
+    const saver = createAutoSaver({ persist, onState });
+    await saver.flushPending();
+    saver.update("first");
+    saver.update("latest");
+    const writing = saver.flushPending();
+    expect(saver.flushPending()).toBe(writing);
+    await writing;
+    await saver.flushPending();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(persist).toHaveBeenCalledExactlyOnceWith("latest");
+    expect(onState).toHaveBeenLastCalledWith({ status: "saved", snapshot: "latest" });
+  });
+  it("keeps a lifecycle flush behind a host write and does not silently retry failures", async () => {
+    const first = deferred(), onState = vi.fn();
+    const persist = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValueOnce(false);
+    const saver = createAutoSaver({ persist, onState });
+    saver.update("old", { immediate: true });
+    await vi.advanceTimersByTimeAsync(0);
+    saver.update("pending");
+    const queued = saver.flushPending();
+    expect(persist).toHaveBeenCalledExactlyOnceWith("old");
+    first.resolve(true);
+    await queued;
+    await saver.flushPending();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(persist.mock.calls.flat()).toEqual(["old", "pending"]);
+    expect(onState.mock.calls.map(([state]) => state.status)).toEqual(["pending", "pending", "failed"]);
+  });
   it("does not write or publish state after disposal", async () => {
     const persist = vi.fn(); const onState = vi.fn();
     const saver = createAutoSaver({ persist, onState });
-    saver.update(1); saver.dispose(); await vi.advanceTimersByTimeAsync(800);
+    saver.update(1); saver.dispose(); await saver.flushPending(); await vi.advanceTimersByTimeAsync(800);
     expect(persist).not.toHaveBeenCalled();
     expect(onState).toHaveBeenCalledExactlyOnceWith({ status: "pending", snapshot: 1 });
   });
