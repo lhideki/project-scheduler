@@ -110,6 +110,8 @@ When opened in a regular browser, the app automatically saves changes to that br
 
 Private browsing or clearing site data may delete the saved plan. Export important plans to JSON regularly as a backup.
 
+Edit a browser-saved plan in one tab at a time. If the app detects that another tab has changed the saved plan or its version history, it pauses automatic saving in the older tab. Use **Back up as JSON** there before reloading to view the latest saved plan. The app does not merge the two copies.
+
 The status below the header shows **Unsaved changes**, **Saved in this browser**, or **Could not save**. A saved status means both the latest plan and version history were written successfully. If a write fails, your edits stay on screen: use **Back up as JSON** before closing, or **Retry saving**. A newly added version is initially kept on screen and uses the same save status. Linked JSON and shared HTML explicitly show that automatic saving is off.
 
 Saved projects with no tasks are restored together with their resources, sprints, calendar overrides, and leveling setting. If saved data cannot be read or validated, automatic saving pauses instead of overwriting it; retrying asks before replacing it with the current screen contents.

@@ -272,3 +272,69 @@ test("a cleared calendar date survives save and reload with its raw version snap
   await saved(page);
   expect((await readStored(page)).project.calendarExceptions[0].date).toBe("2026-10-08");
 });
+
+async function openLocalTabs(page, context) {
+  await page.addInitScript(data => {
+    if (localStorage.getItem("pm_project") !== null) return;
+    const { versions, ...project } = data;
+    localStorage.setItem("pm_project", JSON.stringify(project));
+    localStorage.setItem("pm_versions", JSON.stringify(versions));
+  }, fixture());
+  await page.goto("/project_scheduler.html");
+  await saved(page);
+  const other = await context.newPage();
+  other.on("pageerror", error => browserErrors.get(page).push(error.message));
+  await other.goto("/project_scheduler.html");
+  await saved(other);
+  return other;
+}
+
+test("a stale tab keeps its edits available for backup without replacing another tab's plan or history", async ({ page, context }, testInfo) => {
+  const other = await openLocalTabs(page, context);
+  await other.locator('[data-wbs-cell="design:name"]').fill("New design");
+  await other.getByRole("button", { name: "Save version", exact: true }).click();
+  await saved(other);
+  const latest = await readStored(other);
+  expect(latest.project.tasks[0].name).toBe("New design");
+  expect(latest.versions).toHaveLength(2);
+
+  await expect(page.getByTestId("save-status")).toContainText("Browser data changed elsewhere");
+  await expect(page.getByRole("button", { name: "Retry saving" })).toHaveCount(0);
+  await page.locator('[data-wbs-cell="build:name"]').fill("My local edit");
+  const backup = await exportJSON(page, true);
+  expect(backup.tasks.map(task => task.name)).toEqual(["Design", "My local edit"]);
+  expect(backup.versions).toHaveLength(1);
+  await page.getByRole("button", { name: "Save version", exact: true }).click();
+  await expect(page.getByText(/Added version .*Export JSON to keep it/)).toBeVisible();
+  const withLocalVersion = await exportJSON(page, true);
+  expect(withLocalVersion.versions[0].rawTasks[1].name).toBe("My local edit");
+  await page.getByRole("combobox", { name: "Display language" }).selectOption("ja");
+  await expect(page.getByTestId("save-status")).toContainText("自動保存を停止中");
+  await expect(page.getByRole("button", { name: "JSONへ退避" })).toBeVisible();
+  await saved(other); // Changing the display language is not a new plan revision.
+  await screenshot(page, testInfo, "stale-plan-backup-ja.png");
+  await page.waitForTimeout(1000); // The stale tab's ordinary debounce would have fired.
+  expect(await readStored(page)).toEqual(latest);
+
+  page.on("dialog", dialog => dialog.accept());
+  await page.reload();
+  await expect(page.getByTestId("save-status")).toHaveText("このブラウザに保存済み");
+  await expect(page.locator('[data-wbs-cell="design:name"]')).toHaveValue("New design");
+  expect(await readStored(page)).toEqual(latest);
+});
+
+test("a history-only update blocks a pending edit even if the storage event is missed", async ({ page, context }) => {
+  await page.addInitScript(() => window.addEventListener("storage", event => event.stopImmediatePropagation()));
+  const other = await openLocalTabs(page, context);
+  const before = await readStored(page);
+  await other.getByRole("button", { name: "Save version", exact: true }).click();
+  await saved(other);
+  const latest = await readStored(other);
+  expect(latest.project).toEqual(before.project);
+  expect(latest.versions).toHaveLength(2);
+  await saved(page); // No event arrived. The write itself must catch the conflict.
+  await page.locator('[data-wbs-cell="design:name"]').fill("Stale name");
+  await expect(page.getByTestId("save-status")).toContainText("Browser data changed elsewhere");
+  expect(await readStored(page)).toEqual(latest);
+  expect((await exportJSON(page, true)).tasks[0].name).toBe("Stale name");
+});
