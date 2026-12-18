@@ -38,7 +38,7 @@ test("cancelled or invalid imports keep dependency drafts; a replacement clears 
   await expect(page.getByRole("alert").filter({ hasText: "projectName" })).toBeVisible();
   await expect(dependency(page)).toHaveValue("99FS");
   await upload(page, fixture("Replacement plan"));
-  await page.getByRole("button", { name: "Import", exact: true }).last().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
   await expect(page.getByTestId("project-name")).toHaveText("Replacement plan");
   await cleanDependency(page);
   await expect(page.getByTestId("save-status")).toHaveText("Saved in this browser");
@@ -78,14 +78,7 @@ test("linked reload clears same-ID dependency drafts without saving into the loc
   expect(errors).toEqual([]);
 });
 
-test("a slow JSON read preserves version additions, renames and deletions made before confirmation", async ({ page }) => {
-  const errors = [];
-  page.on("pageerror", error => errors.push(error.message));
-  const current = fixture("Current plan");
-  current.versions = [
-    { id: "keep", name: "Keep version", createdAt: 2, tasks: [] },
-    { id: "remove", name: "Remove version", createdAt: 1, tasks: [] },
-  ];
+async function startSlowImport(page, current) {
   await page.addInitScript(data => {
     const { versions, ...project } = data;
     localStorage.setItem("pm_project", JSON.stringify(project));
@@ -104,14 +97,57 @@ test("a slow JSON read preserves version additions, renames and deletions made b
     name: "slow.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fixture("Imported plan"))),
   });
   await page.waitForFunction(() => typeof window.__releaseImport === "function");
+}
+
+test("an import confirmation above task details returns to the editor on Escape", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await startSlowImport(page, fixture("Current plan"));
+  await dependency(page).focus();
+  await page.getByRole("button", { name: "Details", exact: true }).press("Enter");
+  const details = page.getByRole("dialog", { name: "Design", exact: true });
+  const input = details.locator("input").first();
+  await input.focus();
+  await page.evaluate(() => window.__releaseImport());
+  const confirmation = page.getByRole("dialog", { name: /^Replace the current tasks/ });
+  await expect(confirmation.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await input.focus();
+  await expect(confirmation.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirmation).toBeHidden();
+  await expect(input).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(details).toBeHidden();
+  await expect(page.getByTestId("project-name")).toHaveText("Current plan");
+  expect(errors).toEqual([]);
+});
+
+test("a slow JSON read preserves version additions, renames and deletions made before confirmation", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const current = fixture("Current plan");
+  current.versions = [
+    { id: "keep", name: "Keep version", createdAt: 2, tasks: [] },
+    { id: "remove", name: "Remove version", createdAt: 1, tasks: [] },
+  ];
+  await startSlowImport(page, current);
   await page.getByRole("button", { name: /^Versions/ }).click();
   await page.locator('input[value="Keep version"]').fill("Renamed while reading");
   await page.getByRole("row").filter({ has: page.locator('input[value="Remove version"]') }).getByRole("button", { name: "Delete", exact: true }).click();
   await page.getByRole("textbox", { name: "Version name", exact: true }).fill("Added while reading");
   await page.getByRole("button", { name: "Save current schedule", exact: true }).click();
   await expect(page.getByTestId("save-status")).toHaveText("Saved in this browser");
+  // The completed file read can replace a different pending confirmation.
+  // Focus must not carry over from Restore to Import.
+  await page.getByRole("button", { name: /^Restore this version/ }).press("Enter");
+  const dialog = page.getByRole("dialog");
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Restore", exact: true })).toBeFocused();
   await page.evaluate(() => window.__releaseImport());
-  await page.getByRole("button", { name: "Import", exact: true }).last().click();
+  const confirmImport = dialog.getByRole("button", { name: "Import", exact: true });
+  await expect(confirmImport).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await confirmImport.click();
   await expect(page.getByTestId("project-name")).toHaveText("Imported plan");
   await expect(page.getByTestId("save-status")).toHaveText("Saved in this browser");
   const names = await page.evaluate(() => JSON.parse(localStorage.getItem("pm_versions")).map(version => version.name));

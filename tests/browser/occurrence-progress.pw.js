@@ -274,7 +274,7 @@ test("JSON import, shared HTML and version restore retain progress/skip without 
   await editProgress(page, DATES[0], 25);
   await closeDetail(page);
   await page.locator('input[type="file"][aria-label="Import"]').setInputFiles({ name: "occurrence-progress.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(exported)) });
-  await page.getByRole("button", { name: "Import", exact: true }).last().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
   await expect.poll(() => overrides(page)).toEqual(data.tasks[0].occurrenceOverrides);
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
   await openDetail(page);

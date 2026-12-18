@@ -151,7 +151,7 @@ test("a valid empty import merges versions and restores every setting after relo
   await boot(page); await saved(page);
   const empty = { ...fixture(), tasks: [], resources: [{ id: "empty-resource", name: "Retained resource", weeklyCapacity: 4, monthlyCapacity: 16 }], versions: [{ id: "v-new", name: "Imported baseline", createdAt: 2, tasks: [] }], levelingOn: false };
   await upload(page, empty);
-  await page.getByRole("button", { name: "Import", exact: true }).last().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
   await saved(page);
   await page.reload(); await saved(page);
   const restored = await exportJSON(page);

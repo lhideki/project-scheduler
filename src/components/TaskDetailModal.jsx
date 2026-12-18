@@ -7,12 +7,14 @@ import { RecurrenceEditor } from "./RecurrenceEditor.jsx";
 import { isRecurringTask, generateOccurrences, MAX_RECURRENCE_SPAN_DAYS } from "../lib/recurrence.js";
 import { DepInput } from "./DepInput.jsx";
 import { useVisualViewport } from "./useVisualViewport.js";
+import { useDialogFocus } from "./ModalDialog.jsx";
 
 /** タスク／マイルストーンの詳細パネル。テーブルの1行に収まらない情報（メモ、後続タスク、
  *  スケジュール計算結果など）をまとめて確認・編集できるモーダル。 */
 export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idToNo, noToId, onUpdate, onEdit, onCommitEdit, onToggleMilestone, onClose, autoScheduleHighlightIds, taskContextRevision, initialOccurrenceDate }) {
   const { t, fmtDate, fmtMonthDay } = useI18n();
   const viewportStyle = useVisualViewport();
+  const panel = useDialogFocus(task?.id);
   useEffect(() => {
     function onKey(e) { if (e.key === "Escape" && !e.isComposing && e.keyCode !== 229) onClose(); }
     window.addEventListener("keydown", onKey);
@@ -39,7 +41,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4" style={viewportStyle} onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={task.name} className={"bg-white rounded-xl shadow-2xl w-full max-h-full overflow-y-auto " + (recurring ? "max-w-2xl" : "max-w-lg")} onClick={e => e.stopPropagation()}
+      <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={task.name} className={"bg-white rounded-xl shadow-2xl w-full max-h-full overflow-y-auto " + (recurring ? "max-w-2xl" : "max-w-lg")} onClick={e => e.stopPropagation()}
         onKeyDown={e => {
           if (e.key === "Enter" && e.target.tagName === "INPUT" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
             e.preventDefault();

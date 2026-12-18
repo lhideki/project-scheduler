@@ -37,6 +37,7 @@ import {
 } from "./dom/linkedProjectFile.js";
 import { DEFAULT_WBS_COLS } from "./constants.js";
 import { IconBtn } from "./components/IconBtn.jsx";
+import { ModalDialog } from "./components/ModalDialog.jsx";
 import { ProjectName } from "./components/ProjectName.jsx";
 import { ExportMenu } from "./components/ExportMenu.jsx";
 import { Tab } from "./components/Tab.jsx";
@@ -913,116 +914,107 @@ export default function App() {
         </div>
       )}
       {confirmState && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4" onClick={() => setConfirmState(null)}>
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm p-5" onClick={e => e.stopPropagation()}>
-            <p className="text-sm text-slate-700 mb-5 whitespace-pre-wrap">{confirmState.message}</p>
-            <div className="flex justify-end gap-2">
-              <IconBtn label={t("common.cancel")} onClick={() => setConfirmState(null)} small />
-              <IconBtn
-                label={confirmState.confirmLabel}
-                danger={confirmState.danger}
-                active={!confirmState.danger}
-                small
-                onClick={() => { const fn = confirmState.onConfirm; setConfirmState(null); fn && fn(); }}
-              />
-            </div>
+        <ModalDialog labelledBy="confirmation-message" focusKey={confirmState} onClose={() => setConfirmState(null)}
+          className="bg-white rounded-xl shadow-2xl w-full max-w-sm p-5">
+          <p id="confirmation-message" className="text-sm text-slate-700 mb-5 whitespace-pre-wrap">{confirmState.message}</p>
+          <div className="flex justify-end gap-2">
+            <IconBtn label={t("common.cancel")} onClick={() => setConfirmState(null)} small />
+            <IconBtn
+              label={confirmState.confirmLabel}
+              danger={confirmState.danger}
+              active={!confirmState.danger}
+              small
+              onClick={() => { const fn = confirmState.onConfirm; setConfirmState(null); fn && fn(); }}
+            />
           </div>
-        </div>
+        </ModalDialog>
       )}
-      {sprintConflictOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4" onClick={() => setSprintConflictOpen(false)}>
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 shrink-0">
-              <div className="flex items-center gap-2 text-sm font-semibold text-amber-700">
-                <AlertTriangle size={15} />
-                {t("sprintConflicts.title", { count: sprintConflicts.length })}
-              </div>
-              <button onClick={() => setSprintConflictOpen(false)} aria-label={t("common.close")} className="text-slate-400 hover:text-slate-700">
-                <X size={16} />
-              </button>
+      {!confirmState && sprintConflictOpen && (
+        <ModalDialog labelledBy="sprint-conflict-title" onClose={() => setSprintConflictOpen(false)}
+          className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[80vh] flex flex-col">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 shrink-0">
+            <div id="sprint-conflict-title" className="flex items-center gap-2 text-sm font-semibold text-amber-700">
+              <AlertTriangle size={15} />
+              {t("sprintConflicts.title", { count: sprintConflicts.length })}
             </div>
-            <div className="p-4 space-y-3 overflow-y-auto">
-              <p className="text-xs text-slate-500">
-                {t("sprintConflicts.description")}
-              </p>
-              {sprintConflicts.map(c => (
-                <div key={c.taskId} className="border border-amber-200 bg-amber-50 rounded-lg px-3 py-2">
-                  <div className="text-xs font-medium text-slate-700">
-                    {c.wbsNo && <span className="font-mono text-slate-400 mr-1">{c.wbsNo}</span>}
-                    {c.name}
-                    <span className="ml-1 text-slate-400 font-normal">{t("sprintConflicts.sprintNames", { names: formatSprintConflictSprintNames(t, c) })}</span>
-                  </div>
-                  <ul className="mt-1 space-y-0.5">
-                    {c.reasons.map((r, i) => (
-                      <li key={i} className="text-[11px] text-amber-700">{t("common.bullet")}{formatSprintConflictReason(t, r)}</li>
-                    ))}
-                  </ul>
+            <button onClick={() => setSprintConflictOpen(false)} aria-label={t("common.close")} className="text-slate-400 hover:text-slate-700">
+              <X size={16} />
+            </button>
+          </div>
+          <div className="p-4 space-y-3 overflow-y-auto">
+            <p className="text-xs text-slate-500">
+              {t("sprintConflicts.description")}
+            </p>
+            {sprintConflicts.map(c => (
+              <div key={c.taskId} className="border border-amber-200 bg-amber-50 rounded-lg px-3 py-2">
+                <div className="text-xs font-medium text-slate-700">
+                  {c.wbsNo && <span className="font-mono text-slate-400 mr-1">{c.wbsNo}</span>}
+                  {c.name}
+                  <span className="ml-1 text-slate-400 font-normal">{t("sprintConflicts.sprintNames", { names: formatSprintConflictSprintNames(t, c) })}</span>
                 </div>
-              ))}
-            </div>
-            <div className="flex justify-end gap-2 px-4 py-3 border-t border-slate-100 shrink-0">
-              <IconBtn label={t("common.close")} onClick={() => setSprintConflictOpen(false)} small />
-            </div>
-          </div>
-        </div>
-      )}
-      {dependencyIssuesOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4" onClick={() => setDependencyIssuesOpen(false)}>
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="dependency-issues-dialog-title"
-            className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[80vh] flex flex-col"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 shrink-0">
-              <div id="dependency-issues-dialog-title" className={"flex items-center gap-2 text-sm font-semibold " + (dependencyIssueErrorCount > 0 ? "text-red-700" : "text-amber-700")}>
-                <AlertTriangle size={15} />
-                {t("dependencyIssues.dialogTitle", { count: dependencyIssues.length })}
+                <ul className="mt-1 space-y-0.5">
+                  {c.reasons.map((r, i) => (
+                    <li key={i} className="text-[11px] text-amber-700">{t("common.bullet")}{formatSprintConflictReason(t, r)}</li>
+                  ))}
+                </ul>
               </div>
-              <button onClick={() => setDependencyIssuesOpen(false)} aria-label={t("common.close")} className="text-slate-400 hover:text-slate-700">
-                <X size={16} />
-              </button>
-            </div>
-            <div className="p-4 space-y-3 overflow-y-auto">
-              <p className="text-xs text-slate-500">
-                {t("dependencyIssues.dialogDescription")}
-              </p>
-              {dependencyIssues.map((issue, idx) => {
-                const isError = issue.severity === "error";
-                const kind = dependencyIssueLabel(t, issue.code);
-                const target = issue.ids.map(id => tasks.find(t => t.id === id)).filter(Boolean);
-                return (
-                  <button
-                    key={`${issue.code}-${issue.ids.join(",")}-${idx}`}
-                    type="button"
-                    onClick={() => revealTask(issue.ids[0])}
-                    className={
-                      "w-full text-left border rounded-lg px-3 py-2 hover:shadow-xs " +
-                      (isError ? "border-red-200 bg-red-50 hover:bg-red-100/60" : "border-amber-200 bg-amber-50 hover:bg-amber-100/60")
-                    }
-                  >
-                    <div className="text-xs font-medium text-slate-700 flex items-center gap-1.5 flex-wrap">
-                      <span className={"text-[10px] leading-none px-1.5 py-0.5 rounded-sm border " + (isError ? "bg-white text-red-700 border-red-200" : "bg-white text-amber-700 border-amber-200")}>{kind}</span>
-                      {issue.code === "dependency-cycle"
-                        ? <span>{t("dependencyIssues.cycleTargets", { count: target.length })}</span>
-                        : target.map(t => (
-                          <span key={t.id}>
-                            {wbsNoById.get(t.id) && <span className="font-mono text-slate-400 mr-1">{wbsNoById.get(t.id)}</span>}
-                            {t.name}
-                          </span>
-                        ))}
-                    </div>
-                    <div className={"mt-1 text-[11px] " + (isError ? "text-red-700" : "text-amber-700")}>{formatDependencyIssueMessage(t, issue)}</div>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="flex justify-end gap-2 px-4 py-3 border-t border-slate-100 shrink-0">
-              <IconBtn label={t("common.close")} onClick={() => setDependencyIssuesOpen(false)} small />
-            </div>
+            ))}
           </div>
-        </div>
+          <div className="flex justify-end gap-2 px-4 py-3 border-t border-slate-100 shrink-0">
+            <IconBtn label={t("common.close")} onClick={() => setSprintConflictOpen(false)} small />
+          </div>
+        </ModalDialog>
+      )}
+      {!confirmState && !sprintConflictOpen && dependencyIssuesOpen && (
+        <ModalDialog labelledBy="dependency-issues-dialog-title" onClose={() => setDependencyIssuesOpen(false)}
+          className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[80vh] flex flex-col">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 shrink-0">
+            <div id="dependency-issues-dialog-title" className={"flex items-center gap-2 text-sm font-semibold " + (dependencyIssueErrorCount > 0 ? "text-red-700" : "text-amber-700")}>
+              <AlertTriangle size={15} />
+              {t("dependencyIssues.dialogTitle", { count: dependencyIssues.length })}
+            </div>
+            <button onClick={() => setDependencyIssuesOpen(false)} aria-label={t("common.close")} className="text-slate-400 hover:text-slate-700">
+              <X size={16} />
+            </button>
+          </div>
+          <div className="p-4 space-y-3 overflow-y-auto">
+            <p className="text-xs text-slate-500">
+              {t("dependencyIssues.dialogDescription")}
+            </p>
+            {dependencyIssues.map((issue, idx) => {
+              const isError = issue.severity === "error";
+              const kind = dependencyIssueLabel(t, issue.code);
+              const target = issue.ids.map(id => tasks.find(t => t.id === id)).filter(Boolean);
+              return (
+                <button
+                  key={`${issue.code}-${issue.ids.join(",")}-${idx}`}
+                  type="button"
+                  onClick={() => revealTask(issue.ids[0])}
+                  className={
+                    "w-full text-left border rounded-lg px-3 py-2 hover:shadow-xs " +
+                    (isError ? "border-red-200 bg-red-50 hover:bg-red-100/60" : "border-amber-200 bg-amber-50 hover:bg-amber-100/60")
+                  }
+                >
+                  <div className="text-xs font-medium text-slate-700 flex items-center gap-1.5 flex-wrap">
+                    <span className={"text-[10px] leading-none px-1.5 py-0.5 rounded-sm border " + (isError ? "bg-white text-red-700 border-red-200" : "bg-white text-amber-700 border-amber-200")}>{kind}</span>
+                    {issue.code === "dependency-cycle"
+                      ? <span>{t("dependencyIssues.cycleTargets", { count: target.length })}</span>
+                      : target.map(t => (
+                        <span key={t.id}>
+                          {wbsNoById.get(t.id) && <span className="font-mono text-slate-400 mr-1">{wbsNoById.get(t.id)}</span>}
+                          {t.name}
+                        </span>
+                      ))}
+                  </div>
+                  <div className={"mt-1 text-[11px] " + (isError ? "text-red-700" : "text-amber-700")}>{formatDependencyIssueMessage(t, issue)}</div>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex justify-end gap-2 px-4 py-3 border-t border-slate-100 shrink-0">
+            <IconBtn label={t("common.close")} onClick={() => setDependencyIssuesOpen(false)} small />
+          </div>
+        </ModalDialog>
       )}
     </div>
   );

@@ -61,6 +61,71 @@ async function restore(page, name, accept = true) {
   await saved(page);
 }
 
+test("keyboard restore cannot delete the version behind the confirmation", async ({ page }) => {
+  await boot(page);
+  await snapshot(page, "Keep me");
+  await page.getByRole("button", { name: "WBS / Gantt", exact: true }).click();
+  await cell(page, "design").fill("Unsaved in version");
+  await page.getByRole("button", { name: /^Versions/ }).click();
+  await expect.poll(async () => (await stored(page)).tasks[0].name).toBe("Unsaved in version");
+  const opener = page.getByRole("button", { name: /^Restore this version/ });
+  const dialog = page.getByRole("dialog", { name: /restore/i });
+  const cancel = dialog.getByRole("button", { name: "Cancel" });
+  const confirm = dialog.getByRole("button", { name: "Restore" });
+  await opener.press("Enter");
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(opener).toBeFocused();
+
+  await opener.press("Enter");
+  await page.keyboard.press("Shift+Tab");
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(cancel).toBeFocused();
+  await cancel.dispatchEvent("keydown", { key: "Escape", isComposing: true });
+  await expect(dialog).toBeVisible();
+  await page.getByRole("button", { name: "Delete", exact: true }).focus();
+  await expect(cancel).toBeFocused();
+  await dialog.locator("p").click();
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  expect((await exportJSON(page)).tasks[0].name).toBe("Unsaved in version");
+
+  // Before the fix Tab moved from Restore to the background Delete button.
+  await opener.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect.poll(async () => (await stored(page)).tasks[0].name).toBe("Design");
+  await page.reload();
+  await saved(page);
+  await page.getByRole("button", { name: /^Versions/ }).click();
+  await expect(page.locator('input[value="Keep me"]')).toHaveCount(1);
+  await expect(opener).toBeEnabled();
+});
+
+test("issue dialogs keep focus on their controls and return it to the opener", async ({ page }) => {
+  const data = fixture(false);
+  data.sprints[0].endDate = "2026-10-01";
+  await boot(page, data);
+  for (const name of [/conflict.*with sprint periods/, /^Dependency issues \d+$/]) {
+    const opener = page.getByRole("button", { name });
+    await opener.press("Enter");
+    const dialog = page.getByRole("dialog");
+    const close = dialog.getByRole("button", { name: "Close", exact: true });
+    await expect(close.first()).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(close.last()).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(close.first()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(opener).toBeFocused();
+  }
+});
+
 test("continuous cell input, same-cell re-edit and separate cells undo as committed operations", async ({ page }, testInfo) => {
   await boot(page);
   await cell(page, "design").press("End");
@@ -247,6 +312,24 @@ test("numeric and dependency cells commit on Enter without no-op history", async
   await undo(page); await saved(page);
   await expect.poll(async () => (await stored(page)).tasks.find(task => task.id === "build").predecessors).toEqual([]);
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
+});
+
+test("task details cycle through the form without reaching Delete on the toolbar", async ({ page }) => {
+  await boot(page);
+  await cell(page, "design").focus();
+  const opener = page.getByRole("button", { name: "Details", exact: true });
+  await opener.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Design", exact: true });
+  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  await expect(close.first()).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(dialog.locator("input").first()).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(close.last()).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(opener).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("detail name and multiline notes commit independently, including Escape dismissal", async ({ page }) => {
