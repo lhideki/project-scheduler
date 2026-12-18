@@ -162,13 +162,19 @@ node .claude/skills/schedule-adjust/cli.mjs forecast plan.json --as-of 2026-09-0
 
 ### 導入
 
-リポジトリを開いて作業する場合は、`.claude/skills/schedule-adjust/` がプロジェクトSkillとして自動で有効になります。
-それ以外の環境へは Claude Code プラグインとして導入できます。
+Claude Code でこのリポジトリを開くと、`.claude/skills/` のプロジェクトSkillが使えます。
+工数の試算には `/schedule-forecast plan.json の工数を2026-09-08時点の進捗で試算して`、
+日程変更の検討には `/schedule-adjust` を使います。
+
+ほかのプロジェクトでも使う場合は、プラグインをインストールします。
 
 ```shell
 /plugin marketplace add lhideki/project-scheduler
 /plugin install schedule-adjust@project-scheduler
 ```
+
+プラグインを有効にした環境では、[プラグイン名を付けた形式](https://code.claude.com/docs/en/skills)で呼び出します。
+工数の試算例は `/schedule-adjust:schedule-forecast plan.json の工数を2026-09-08時点の進捗で試算して` です。
 
 ### アプリとの往復
 
@@ -252,7 +258,7 @@ npm run test:browser
 │   └── storage.js           # window.storageとlocalStorageの接続
 ├── scripts/                 # HTML・Live Demoのページ・README・JSON文書・Skill CLIの生成スクリプト
 ├── docs/                    # JSON文書とREADME用画像
-├── .claude/skills/          # Claude Code 向け Skill（schedule-adjust、backlog-sync）
+├── .claude/skills/          # Claude Code 向け Skill（schedule-adjust、schedule-forecast、backlog-sync）
 ├── .claude-plugin/          # プラグインマーケットプレイス定義
 ├── template.html            # 配布用HTMLの雛形
 └── project_scheduler.html   # ビルド済みの配布物
