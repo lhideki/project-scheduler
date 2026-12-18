@@ -212,6 +212,50 @@ for (const leveling of [true, false]) {
   });
 }
 
+test("ID comparison survives renaming, indentation, reload and restore with pre-WBS versions", async ({ page }) => {
+  const initial = fixture(false);
+  initial.versions = Array.from({ length: 4 }, (_, i) => ({
+    id: `old-${i}`, name: `Archive ${i}`, createdAt: i + 1, tasks: [
+      { id: "build", name: "Previous name", schedStart: "2026-09-15", schedFinish: "2026-09-16" },
+      { id: "removed", name: "Design", schedStart: "2026-09-01", schedFinish: "2026-09-01" },
+      { id: "test", name: "Test", schedStart: "2026-10-01" },
+    ],
+  }));
+  await boot(page, initial);
+  await snapshot(page, "Original");
+  await page.getByRole("button", { name: "WBS / Gantt", exact: true }).click();
+  await cell(page, "build").fill("Revised");
+  await cell(page, "build").press("Tab");
+  await expect(page.locator('[data-wbs-row-id="build"]')).toHaveText("1.1");
+  await saved(page);
+  await page.reload();
+  await saved(page);
+  const before = await exportJSON(page);
+  const select = page.getByRole("combobox", { name: /same project by task ID/ });
+  await select.selectOption({ label: "Original" });
+  await expect(page.locator('[data-baseline-row="build"]')).toContainText("±0");
+  await select.selectOption("old-0");
+  await expect(page.locator('[data-baseline-row="build"]')).toContainText("09/16/2026");
+  await expect(page.locator('[data-baseline-row="design"]')).toHaveText("No match in baseline");
+  await expect(page.locator('[data-baseline-row="test"]')).toHaveText("No match in baseline");
+  await expect(page.locator("[data-baseline-task]")).toHaveCount(1);
+  const bar = page.locator('[data-baseline-task="build"]');
+  expect(Number(await bar.getAttribute("x")), "saved dates before the current chart start remain on the axis").toBeGreaterThanOrEqual(0);
+  await page.getByRole("button", { name: /^Versions/ }).click();
+  for (const checkbox of await page.getByRole("checkbox", { name: /^Compare "/ }).all()) await checkbox.check();
+  const build = page.locator('[data-version-task="build"]');
+  await expect(build.locator("rect")).toHaveCount(5);
+  await expect(page.locator('[data-version-task="design"] rect')).toHaveCount(1);
+  await expect(page.locator('[data-version-task="removed"] rect')).toHaveCount(4);
+  expect(await build.locator("svg").evaluate(svg => [...svg.querySelectorAll("rect")].every(rect =>
+    rect.y.baseVal.value + rect.height.baseVal.value <= svg.height.baseVal.value))).toBe(true);
+  const after = await exportJSON(page);
+  expect(after.tasks).toEqual(before.tasks);
+  expect(after.versions).toEqual(before.versions);
+  await restore(page, "Original");
+  expect((await exportJSON(page)).tasks).toEqual(initial.tasks);
+});
+
 test("legacy snapshot keeps current leveling with a warning and comparison-only versions cannot restore", async ({ page }) => {
   const initial = fixture(true);
   initial.versions = [

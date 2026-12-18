@@ -233,14 +233,16 @@
       "saveVersion": "バージョンを保存"
     },
     "compare": {
-      "title": "指定したバージョンをWBS番号で突き合わせ、各タスクの下に基準バージョンの行を重ねて表示します",
+      "title": "同じ計画の履歴をタスクIDで照合します。繰り返しは元の発生日も使います。別の計画ではIDが重複することがあります。",
       "none": "比較しない",
-      "unsupported": "非対応",
-      "unsupportedTitle": "このバージョンはWBS番号を保存していないため比較できません（再保存すると比較できるようになります）",
+      "byId": "同じ計画のID照合",
       "newTask": "新規",
       "newTaskTitle": "基準バージョンには存在しないタスクです",
       "baselineTitle": "基準: {name}",
-      "notInBaseline": "（基準になし）",
+      "notInBaseline": "比較対象なし",
+      "partial": "一致した{count}回のみ・{name}",
+      "partialTitle": "共通する回だけを表示しています。現在の各回にポインターを合わせるかフォーカスすると、終了日の差を確認できます。",
+      "occurrence": "基準 {start}〜{finish}・{difference}",
       "later": "現在は基準より{days}日遅い",
       "earlier": "現在は基準より{days}日早い",
       "same": "基準と同じ終了日"
