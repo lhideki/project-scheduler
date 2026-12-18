@@ -106,6 +106,8 @@ Existing nameless `schemaVersion: 1` files remain readable. Use updated HTML and
 
 When opened in a regular browser, the app automatically saves changes to that browser's `localStorage` after about 0.8 seconds. Data stays in that browser and on that device; it is not synchronized automatically with other browsers or devices.
 
+If you hide the tab or leave the page with unsaved edits, the app starts any pending save immediately. Your browser may ask before leaving if saving is still in progress or has failed. Stay on the page until you see **Saved in this browser** or back up the plan as JSON. Closing the browser forcibly can still interrupt saving.
+
 Private browsing or clearing site data may delete the saved plan. Export important plans to JSON regularly as a backup.
 
 The status below the header shows **Unsaved changes**, **Saved in this browser**, or **Could not save**. A saved status means both the latest plan and version history were written successfully. If a write fails, your edits stay on screen: use **Back up as JSON** before closing, or **Retry saving**. A newly added version is initially kept on screen and uses the same save status. Linked JSON and shared HTML explicitly show that automatic saving is off.
