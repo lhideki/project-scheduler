@@ -121,6 +121,68 @@ describe("native project storage across tabs", () => {
     expect(setItem).not.toHaveBeenCalled();
   });
 
+  function useFileChannel(BroadcastChannel) {
+    Object.assign(window, {
+      location: { protocol: "file:", pathname: "/project_scheduler.html" },
+      addEventListener: vi.fn(), removeEventListener: vi.fn(), BroadcastChannel,
+    });
+  }
+
+  it("sends only a change signal for an actual file edit, including a partial write", async () => {
+    const { store, items, set } = await openStore();
+    const channel = { postMessage: vi.fn(), close: vi.fn() };
+    useFileChannel(class { constructor() { return channel; } });
+    const stop = store.watch(vi.fn());
+    expect(await store.write(edit, { edited: false })).toBe("saved");
+    expect(await store.write(edit)).toBe("saved");
+    expect(channel.postMessage).not.toHaveBeenCalled();
+    set.mockImplementationOnce((key, value) => items.set(key, value))
+      .mockImplementationOnce(() => { throw new Error("quota"); });
+    expect(await store.write({ project: { tasks: [] }, versions: [] })).toBe("failed");
+    expect(JSON.parse(items.get("pm_project"))).toEqual({ tasks: [] });
+    expect(JSON.parse(items.get("pm_versions"))).toEqual(edit.versions);
+    expect(channel.postMessage.mock.calls).toEqual([["changed"]]);
+    stop();
+    expect(channel.close).toHaveBeenCalledOnce();
+  });
+
+  it("blocks already queued writes even when file storage still shows the old values", async () => {
+    const { store, set } = await openStore();
+    const channel = { close: vi.fn() };
+    useFileChannel(class { constructor() { return channel; } });
+    const onConflict = vi.fn();
+    const stop = store.watch(onConflict);
+    channel.onmessage({ data: "unknown" });
+    expect(onConflict).not.toHaveBeenCalled();
+    channel.onmessage({ data: "changed" });
+    expect(onConflict).toHaveBeenCalledOnce();
+    expect(await store.write(edit)).toBe("conflict");
+    expect(set).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it("keeps a successful local save when a file notice cannot be posted", async () => {
+    const { store, items } = await openStore();
+    useFileChannel(class {
+      postMessage() { throw new Error("blocked"); }
+      close() {}
+    });
+    const stop = store.watch(vi.fn());
+    expect(await store.write(edit)).toBe("saved");
+    expect(JSON.parse(items.get("pm_versions"))).toEqual(edit.versions);
+    stop();
+  });
+
+  it("keeps checking localStorage when file channels are unavailable", async () => {
+    const { store, items } = await openStore();
+    useFileChannel(class { constructor() { throw new Error("blocked"); } });
+    const stop = store.watch(vi.fn());
+    expect(await store.write(edit)).toBe("saved");
+    items.set("pm_versions", "[]");
+    expect(await store.write(edit)).toBe("conflict");
+    stop();
+  });
+
   it("keeps an asynchronous host separate from localStorage and its events", async () => {
     const get = vi.fn(async () => null);
     const set = vi.fn(async key => key !== "pm_versions");

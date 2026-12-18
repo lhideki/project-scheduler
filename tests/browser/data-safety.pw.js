@@ -323,6 +323,44 @@ test("a stale tab keeps its edits available for backup without replacing another
   expect(await readStored(page)).toEqual(latest);
 });
 
+test("direct HTML tabs pause after an edit even when their storage views are isolated", async ({ page, context }) => {
+  const other = await context.newPage();
+  other.on("pageerror", error => browserErrors.get(page).push(error.message));
+  for (const tab of [page, other]) {
+    // Simulate two file: renderers that cannot see one another's localStorage.
+    // Keep the browser's real BroadcastChannel and the distributed app.
+    await tab.addInitScript(data => {
+      const { versions, ...project } = data;
+      const values = new Map([
+        ["pm_ui_locale", '"en"'], ["pm_project", JSON.stringify(project)], ["pm_versions", JSON.stringify(versions)],
+      ]);
+      Object.defineProperty(window, "localStorage", {
+        value: { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) },
+      });
+      window.__notices = [];
+      const send = BroadcastChannel.prototype.postMessage;
+      BroadcastChannel.prototype.postMessage = function (data) {
+        window.__notices.push(data);
+        return send.call(this, data);
+      };
+    }, fixture());
+    await tab.goto(new URL("../../project_scheduler.html", import.meta.url).href);
+    await saved(tab);
+    expect(await tab.evaluate(() => window.__notices)).toEqual([]);
+  }
+  await saved(page);
+  await page.getByRole("button", { name: "Save version", exact: true }).click();
+  await expect(other.getByTestId("save-status")).toContainText("Browser data changed elsewhere");
+  expect(await page.evaluate(() => window.__notices)).toEqual(["changed"]);
+  expect((await readStored(page)).versions).toHaveLength(2);
+  expect((await readStored(other)).versions).toHaveLength(1);
+  await other.locator('[data-wbs-cell="design:name"]').fill("Local edit");
+  expect((await exportJSON(other, true)).tasks[0].name).toBe("Local edit");
+  await other.waitForTimeout(1000);
+  expect((await readStored(other)).project.tasks[0].name).toBe("Design");
+  expect(await other.evaluate(() => window.__notices)).toEqual([]);
+});
+
 test("a history-only update blocks a pending edit even if the storage event is missed", async ({ page, context }) => {
   await page.addInitScript(() => window.addEventListener("storage", event => event.stopImmediatePropagation()));
   const other = await openLocalTabs(page, context);

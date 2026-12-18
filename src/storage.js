@@ -49,6 +49,7 @@ export function createProjectStorage() {
   // empty keys. An existing plan must first be loaded by a fresh page.
   let previous = projectKeys.map(() => null);
   let conflict = false;
+  let fileUpdates;
   const current = () => projectKeys.map(key => window.localStorage.getItem(key));
 
   function changed() {
@@ -69,11 +70,12 @@ export function createProjectStorage() {
         return projectKeys.map(() => ({ status: "failed" }));
       }
     },
-    async write({ project, versions }) {
+    async write({ project, versions }, { edited = true } = {}) {
       if (!local) {
         const results = await Promise.all([storageSet("pm_project", project), storageSet("pm_versions", versions)]);
         return results.every(Boolean) ? "saved" : "failed";
       }
+      let wrote = false;
       try {
         // The storage event may arrive after a queued save or not at all.
         // Keep this check and the native writes in the same synchronous turn.
@@ -82,11 +84,18 @@ export function createProjectStorage() {
         for (const [i, key] of projectKeys.entries()) {
           if (previous[i] === values[i]) continue;
           window.localStorage.setItem(key, values[i]);
+          wrote = true;
           previous[i] = values[i]; // Remember successful writes even if the other key fails.
         }
         return "saved";
       } catch {
         return "failed";
+      } finally {
+        // Never share a plan, identifier or digest. Even a partial write can
+        // leave another editor stale, but opening an unchanged file must not.
+        if (edited && wrote) {
+          try { fileUpdates?.postMessage("changed"); } catch { /* Optional hint only. */ }
+        }
       }
     },
     watch(onConflict) {
@@ -98,7 +107,23 @@ export function createProjectStorage() {
         } catch { /* A blocked storage read is reported by the next save. */ }
       }
       window.addEventListener("storage", check);
-      return () => window.removeEventListener("storage", check);
+      // file: tabs may see different localStorage values and no storage event.
+      // Listen only for saves from other copies of this same local HTML.
+      try {
+        if (window.location?.protocol === "file:" && window.BroadcastChannel) {
+          fileUpdates = new window.BroadcastChannel("project-scheduler:" + window.location.pathname);
+          fileUpdates.onmessage = event => {
+            if (event.data !== "changed" || conflict) return;
+            conflict = true;
+            onConflict();
+          };
+        }
+      } catch { /* Some browsers disable channels for local files. */ }
+      return () => {
+        window.removeEventListener("storage", check);
+        fileUpdates?.close();
+        fileUpdates = undefined;
+      };
     },
   };
 }

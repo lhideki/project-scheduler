@@ -183,6 +183,7 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [saveState, setSaveState] = useState(null);
   const [projectStorage] = useState(createProjectStorage);
+  const startupSaveRef = useRef();
   const [saveConflict, setSaveConflict] = useState(false);
   const [restoreBlocked, setRestoreBlocked] = useState(false);
   const [importResult, setImportResult] = useState(() => embeddedProject && !embeddedProject.ok
@@ -377,7 +378,9 @@ export default function App() {
   useEffect(() => {
     const saver = createAutoSaver({
       persist: async snapshot => {
-        const result = await projectStorage.write(snapshot);
+        const edited = snapshot !== startupSaveRef.current;
+        if (edited) startupSaveRef.current = null;
+        const result = await projectStorage.write(snapshot, { edited });
         if (result === "conflict") setSaveConflict(true);
         return result === "saved";
       },
@@ -395,6 +398,8 @@ export default function App() {
 
   useEffect(() => {
     if (!loaded || autoSaveDisabled || restoreBlocked || saveConflict) return;
+    // Only announce user edits to other tabs of the same local HTML.
+    if (startupSaveRef.current === undefined) startupSaveRef.current = saveSnapshot;
     autoSaverRef.current.update(saveSnapshot);
   }, [saveSnapshot, loaded, autoSaveDisabled, restoreBlocked, saveConflict]);
 
