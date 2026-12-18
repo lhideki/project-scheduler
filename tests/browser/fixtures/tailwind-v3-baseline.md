@@ -60,6 +60,10 @@ still compare **live current HTML** against this unchanged v3 fixture. Every
 scenario retains the original strict gates; no visual comparison is frozen to a
 pair of historical builds or skipped when a candidate differs.
 
+The confirmation panel now has a dialog role. Only for the panel labelled by
+`confirmation-message`, the comparison keeps the original visible text key
+(including both buttons). Its geometry, styles and pixel checks remain unchanged.
+
 Element identity labels omit only text inside SVG `title`/`desc` nodes, including
 when collecting ancestor labels. These are non-rendered accessibility metadata;
 adding keyboard-accessible dependency descriptions must not change a visual

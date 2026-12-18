@@ -183,7 +183,7 @@ test("single-occurrence changes keep original identity through cancel, reset, ex
   await expect.poll(async () => (await stored(page)).tasks[1].predecessors).toEqual([{ id: "series", occurrenceDate: "2026-10-13", type: "FS", lag: 1 }]);
   const exported = await exportJSON(page);
   await page.locator('input[type="file"][aria-label="Import"]').setInputFiles({ name: "recurrence-roundtrip.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(exported)) });
-  await page.getByRole("button", { name: "Import", exact: true }).last().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
   await expect.poll(async () => (await stored(page)).tasks.find(task => task.id === "series").occurrenceOverrides).toEqual(exported.tasks.find(task => task.id === "series").occurrenceOverrides);
   await expect(bars(page)).toHaveCount(3);
   await page.reload();

@@ -289,8 +289,12 @@ async function computedEvidence(page) {
     const elements = [...document.querySelectorAll(selectors)].filter(isRendered).map((element, index) => {
       const style = getComputedStyle(element);
       const verticalSpaceChild = spacingClasses(element.parentElement).length > 0;
+      // The confirmation now has a dialog role. Keep its original visible text
+      // as the identity key, including both actions, just as in the v3 fixture.
+      const role = element.matches('[role="dialog"][aria-labelledby="confirmation-message"]')
+        ? null : element.getAttribute("role");
       return {
-        key: `${index}:${element.tagName.toLowerCase()}:${element.getAttribute("data-wbs-cell") || element.getAttribute("data-testid") || element.getAttribute("aria-label") || element.getAttribute("role") || visualTextKey(element).trim().slice(0, 70)}`,
+        key: `${index}:${element.tagName.toLowerCase()}:${element.getAttribute("data-wbs-cell") || element.getAttribute("data-testid") || element.getAttribute("aria-label") || role || visualTextKey(element).trim().slice(0, 70)}`,
         rect: rectOf(element),
         // v3 puts space-y on the following child's top; v4 puts it on the
         // preceding child's bottom. Compare the resulting gaps below, while
