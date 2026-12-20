@@ -6218,6 +6218,14 @@ function normalizeImportedProject(data, options = {}) {
 var DEFAULT_MERMAID_LABELS = MESSAGES[DEFAULT_LOCALE].mermaid;
 
 // src/lib/effortForecast.js
+function forecastHundredths(elapsedWorkdays, progress) {
+  const [coefficient, exponent = "0"] = String(progress).split("e");
+  const [whole, fraction = ""] = coefficient.split(".");
+  const scale = 10n ** BigInt(fraction.length - Number(exponent));
+  const percent = BigInt(whole + fraction);
+  const numerator = BigInt(elapsedWorkdays) * 10000n * scale;
+  return Number((numerator + percent / 2n) / percent);
+}
 function forecastEffort(tasks, asOf, cal, { leveling = false } = {}) {
   if (!isISODate2(asOf)) throw new RangeError("Invalid forecast date");
   const parents = new Set(tasks.map((task) => task.parentId));
@@ -6245,7 +6253,7 @@ function forecastEffort(tasks, asOf, cal, { leveling = false } = {}) {
     if (total > calendarDaysLeft || !Number.isSafeInteger(plannedHundredths)) {
       return { ...row, elapsedWorkdays, reason: "out-of-range" };
     }
-    const totalHundredths = Math.round(elapsedWorkdays * 1e4 / progress);
+    const totalHundredths = forecastHundredths(elapsedWorkdays, progress);
     const forecastTotalDays = totalHundredths / 100;
     const differenceDays = (totalHundredths - plannedHundredths) / 100;
     const forecast = {

@@ -53,6 +53,26 @@ describe("forecastEffort", () => {
     });
   });
 
+  it.each([
+    [8.96, "2026-09-09", 7, 78.12, 78.13, 71.13],
+    [70.4, "2026-09-15", 11, 15.62, 15.63, 4.63],
+  ])("rounds the exact total up at a half-hundredth with %s%% progress", (progress, date, elapsedWorkdays, duration, total, remaining) => {
+    expect(single({ progress, duration }, date)).toMatchObject({
+      elapsedWorkdays, forecastTotalDays: total, forecastRemainingDays: remaining,
+      differenceDays: 0.01, recommendedDays: total, reason: "extension",
+    });
+    expect(single({ progress, duration: total }, date)).toMatchObject({
+      differenceDays: 0, recommendedDays: null, reason: "within-plan",
+    });
+  });
+
+  it("does not round a total just below a decimal tie up to an extension", () => {
+    expect(single({ progress: 8.960000000000003, duration: 78.12 }, "2026-09-09")).toMatchObject({
+      forecastTotalDays: 78.12, forecastRemainingDays: 71.12,
+      differenceDays: 0, recommendedDays: null, reason: "within-plan",
+    });
+  });
+
   it("leaves groups, milestones, recurrence and resource-limited work out of the extension list", () => {
     const tasks = [
       { ...work, id: "group" }, { ...work, parentId: "group", assigneeId: "r" },

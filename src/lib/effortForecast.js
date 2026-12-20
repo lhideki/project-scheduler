@@ -1,6 +1,18 @@
 import { isISODate } from "./projectValidation.js";
 import { isRecurringTask } from "./recurrence.js";
 
+// Keep the recorded percentage as a decimal ratio through rounding. For
+// example, 7 * 10000 / 8.96 is just below 7812.5 in floating-point arithmetic.
+function forecastHundredths(elapsedWorkdays, progress) {
+  const [coefficient, exponent = "0"] = String(progress).split("e");
+  const [whole, fraction = ""] = coefficient.split(".");
+  // Progress is strictly between 0 and 100, so its exponent is never positive.
+  const scale = 10n ** BigInt(fraction.length - Number(exponent));
+  const percent = BigInt(whole + fraction);
+  const numerator = BigInt(elapsedWorkdays) * 10000n * scale;
+  return Number((numerator + percent / 2n) / percent);
+}
+
 /**
  * Read-only linear extrapolation through the end of asOf. This assumes one
  * person-day per project working day, not actual time tracking. Only saved
@@ -41,7 +53,7 @@ export function forecastEffort(tasks, asOf, cal, { leveling = false } = {}) {
 
     // Round once to WBS precision. Derive the difference and the remaining
     // effort from the same displayed total, including at half-hundredths.
-    const totalHundredths = Math.round(elapsedWorkdays * 10000 / progress);
+    const totalHundredths = forecastHundredths(elapsedWorkdays, progress);
     const forecastTotalDays = totalHundredths / 100;
     const differenceDays = (totalHundredths - plannedHundredths) / 100;
     const forecast = {
