@@ -16,9 +16,15 @@ export function VersionsView({ versions, onSave, onDelete, onRename, onRestore, 
 
   function toggle(id) { setChecked(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]); }
 
-  const selected = useMemo(() => versions.filter(v => checked.includes(v.id)).map(v => ({
-    ...v, tasksById: indexVersionTasks(v),
-  })), [versions, checked]);
+  const selected = useMemo(() => versions.filter(v => checked.includes(v.id)).map(v => {
+    // 古い履歴はシリーズ全体の日程がなくても各回の日程を持つ。軸と描画で同じバーを使う。
+    const barsById = new Map();
+    for (const [id, task] of indexVersionTasks(v)) {
+      const bars = task?.occurrences ?? [task];
+      barsById.set(id, bars.filter(bar => bar?.schedStart && bar.schedFinish));
+    }
+    return { ...v, barsById };
+  }), [versions, checked]);
   const allTaskIds = useMemo(() => {
     const map = new Map();
     selected.forEach(v => v.tasks.forEach(x => { if (!map.has(x.id)) map.set(x.id, x.name); }));
@@ -27,11 +33,14 @@ export function VersionsView({ versions, onSave, onDelete, onRename, onRestore, 
 
   const { minDate, maxDate } = useMemo(() => {
     let mn = null, mx = null;
-    selected.forEach(v => v.tasks.forEach(x => {
-      if (!x.schedStart || !x.schedFinish) return;
-      if (!mn || x.schedStart < mn) mn = x.schedStart;
-      if (!mx || x.schedFinish > mx) mx = x.schedFinish;
-    }));
+    for (const v of selected) {
+      for (const bars of v.barsById.values()) {
+        for (const bar of bars) {
+          if (!mn || bar.schedStart < mn) mn = bar.schedStart;
+          if (!mx || bar.schedFinish > mx) mx = bar.schedFinish;
+        }
+      }
+    }
     return { minDate: mn || toISO(new Date()), maxDate: mx || toISO(new Date()) };
   }, [selected]);
 
@@ -64,7 +73,13 @@ export function VersionsView({ versions, onSave, onDelete, onRename, onRestore, 
           <tbody>
             {versions.length === 0 && <tr><td colSpan={6} className="text-center text-slate-400 py-6">{t("versions.empty")}</td></tr>}
             {versions.map(v => {
-              const end = v.tasks.reduce((mx, x) => (x.schedFinish && x.schedFinish > mx ? x.schedFinish : mx), "");
+              const end = v.tasks.reduce((latest, task) => {
+                // シリーズの終了日がない旧履歴でも、比較バーと同じ各回から完了予定を補う。
+                if (!task.schedFinish && task.occurrences) {
+                  return task.occurrences.reduce((max, o) => o.schedFinish > max ? o.schedFinish : max, latest);
+                }
+                return task.schedFinish > latest ? task.schedFinish : latest;
+              }, "");
               return (
                 <tr key={v.id} className="border-t border-slate-100">
                   <td className="px-2 py-1.5"><input type="checkbox" checked={checked.includes(v.id)} onChange={() => toggle(v.id)} aria-label={t("versions.compareCheck", { name: v.name })} /></td>
@@ -117,10 +132,8 @@ export function VersionsView({ versions, onSave, onDelete, onRename, onRestore, 
                   <div style={{ width: 220 }} className="text-[11px] text-slate-600 truncate px-2 shrink-0">{name}</div>
                   <svg width={chartWidth} height={rowHeight}>
                     {selected.map((v, vi) => {
-                      const vt = v.tasksById.get(id);
-                      if (!vt?.schedStart || !vt.schedFinish) return null;
                       const y = 4 + vi * 6;
-                      return (vt.occurrences || [vt]).map(occurrence => {
+                      return v.barsById.get(id)?.map(occurrence => {
                         const x1 = xOf(occurrence.schedStart), x2 = xOf(occurrence.schedFinish) + dayWidth;
                         return <rect key={`${v.id}:${occurrence.occurrenceDate || ""}`} data-version-id={v.id}
                           data-version-occurrence={occurrence.occurrenceDate} x={x1} y={y} width={Math.max(2, x2 - x1)} height={4} fill={colors[vi % colors.length]} opacity={0.9} rx={1}>

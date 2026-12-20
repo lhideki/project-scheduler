@@ -84,6 +84,13 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     if (days === 0) return tr("wbs.compare.same");
     return tr(days > 0 ? "wbs.compare.later" : "wbs.compare.earlier", { days: Math.abs(days) });
   }
+  function occurrenceComparison(task, occurrence) {
+    const pair = comparison.rows.get(task.id)?.occurrences?.get(occurrence.occurrenceDate);
+    if (!pair) return tr("wbs.compare.notInBaseline");
+    return tr("wbs.compare.occurrence", {
+      start: fmtDate(pair.saved.schedStart), finish: fmtDate(pair.saved.schedFinish), difference: finishDifference(pair.diffDays),
+    }) + (pair.saved.skipped ? ` (${tr("recurrence.skipped")})` : "");
+  }
   // 比較モード時は「現在行(ROW_H) + 基準行(ROW_H_BASE)」の対で1タスク分の高さになる。
   // 比較モードOFF時は従来どおり1タスク=ROW_Hのまま（既存の挙動を変えない）。
   const rowStride = compareOn ? ROW_H + ROW_H_BASE : ROW_H;
@@ -266,12 +273,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
       lines.push(tr("recurrence.occurrenceIdentity", { date: s.occurrenceDate }));
       lines.push(tr(s.skipped ? "recurrence.skipped" : t.occurrenceOverrides?.[s.occurrenceDate] ? "recurrence.overridden" : "recurrence.scheduled"));
       lines.push(tr("recurrence.fixedDatesNote"));
-      if (compareOn) {
-        const pair = comparison.rows.get(t.id)?.occurrences?.get(s.occurrenceDate);
-        lines.push(pair ? tr("wbs.compare.occurrence", {
-          start: fmtDate(pair.saved.schedStart), finish: fmtDate(pair.saved.schedFinish), difference: finishDifference(pair.diffDays),
-        }) + (pair.saved.skipped ? ` (${tr("recurrence.skipped")})` : "") : tr("wbs.compare.notInBaseline"));
-      }
+      if (compareOn) lines.push(occurrenceComparison(t, s));
     }
     lines.push(tr("gantt.tooltip.period", { start: fmtDate(s.schedStart), finish: fmtDate(s.schedFinish) }));
     if (t.milestone) {
@@ -1549,7 +1551,8 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                         const status = skipped ? tr("recurrence.skipped") : tr("recurrence.progressStatus", { progress });
                         const label = tr("recurrence.barLabel", { name: t.name, date: o.occurrenceDate, start: fmtDate(o.schedStart), finish: fmtDate(o.schedFinish), status });
                         return <g key={o.id} data-occurrence-date={o.occurrenceDate} data-series-id={t.id} data-overridden={overridden || undefined} data-skipped={skipped || undefined} data-progress={skipped ? undefined : progress}
-                          tabIndex={0} role="button" aria-haspopup="dialog" aria-label={label} className="focus-visible:outline-2 focus-visible:outline-indigo-600" style={{ cursor: "pointer" }}
+                          tabIndex={0} role="button" aria-haspopup="dialog" aria-label={compareOn ? `${label} ${occurrenceComparison(t, o)}` : label}
+                          className="focus-visible:outline-2 focus-visible:outline-indigo-600" style={{ cursor: "pointer" }}
                           onClick={() => openOccurrence(t.id, o.occurrenceDate)}
                           onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openOccurrence(t.id, o.occurrenceDate); } }}
                           onPointerEnter={e => showBarTooltipAfterDelay(t.id, e.clientX, e.clientY, "bar", o.occurrenceDate)}
