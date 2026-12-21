@@ -432,6 +432,8 @@
     "pending": "Unsaved changes · waiting to save",
     "saved": "Saved in this browser",
     "failed": "Could not save",
+    "conflict": "Browser data changed elsewhere · automatic saving paused",
+    "conflictHelp": "Back up the edits in this tab as JSON before reloading to see the latest saved plan.",
     "disabled": "Automatic saving is off · export JSON to keep changes",
     "restoreBlocked": "Saved data could not be restored · automatic saving paused",
     "failureHelp": "Your changes are still on this screen. Export JSON before closing.",
