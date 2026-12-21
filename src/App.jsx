@@ -917,6 +917,7 @@ export default function App() {
             requestConfirm={requestConfirm}
             autoScheduleHighlightIds={autoScheduleHighlightIds}
             taskContextRevision={taskContextRevision}
+            projectRevision={projectRevision}
             dependencyIssuesByTask={dependencyIssuesByTask}
             revealTaskRequest={revealTaskRequest}
             onRevealTaskHandled={() => setRevealTaskRequest(null)}

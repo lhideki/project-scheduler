@@ -48,7 +48,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   collapsed, setCollapsed, dayWidth, setDayWidth, requestConfirm,
   colWidths, setColWidths,
   versions, baselineVersionId, setBaselineVersionId,
-  autoScheduleHighlightIds, taskContextRevision,
+  autoScheduleHighlightIds, taskContextRevision, projectRevision,
   dependencyIssuesByTask,
   revealTaskRequest,
   onRevealTaskHandled,
@@ -848,13 +848,13 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   // 進捗基準日の実効値。手動指定があればそれを、なければ本日を使う。
   const baseDateISO = baseDateOverride || todayISO;
 
-  const minDate = useMemo(() => {
+  const { minDate, firstStart } = useMemo(() => {
     let m = comparison?.start || null;
     schedule.forEach(v => { if (v.schedStart && (!m || v.schedStart < m)) m = v.schedStart; });
     let start = m ? cal_addDaysISO(m, -3) : todayISO;
     // 基準日を範囲外に選んでも稲妻線・縦線が見切れないよう、チャート範囲へ含める。
     if (baseDateISO < start) start = baseDateISO;
-    return start;
+    return { minDate: start, firstStart: m };
   }, [schedule, baseDateISO, todayISO, comparison]);
   // タスク内容から決まる本来の右端（プロジェクト終了 + 余白 + 基準日）。
   const contentMaxDate = useMemo(() => {
@@ -880,7 +880,21 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   const totalDays = Math.max(1, Math.round((parseISO(maxDate) - parseISO(minDate)) / 86400000));
   const chartWidth = totalDays * dayWidth;
 
-  const xOf = makeDateScale(minDate, dayWidth);
+  const xOf = useMemo(() => makeDateScale(minDate, dayWidth), [minDate, dayWidth]);
+
+  // 未来の計画で初期表示も「表示範囲」のPNGも空になるのを防ぐ。
+  // 日付軸には今日を残し、計画を開いたときだけ最初の作業に合わせる。
+  // 手動の基準日、編集・ズーム後のスクロール位置は変えない。
+  const positionedRevision = useRef(null);
+  useLayoutEffect(() => {
+    const pane = rightRef.current;
+    if (!pane || !viewportWidth || positionedRevision.current === projectRevision) return;
+    positionedRevision.current = projectRevision;
+    if (baseDateOverride || !firstStart) return;
+    const x = xOf(firstStart);
+    const margin = Math.min(3 * dayWidth, Math.floor(viewportWidth / 4));
+    pane.scrollLeft = x >= viewportWidth ? x - margin : 0;
+  }, [projectRevision, viewportWidth, firstStart, baseDateOverride, xOf, dayWidth]);
 
   // 日付軸の表示粒度（day / week / month）。ズームアウトすると目盛りを週・月単位へ縮約する。
   const tier = axisTier(dayWidth);
