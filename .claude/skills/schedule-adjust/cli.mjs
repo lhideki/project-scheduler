@@ -4532,14 +4532,16 @@ var ja_default = {
       saveVersion: "\u30D0\u30FC\u30B8\u30E7\u30F3\u3092\u4FDD\u5B58"
     },
     compare: {
-      title: "\u6307\u5B9A\u3057\u305F\u30D0\u30FC\u30B8\u30E7\u30F3\u3092WBS\u756A\u53F7\u3067\u7A81\u304D\u5408\u308F\u305B\u3001\u5404\u30BF\u30B9\u30AF\u306E\u4E0B\u306B\u57FA\u6E96\u30D0\u30FC\u30B8\u30E7\u30F3\u306E\u884C\u3092\u91CD\u306D\u3066\u8868\u793A\u3057\u307E\u3059",
+      title: "\u540C\u3058\u8A08\u753B\u306E\u5C65\u6B74\u3092\u30BF\u30B9\u30AFID\u3067\u7167\u5408\u3057\u307E\u3059\u3002\u7E70\u308A\u8FD4\u3057\u306F\u5143\u306E\u767A\u751F\u65E5\u3082\u4F7F\u3044\u307E\u3059\u3002\u5225\u306E\u8A08\u753B\u3067\u306FID\u304C\u91CD\u8907\u3059\u308B\u3053\u3068\u304C\u3042\u308A\u307E\u3059\u3002",
       none: "\u6BD4\u8F03\u3057\u306A\u3044",
-      unsupported: "\u975E\u5BFE\u5FDC",
-      unsupportedTitle: "\u3053\u306E\u30D0\u30FC\u30B8\u30E7\u30F3\u306FWBS\u756A\u53F7\u3092\u4FDD\u5B58\u3057\u3066\u3044\u306A\u3044\u305F\u3081\u6BD4\u8F03\u3067\u304D\u307E\u305B\u3093\uFF08\u518D\u4FDD\u5B58\u3059\u308B\u3068\u6BD4\u8F03\u3067\u304D\u308B\u3088\u3046\u306B\u306A\u308A\u307E\u3059\uFF09",
+      byId: "\u540C\u3058\u8A08\u753B\u306EID\u7167\u5408",
       newTask: "\u65B0\u898F",
       newTaskTitle: "\u57FA\u6E96\u30D0\u30FC\u30B8\u30E7\u30F3\u306B\u306F\u5B58\u5728\u3057\u306A\u3044\u30BF\u30B9\u30AF\u3067\u3059",
       baselineTitle: "\u57FA\u6E96: {name}",
-      notInBaseline: "\uFF08\u57FA\u6E96\u306B\u306A\u3057\uFF09",
+      notInBaseline: "\u6BD4\u8F03\u5BFE\u8C61\u306A\u3057",
+      partial: "\u4E00\u81F4\u3057\u305F{count}\u56DE\u306E\u307F\u30FB{name}",
+      partialTitle: "\u5171\u901A\u3059\u308B\u56DE\u3060\u3051\u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059\u3002\u73FE\u5728\u306E\u5404\u56DE\u306B\u30DD\u30A4\u30F3\u30BF\u30FC\u3092\u5408\u308F\u305B\u308B\u304B\u30D5\u30A9\u30FC\u30AB\u30B9\u3059\u308B\u3068\u3001\u7D42\u4E86\u65E5\u306E\u5DEE\u3092\u78BA\u8A8D\u3067\u304D\u307E\u3059\u3002",
+      occurrence: "\u57FA\u6E96 {start}\u301C{finish}\u30FB{difference}",
       later: "\u73FE\u5728\u306F\u57FA\u6E96\u3088\u308A{days}\u65E5\u9045\u3044",
       earlier: "\u73FE\u5728\u306F\u57FA\u6E96\u3088\u308A{days}\u65E5\u65E9\u3044",
       same: "\u57FA\u6E96\u3068\u540C\u3058\u7D42\u4E86\u65E5"
@@ -4729,6 +4731,8 @@ var ja_default = {
     pending: "\u672A\u4FDD\u5B58 \xB7 \u4FDD\u5B58\u5F85\u3061",
     saved: "\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u306B\u4FDD\u5B58\u6E08\u307F",
     failed: "\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F",
+    conflict: "\u5225\u306E\u753B\u9762\u3067\u4FDD\u5B58\u30C7\u30FC\u30BF\u304C\u5909\u66F4\u3055\u308C\u305F\u305F\u3081\u81EA\u52D5\u4FDD\u5B58\u3092\u505C\u6B62\u4E2D",
+    conflictHelp: "\u3053\u306E\u30BF\u30D6\u306E\u7DE8\u96C6\u3092JSON\u3078\u9000\u907F\u3057\u3066\u304B\u3089\u3001\u518D\u8AAD\u307F\u8FBC\u307F\u3057\u3066\u6700\u65B0\u306E\u8A08\u753B\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
     disabled: "\u81EA\u52D5\u4FDD\u5B58\u306E\u5BFE\u8C61\u5916 \xB7 \u5909\u66F4\u3092\u6B8B\u3059\u306B\u306FJSON\u3092\u66F8\u304D\u51FA\u3057\u3066\u304F\u3060\u3055\u3044",
     restoreBlocked: "\u4FDD\u5B58\u30C7\u30FC\u30BF\u3092\u5FA9\u5143\u3067\u304D\u306A\u3044\u305F\u3081\u81EA\u52D5\u4FDD\u5B58\u3092\u505C\u6B62\u4E2D",
     failureHelp: "\u7DE8\u96C6\u5185\u5BB9\u306F\u753B\u9762\u5185\u306B\u4FDD\u6301\u3055\u308C\u3066\u3044\u307E\u3059\u3002\u9589\u3058\u308B\u524D\u306BJSON\u3078\u9000\u907F\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
@@ -5129,14 +5133,16 @@ var en_default = {
       saveVersion: "Save version"
     },
     compare: {
-      title: "Match the selected version by WBS number and show its row under each task as a baseline",
+      title: "Compare versions of the same project by task ID. Recurring tasks also use the original occurrence date. Different projects may reuse IDs.",
       none: "No comparison",
-      unsupported: "Unsupported",
-      unsupportedTitle: "This version cannot be compared because it has no WBS numbers (save it again to enable comparison)",
+      byId: "Same project \xB7 Task ID",
       newTask: "New",
       newTaskTitle: "This task does not exist in the baseline version",
       baselineTitle: "Baseline: {name}",
-      notInBaseline: "(not in baseline)",
+      notInBaseline: "No match in baseline",
+      partial: "{count, plural, one {# matching occurrence} other {# matching occurrences}} \xB7 {name}",
+      partialTitle: "Only matching occurrences are shown. Hover over or focus on each current occurrence to compare finish dates.",
+      occurrence: "Baseline {start} \u2013 {finish} \xB7 {difference}",
       later: "{days, plural, one {# day} other {# days}} later than the baseline",
       earlier: "{days, plural, one {# day} other {# days}} earlier than the baseline",
       same: "Same finish date as the baseline"
@@ -5326,6 +5332,8 @@ var en_default = {
     pending: "Unsaved changes \xB7 waiting to save",
     saved: "Saved in this browser",
     failed: "Could not save",
+    conflict: "Browser data changed elsewhere \xB7 automatic saving paused",
+    conflictHelp: "Back up the edits in this tab as JSON before reloading to see the latest saved plan.",
     disabled: "Automatic saving is off \xB7 export JSON to keep changes",
     restoreBlocked: "Saved data could not be restored \xB7 automatic saving paused",
     failureHelp: "Your changes are still on this screen. Export JSON before closing.",
@@ -6217,6 +6225,58 @@ function normalizeImportedProject(data, options = {}) {
 }
 var DEFAULT_MERMAID_LABELS = MESSAGES[DEFAULT_LOCALE].mermaid;
 
+// src/lib/effortForecast.js
+function forecastHundredths(elapsedWorkdays, progress) {
+  const [coefficient, exponent = "0"] = String(progress).split("e");
+  const [whole, fraction = ""] = coefficient.split(".");
+  const scale = 10n ** BigInt(fraction.length - Number(exponent));
+  const percent = BigInt(whole + fraction);
+  const numerator = BigInt(elapsedWorkdays) * 10000n * scale;
+  return Number((numerator + percent / 2n) / percent);
+}
+function forecastEffort(tasks, asOf, cal, { leveling = false } = {}) {
+  if (!isISODate2(asOf)) throw new RangeError("Invalid forecast date");
+  const parents = new Set(tasks.map((task) => task.parentId));
+  const elapsedByStart = /* @__PURE__ */ new Map();
+  return tasks.map((task) => {
+    const { id, name, startDate, duration: plannedDays, progress } = task;
+    const row = { id, name, startDate, plannedDays, progress, recommendedDays: null };
+    if (parents.has(id)) return { ...row, reason: "group" };
+    if (task.milestone) return { ...row, reason: "milestone" };
+    if (isRecurringTask(task)) return { ...row, reason: "recurring" };
+    if (!Number.isFinite(progress)) return { ...row, reason: "missing-progress" };
+    if (progress <= 0) return { ...row, reason: "not-started" };
+    if (progress >= 100) return { ...row, reason: "completed" };
+    if (!(plannedDays > 0)) return { ...row, reason: "no-effort" };
+    if (!isISODate2(startDate)) return { ...row, reason: "missing-start" };
+    if (startDate > asOf) return { ...row, reason: "future-start" };
+    if (!elapsedByStart.has(startDate)) {
+      elapsedByStart.set(startDate, cal.workdaysBetween(startDate, asOf) + Number(cal.isWorkdayStr(startDate)));
+    }
+    const elapsedWorkdays = elapsedByStart.get(startDate);
+    if (!elapsedWorkdays) return { ...row, reason: "no-workdays" };
+    const total = elapsedWorkdays * 100 / progress;
+    const calendarDaysLeft = (Date.parse("9999-12-31") - Date.parse(startDate)) / 864e5 + 1;
+    const plannedHundredths = Math.round(plannedDays * 100);
+    if (total > calendarDaysLeft || !Number.isSafeInteger(plannedHundredths)) {
+      return { ...row, elapsedWorkdays, reason: "out-of-range" };
+    }
+    const totalHundredths = forecastHundredths(elapsedWorkdays, progress);
+    const forecastTotalDays = totalHundredths / 100;
+    const differenceDays = (totalHundredths - plannedHundredths) / 100;
+    const forecast = {
+      ...row,
+      elapsedWorkdays,
+      forecastTotalDays,
+      differenceDays,
+      forecastRemainingDays: (totalHundredths - elapsedWorkdays * 100) / 100
+    };
+    if (leveling && task.assigneeId) return { ...forecast, reason: "capacity-review" };
+    if (differenceDays <= 0) return { ...forecast, reason: "within-plan" };
+    return { ...forecast, recommendedDays: forecastTotalDays, reason: "extension" };
+  });
+}
+
 // src/agent/cli.js
 var tJa = createAppTranslator("ja");
 function formatIssue(issue2) {
@@ -6434,6 +6494,33 @@ function cmdValidate(positional, opts) {
       versions: data.versions.length
     },
     issues
+  });
+}
+function cmdForecast(positional, opts) {
+  const [path] = positional;
+  const asOf = opts["as-of"];
+  if (positional.length !== 1 || !isISODate2(asOf) || Object.keys(opts).some((key) => key !== "as-of")) {
+    fail("\u4F7F\u3044\u65B9: forecast <file> --as-of YYYY-MM-DD\uFF08\u9032\u6357\u7387\u3092\u8A18\u9332\u3057\u305F\u5B9F\u5728\u306E\u65E5\u4ED8\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\uFF09");
+  }
+  const data = normalizeOrFail(readProjectFile(path), path);
+  const integrity = analyzeIntegrity(data).map(formatIssue);
+  if (integrity.some((issue2) => issue2.severity === "error")) {
+    return emit({ command: "forecast", file: path, asOf, blocked: true, integrityIssues: integrity });
+  }
+  const cal = makeProjectCalendar(deriveProjectStart(data.tasks, asOf), data.calendarExceptions);
+  emit({
+    command: "forecast",
+    file: path,
+    asOf,
+    blocked: false,
+    assumptions: [
+      "\u4FDD\u5B58\u3057\u305F\u958B\u59CB\u65E5\u304B\u3089\u57FA\u6E96\u65E5\u672B\u307E\u3067\u3001\u7A3C\u50CD\u65E5\u3054\u3068\u306B1\u4EBA\u65E5\u3092\u8CBB\u3084\u3057\u3001\u9032\u6357\u901F\u5EA6\u304C\u4E00\u5B9A\u3068\u4EEE\u5B9A\u3057\u307E\u3059\u3002",
+      "\u5E73\u6E96\u5316\u304C\u6709\u52B9\u306A\u62C5\u5F53\u8005\u4ED8\u304D\u30BF\u30B9\u30AF\u306F\u5B9F\u7A3C\u50CD\u3092\u8981\u78BA\u8A8D\u3068\u3057\u3001\u5EF6\u9577\u3092\u63D0\u6848\u3057\u307E\u305B\u3093\u3002",
+      "\u63A8\u5968\u5024\u306F\u7DCF\u5DE5\u6570\u306E\u5019\u88DC\u3067\u3059\u3002plan \u3067\u5F71\u97FF\u3092\u78BA\u8A8D\u3057\u3001\u5229\u7528\u8005\u306E\u627F\u8A8D\u5F8C\u306B\u3060\u3051\u53CD\u6620\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
+    ],
+    leveling: data.levelingOn,
+    integrityIssues: integrity,
+    tasks: forecastEffort(data.tasks, asOf, cal, { leveling: data.levelingOn })
   });
 }
 function cmdRecalc(positional, opts) {
@@ -6706,6 +6793,8 @@ function main() {
       return cmdValidate(positional, opts);
     case "recalc":
       return cmdRecalc(positional, opts);
+    case "forecast":
+      return cmdForecast(positional, opts);
     case "plan":
       return cmdPlan(positional, opts);
     case "explain":
@@ -6718,6 +6807,7 @@ function main() {
         "",
         "  validate <file> [--leveling on|off|auto]",
         "  recalc   <file> [--leveling on|off|auto]",
+        "  forecast <file> --as-of YYYY-MM-DD",
         "  plan     <original.json> <edited.json> [--reschedule] [--leveling on|off|auto]",
         "  explain  <file> --task <taskId> [--occurrence YYYY-MM-DD] [--leveling on|off|auto]",
         "",

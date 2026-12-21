@@ -25,7 +25,7 @@ import { buildExportFilename } from "./lib/exportFilename.js";
 import { seedData } from "./lib/seedData.js";
 import { buildVersionSnapshot, hasFullVersionSnapshot, restoreVersionSnapshot } from "./lib/versionSnapshot.js";
 import { createTaskHistory, taskHistoryReducer, canUndoTasks, canRedoTasks } from "./lib/history.js";
-import { storageRead, storageSet } from "./storage.js";
+import { createProjectStorage } from "./storage.js";
 import { createAutoSaver, getAutoSaveStatus } from "./lib/autoSave.js";
 import { normalizeStoredProject } from "./lib/storedProject.js";
 import { getLinkedProjectKey } from "./lib/linkedProject.js";
@@ -183,11 +183,15 @@ export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [toast, setToast] = useState(null);
   const [saveState, setSaveState] = useState(null);
+  const [projectStorage] = useState(createProjectStorage);
+  const startupSaveRef = useRef();
+  const [saveConflict, setSaveConflict] = useState(false);
   const [restoreBlocked, setRestoreBlocked] = useState(false);
   const [importResult, setImportResult] = useState(() => embeddedProject && !embeddedProject.ok
     ? { kind: embeddedProject.syntaxError ? "syntax" : "invalid", issues: embeddedProject.issues || [] }
     : null);
   const autoSaverRef = useRef(null);
+  const initialSnapshotRef = useRef();
   const importSequenceRef = useRef(0);
   const fileInputRef = useRef(null);
   const linkedFileInputRef = useRef(null);
@@ -338,9 +342,7 @@ export default function App() {
           });
         }
       } else {
-        const [projectRead, versionsRead] = await Promise.all([
-          storageRead("pm_project"), storageRead("pm_versions"),
-        ]);
+        const [projectRead, versionsRead] = await projectStorage.read();
         try {
           if (projectRead.status === "failed" || versionsRead.status === "failed") throw new Error("storage_read_failed");
           const project = projectRead.status === "loaded" ? projectRead.value : seed;
@@ -356,7 +358,7 @@ export default function App() {
       setLoaded(true);
     })();
     // eslint-disable-next-line
-  }, [linkedProjectKey, embeddedProject, resetTasks, seed.resources]);
+  }, [linkedProjectKey, embeddedProject, resetTasks, seed.resources, projectStorage]);
 
   // 自動スケジューリング実行によるボールド表示は、次に何らかの編集操作が行われたら解除する。
   // runScheduling 自身が行う書き戻し（setTasks）による変化はここでスキップする。
@@ -368,32 +370,70 @@ export default function App() {
     setAutoScheduleHighlightIds(prev => (prev.size ? new Set() : prev));
   }, [tasks, resources, sprints]);
 
+  useEffect(() => {
+    if (!loaded || autoSaveDisabled || restoreBlocked || saveConflict) return;
+    return projectStorage.watch(() => setSaveConflict(true));
+  }, [projectStorage, loaded, autoSaveDisabled, restoreBlocked, saveConflict]);
+
   // One serialized queue owns both keys, including version creation/deletion/renaming.
   // A badge only becomes "saved" after both writes for the latest edit have succeeded.
   useEffect(() => {
     const saver = createAutoSaver({
-      persist: async ({ project, versions: savedVersions }) => {
-        const results = await Promise.all([
-          storageSet("pm_project", project), storageSet("pm_versions", savedVersions),
-        ]);
-        return results.every(Boolean);
+      persist: async snapshot => {
+        const edited = snapshot !== startupSaveRef.current;
+        if (edited) startupSaveRef.current = null;
+        const result = await projectStorage.write(snapshot, { edited });
+        if (result === "conflict") setSaveConflict(true);
+        return result === "saved";
       },
       onState: setSaveState,
     });
     autoSaverRef.current = saver;
     return () => { saver.dispose(); autoSaverRef.current = null; };
-  }, []);
+  }, [projectStorage]);
 
   const saveSnapshot = useMemo(() => ({
     project: { projectName, tasks, resources, sprints, levelingOn, calendarExceptions }, versions,
   }), [projectName, tasks, resources, sprints, levelingOn, calendarExceptions, versions]);
   // Render against this exact snapshot, even before the passive autosave effect runs.
-  const saveStatus = getAutoSaveStatus(saveState, saveSnapshot, { restoreBlocked });
+  const saveStatus = saveConflict ? "failed" : getAutoSaveStatus(saveState, saveSnapshot, { restoreBlocked });
 
   useEffect(() => {
-    if (!loaded || autoSaveDisabled || restoreBlocked) return;
+    if (!loaded || autoSaveDisabled || restoreBlocked || saveConflict) return;
+    // Only announce user edits to other tabs of the same local HTML.
+    if (startupSaveRef.current === undefined) startupSaveRef.current = saveSnapshot;
     autoSaverRef.current.update(saveSnapshot);
-  }, [saveSnapshot, loaded, autoSaveDisabled, restoreBlocked]);
+  }, [saveSnapshot, loaded, autoSaveDisabled, restoreBlocked, saveConflict]);
+
+  // Begin a pending write while the page can still run. A host storage API may
+  // be asynchronous, so keep the browser's leave warning until both keys succeed.
+  useEffect(() => {
+    if (!loaded || autoSaveDisabled) return;
+    // Startup also schedules a normalized copy of an already stored plan.
+    // Opening a different file immediately must not flush that copy or warn.
+    if (initialSnapshotRef.current === undefined) initialSnapshotRef.current = saveSnapshot;
+    if (initialSnapshotRef.current === saveSnapshot) return;
+    initialSnapshotRef.current = null; // Release the original history after the first edit.
+    if (restoreBlocked || saveStatus === "saved") return;
+    const saver = autoSaverRef.current;
+    function flush() { saver.flushPending(); }
+    function onVisibilityChange() {
+      if (document.visibilityState === "hidden") flush();
+    }
+    function onBeforeUnload(event) {
+      flush();
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, [loaded, autoSaveDisabled, restoreBlocked, saveStatus, saveSnapshot]);
 
   function retrySave() {
     const retry = () => {
@@ -502,7 +542,7 @@ export default function App() {
     const v = buildVersionSnapshot({ tasks, resources, sprints, calendarExceptions, levelingOn }, schedule, name);
     const next = [v, ...versions];
     setVersions(next);
-    showToast(t(autoSaveDisabled ? "toast.versionSessionOnly" : "toast.versionPending", { name }));
+    showToast(t(autoSaveDisabled || restoreBlocked || saveConflict ? "toast.versionSessionOnly" : "toast.versionPending", { name }));
   }
   async function deleteVersion(id) {
     const next = versions.filter(v => v.id !== id);
@@ -735,12 +775,12 @@ export default function App() {
         (!autoSaveDisabled && saveStatus === "failed" ? "bg-red-50 border-red-200 text-red-800" : "bg-white border-slate-200 text-slate-500")}>
         <span role="status" aria-live="polite" data-testid="save-status" className="flex items-center gap-1.5">
           {autoSaveDisabled ? <Download size={13} /> : saveStatus === "saved" ? <Check size={13} className="text-emerald-600" /> : saveStatus === "failed" ? <AlertTriangle size={13} /> : <Clock size={13} />}
-          {t(autoSaveDisabled ? "save.disabled" : restoreBlocked ? "save.restoreBlocked" : `save.${saveStatus}`)}
+          {t(autoSaveDisabled ? "save.disabled" : saveConflict ? "save.conflict" : restoreBlocked ? "save.restoreBlocked" : `save.${saveStatus}`)}
         </span>
         {!autoSaveDisabled && saveStatus === "failed" && <>
-          <span className="flex-1">{t("save.failureHelp")}</span>
+          <span className="flex-1">{t(saveConflict ? "save.conflictHelp" : "save.failureHelp")}</span>
           <button type="button" onClick={exportProject} className="px-2 py-1 rounded-sm border border-red-200 bg-white flex items-center gap-1"><Download size={12} />{t("save.export")}</button>
-          <button type="button" onClick={retrySave} className="px-2 py-1 rounded-sm bg-red-700 text-white flex items-center gap-1"><RefreshCw size={12} />{t("save.retry")}</button>
+          {!saveConflict && <button type="button" onClick={retrySave} className="px-2 py-1 rounded-sm bg-red-700 text-white flex items-center gap-1"><RefreshCw size={12} />{t("save.retry")}</button>}
         </>}
       </div>
 

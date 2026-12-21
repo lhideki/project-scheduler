@@ -80,6 +80,12 @@ All three pages are served from the same site, so they share the plan saved in y
 
 ### Version comparison
 
+Compare snapshots of the **same project**. Both the WBS/Gantt baseline (including PNG) and the Versions tab match tasks by ID. Moving or renaming a task keeps its history. A matching WBS number or name alone is insufficient. A snapshot without WBS numbers can still supply dates for matching IDs.
+
+Recurring tasks use the series ID and original occurrence date, even after a move or skip. If only some dates match, the WBS shows the number of matches and omits the whole-series difference. Hover over or focus on a current occurrence to see its own comparison. An unmatched row shows **No match in baseline**.
+
+Ordinary JSON imports retain local-only versions. Different projects can reuse IDs, so choose a snapshot from the same plan. The app cannot infer which project a version came from.
+
 ![Version comparison](docs/images/en/compare-version.png)
 
 ### Network view
@@ -106,7 +112,13 @@ Existing nameless `schemaVersion: 1` files remain readable. Use updated HTML and
 
 When opened in a regular browser, the app automatically saves changes to that browser's `localStorage` after about 0.8 seconds. Data stays in that browser and on that device; it is not synchronized automatically with other browsers or devices.
 
+If you hide the tab or leave the page with unsaved edits, the app starts any pending save immediately. Your browser may ask before leaving if saving is still in progress or has failed. Stay on the page until you see **Saved in this browser** or back up the plan as JSON. Closing the browser forcibly can still interrupt saving.
+
 Private browsing or clearing site data may delete the saved plan. Export important plans to JSON regularly as a backup.
+
+Edit a browser-saved plan in one tab at a time. If the app detects that another tab has changed the saved plan or its version history, it pauses automatic saving in the older tab. Use **Back up as JSON** there before reloading, then check the saved plan. The app does not merge the two copies.
+
+When you open the HTML file directly, browser storage can vary between tabs and even across reloads. Where available, the app sends a local change notice to other tabs of the same file. The notice contains no project data. Use one tab and export important changes to JSON before closing it.
 
 The status below the header shows **Unsaved changes**, **Saved in this browser**, or **Could not save**. A saved status means both the latest plan and version history were written successfully. If a write fails, your edits stay on screen: use **Back up as JSON** before closing, or **Retry saving**. A newly added version is initially kept on screen and uses the same save status. Linked JSON and shared HTML explicitly show that automatic saving is off.
 
@@ -146,14 +158,28 @@ The repository includes the `schedule-adjust` Skill for Claude Code. It reads an
 
 The included CLI (`.claude/skills/schedule-adjust/cli.mjs`) performs CPM recalculation, resource leveling, validation, and impact reporting. It requires Node.js 18 or later and no additional installation. The CLI itself does **not** overwrite JSON files. The Skill first reports the proposed changes, asks for approval, and writes them only after approval. Before writing, it saves the previous state in a `versions[]` snapshot that you can compare or restore in the app.
 
-### Install the Skill
+### Estimate remaining effort
 
-When Claude Code is opened in this repository, `.claude/skills/schedule-adjust/` is available automatically as a project Skill. To use it elsewhere, install it as a Claude Code plugin:
+Ask the included [schedule-forecast Skill](.claude/skills/schedule-forecast/SKILL.md) how much effort a task might need at its current pace. Supply the date the progress was measured. You can also run the read-only command directly.
+
+```shell
+node .claude/skills/schedule-adjust/cli.mjs forecast plan.json --as-of 2026-09-08
+```
+
+At 30% complete after six working days, a steady pace of one person-day per working day implies 20 person-days in total and 14 remaining. The estimate includes the start and reference dates when they are working days. It accounts for Japanese holidays and project calendar overrides. Check actual time spent, especially for part-time work. The Skill uses `plan` to show the effects of a proposed extension on successors and fixed milestones before asking for approval.
+
+### Use the Skills in Claude Code
+
+Open this repository in Claude Code to use the project Skills in `.claude/skills/`. For a read-only estimate, try `/schedule-forecast Estimate the effort in plan.json as of 2026-09-08`. Use `/schedule-adjust` to review a schedule change.
+
+To use the Skills in another project, install the plugin.
 
 ```shell
 /plugin marketplace add lhideki/project-scheduler
 /plugin install schedule-adjust@project-scheduler
 ```
+
+With the plugin enabled, use the [plugin command format](https://code.claude.com/docs/en/skills). For example, run `/schedule-adjust:schedule-forecast Estimate the effort in plan.json as of 2026-09-08`.
 
 ### Move changes between the agent and the app
 
@@ -161,7 +187,7 @@ If you linked a local JSON file as described in [Link a JSON file from a synced 
 
 ### Sync with Backlog
 
-The same plugin bundles a second Skill, `backlog-sync`, that keeps an exported plan and a
+The same plugin includes `backlog-sync`, a Skill that keeps an exported plan and a
 [Backlog](https://backlog.com/) project in sync through [`bee`](https://github.com/nulab/bee),
 Nulab's official Backlog CLI. Install `bee` 1.1 or later and authenticate it first
 (`npm i -g @nulab/bee`, then `bee auth login`).
@@ -239,7 +265,7 @@ Browser tests check the built HTML in Chromium and start a local server on `127.
 │   └── storage.js           # window.storage and localStorage integration
 ├── scripts/                 # HTML, Live Demo pages, README, JSON documentation, and Skill CLI generators
 ├── docs/                    # JSON reference and README images
-├── .claude/skills/          # Claude Code Skills (schedule-adjust, backlog-sync)
+├── .claude/skills/          # Claude Code Skills (schedule-adjust, schedule-forecast, backlog-sync)
 ├── .claude-plugin/          # Plugin marketplace metadata
 ├── template.html            # Source template for the distributable HTML
 └── project_scheduler.html   # Generated distributable

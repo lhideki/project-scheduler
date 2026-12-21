@@ -389,11 +389,107 @@ test("collapsing a group removes descendants and recomputes the compact width wi
   await evidence(page, testInfo, "62-collapsed-hierarchy", artifact);
 });
 
+test("adding X above A and B keeps baseline dates, finish deltas and exported bars with A and B", async ({ page }, testInfo) => {
+  await boot(page, project([
+    leaf("a", "A", 0, { startDate: "2026-10-13", duration: 1 }),
+    leaf("b", "B", 1, { startDate: "2026-10-16", duration: 1 }),
+  ]));
+  await page.getByRole("button", { name: "Save version", exact: true }).click();
+  await page.getByRole("button", { name: "Task", exact: true }).click();
+  const added = page.locator("[data-wbs-column=name]").last();
+  await added.fill("X");
+  await added.blur();
+  const grips = page.getByTitle("Drag to reorder");
+  const first = await grips.first().boundingBox();
+  const last = await grips.last().boundingBox();
+  await page.mouse.move(last.x + 5, last.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 5, first.y - 3, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator("[data-wbs-column=name]").first()).toHaveValue("X");
+  await expect(page.locator('[data-wbs-row-id="a"]')).toHaveText("2");
+  await page.locator('[data-wbs-cell="a:startDate"]').fill("2026-10-14");
+  await expect(page.getByTestId("save-status")).toHaveText("Saved in this browser");
+  const persisted = await stored(page);
+  const comparison = page.getByRole("combobox", { name: /same project by task ID/ });
+  await comparison.selectOption({ index: 1 });
+  await expect(page.locator("[data-baseline-row]").first()).toHaveText("No match in baseline");
+  await expect(page.locator('[data-baseline-row="a"]')).toContainText("10/13/2026");
+  await expect(page.locator('[data-baseline-row="a"]').getByTitle("1 day later than the baseline")).toHaveText("+1");
+  await expect(page.locator('[data-baseline-row="b"]')).toContainText("10/16/2026");
+  await expect(page.locator('[data-baseline-row="b"]')).toContainText("±0");
+  await expect(page.locator("[data-baseline-task]")).toHaveCount(2);
+  const before = await layout(page);
+  const artifact = await capture(page);
+  const png = assertArtifact(artifact, before, COMPARE_STRIDE);
+  const { rows, ordinaryBars, baselineBars } = artifact.metrics;
+  expect(rows.map(row => row.name)).toEqual(["X", "A", "B"]);
+  expect(rows[0].rowText).toContain("No match in baseline");
+  expect(rows.slice(1).every(row => row.rowText.includes("Version 1"))).toBe(true);
+  expect(baselineBars).toHaveLength(2);
+  for (const [i, id] of ["a", "b"].entries()) {
+    const bar = baselineBars[i];
+    expect(bar.center.y).toBe(rows[i + 1].baselineCenter.y);
+    const current = ordinaryBars.find(item => item.id === id);
+    expect(current.x - bar.x).toBe(i === 0 ? current.width : 0);
+    const offset = (Math.floor(bar.center.y * before.dpr) * png.width + Math.floor(bar.center.x * before.dpr)) * 4;
+    expect(png.data[offset], "the actual PNG has a gray baseline at the matched position").toBeLessThan(200);
+  }
+  await evidence(page, testInfo, "68-renumbered-baseline", artifact);
+  await page.getByRole("combobox", { name: "Display language" }).selectOption("ja");
+  await expect(page.locator("[data-baseline-row]").first()).toHaveText("比較対象なし");
+  await page.getByRole("combobox", { name: /タスクIDで照合/ }).selectOption("");
+  await expect(page.locator("[data-baseline-row]")).toHaveCount(0);
+  expect(await stored(page)).toEqual(persisted);
+});
+
+test("recurring comparisons use the original date within each series and omit unpaired bars from PNG", async ({ page }, testInfo) => {
+  const recurrence = { frequency: "daily", interval: 1, endDate: "2026-10-14" };
+  const data = project([
+    leaf("right", "Review", 0, { duration: 1, recurrence }),
+    leaf("left", "Review", 1, { duration: 1, recurrence, occurrenceOverrides: {
+      "2026-10-12": { startDate: "2026-10-16" }, "2026-10-14": { skipped: true },
+    } }),
+  ]);
+  const occurrence = (day, start = day) => ({
+    occurrenceDate: `2026-10-${day}`, schedStart: `2026-10-${start}`, schedFinish: `2026-10-${start}`,
+  });
+  const saved = (id, wbsNo, occurrences) => ({
+    id, name: "Review", wbsNo, level: 0, hasChildren: false, critical: false, milestone: false,
+    assigneeId: "r", progress: 0, schedStart: "2026-10-12", schedFinish: "2026-10-16", occurrences,
+  });
+  data.versions = [{ id: "v", name: "Previous", hasWbsInfo: true, createdAt: 1, tasks: [
+    saved("left", "1", [occurrence(15, 16), { ...occurrence(14), skipped: true }, occurrence(12, 13)]),
+    saved("right", "2", [occurrence(12), occurrence(13), occurrence(14, 16)]),
+  ] }];
+  await boot(page, data);
+  const persisted = await stored(page);
+  await page.getByRole("combobox", { name: /same project by task ID/ }).selectOption("v");
+  const left = page.locator('[data-baseline-task="left"]');
+  await expect(left.locator("[data-baseline-occurrence]")).toHaveCount(2);
+  await expect(left.locator('[data-baseline-occurrence="2026-10-14"] title')).toContainText("Skipped");
+  await expect(page.locator('[data-baseline-task="right"] [data-baseline-occurrence]')).toHaveCount(3);
+  await expect(page.locator('[data-baseline-row="left"]')).toHaveText("2 matching occurrences · Previous");
+  await expect(page.locator('[data-baseline-row="right"]')).toContainText("-2");
+  await page.locator('[data-series-id="left"][data-occurrence-date="2026-10-12"]').hover();
+  await expect(page.getByText(/3 days later than the baseline/)).toBeVisible();
+  await page.locator('[data-series-id="left"][data-occurrence-date="2026-10-13"]').hover();
+  await expect(page.getByText("No match in baseline", { exact: true })).toBeVisible();
+  const before = await layout(page);
+  const artifact = await capture(page);
+  assertArtifact(artifact, before, COMPARE_STRIDE);
+  expect(artifact.metrics.baselineOccurrences).toBe(5);
+  expect(artifact.metrics.rows[1].rowText).toContain("2 matching occurrences");
+  expect(artifact.svg).not.toContain('data-baseline-occurrence="2026-10-15"');
+  expect(await stored(page)).toEqual(persisted);
+  await evidence(page, testInfo, "68-recurring-baseline", artifact);
+});
+
 test("recurrence is one name row and comparison keeps the current and baseline lanes aligned", async ({ page }, testInfo) => {
   await boot(page, recurringFixture());
   await expect(page.locator('[data-series-id="series"][data-occurrence-date]')).toHaveCount(3);
   await page.getByRole("button", { name: "Save version", exact: true }).click();
-  const comparison = page.getByRole("combobox", { name: "Match the selected version by WBS number and show its row under each task as a baseline", exact: true });
+  const comparison = page.getByRole("combobox", { name: /same project by task ID/ });
   await expect(comparison.locator("option")).toHaveCount(2);
   await comparison.selectOption({ index: 1 });
   await expect(page.locator("[data-baseline-occurrence]")).toHaveCount(3);
@@ -432,7 +528,7 @@ test("scrolled comparison clips a baseline-only first row while recurring and mi
   })));
   await boot(page, data);
   await page.getByRole("button", { name: "Save version", exact: true }).click();
-  const comparison = page.getByRole("combobox", { name: "Match the selected version by WBS number and show its row under each task as a baseline", exact: true });
+  const comparison = page.getByRole("combobox", { name: /same project by task ID/ });
   await expect(comparison.locator("option")).toHaveCount(2);
   await comparison.selectOption({ index: 1 });
   await expect(page.locator("[data-baseline-occurrence]")).toHaveCount(3);

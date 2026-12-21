@@ -277,6 +277,99 @@ for (const leveling of [true, false]) {
   });
 }
 
+function legacySeries() {
+  const initial = fixture(false);
+  initial.tasks = [{
+    id: "series", name: "Weekly check", parentId: null, order: 0, startDate: "2026-10-06", duration: 1,
+    progress: 0, predecessors: [], recurrence: { frequency: "weekly", interval: 1, endDate: "2026-10-20" },
+  }];
+  initial.versions = [{
+    id: "legacy", name: "Legacy", createdAt: 1, tasks: [
+      { id: "series", name: "Weekly check", schedStart: "2026-10-06", occurrences: [
+        { occurrenceDate: "2026-10-06", schedStart: "2026-10-01", schedFinish: "2026-10-02" },
+        { occurrenceDate: "2026-10-20", schedStart: "2026-10-29", schedFinish: "2026-10-30", skipped: true },
+      ] },
+      { id: "ordinary", name: "Ordinary", schedStart: "2026-10-14", schedFinish: "2026-10-14" },
+      { id: "no-finish", name: "Incomplete", schedStart: "2026-11-05" },
+    ],
+  }];
+  return initial;
+}
+
+test("Versions fits each saved occurrence on the axis without a series finish date", async ({ page }) => {
+  await boot(page, legacySeries());
+  await page.getByRole("button", { name: /^Versions/ }).click();
+  await expect(page.getByRole("cell", { name: "Oct 30, 2026", exact: true })).toBeVisible();
+  await page.getByRole("checkbox", { name: 'Compare "Legacy"' }).check();
+  const series = page.locator('[data-version-task="series"]');
+  await expect(series.locator("rect")).toHaveCount(2);
+  await expect(series.locator('[data-version-occurrence="2026-10-06"]')).toHaveAttribute("x", "0");
+  const last = series.locator('[data-version-occurrence="2026-10-20"]');
+  expect(await last.evaluate(rect => rect.x.baseVal.value + rect.width.baseVal.value <= rect.ownerSVGElement.width.baseVal.value)).toBe(true);
+  await expect(page.locator('[data-version-task="ordinary"] rect')).toHaveCount(1);
+  await expect(page.locator('[data-version-task="no-finish"] rect')).toHaveCount(0);
+});
+
+test("focused occurrence names include the comparison only while a baseline is selected", async ({ page }) => {
+  await boot(page, legacySeries());
+  const bar = date => page.locator(`[data-series-id="series"][data-occurrence-date="${date}"]`);
+  const first = bar("2026-10-06");
+  await expect(first).toHaveAccessibleName(/Weekly check: original occurrence 2026-10-06/);
+  const original = await first.getAttribute("aria-label");
+  const select = page.getByRole("combobox", { name: /same project by task ID/ });
+  await select.selectOption("legacy");
+  await first.focus();
+  await expect(first).toHaveAccessibleName(/original occurrence 2026-10-06.*Baseline .*4 days later than the baseline/);
+  await expect(bar("2026-10-13")).toHaveAccessibleName(/original occurrence 2026-10-13.*No match in baseline/);
+  await expect(bar("2026-10-20")).toHaveAccessibleName(/10 days earlier than the baseline.*Skipped/);
+  await select.selectOption("");
+  await expect(first).toHaveAccessibleName(original);
+});
+
+test("ID comparison survives renaming, indentation, reload and restore with pre-WBS versions", async ({ page }) => {
+  const initial = fixture(false);
+  initial.versions = Array.from({ length: 4 }, (_, i) => ({
+    id: `old-${i}`, name: `Archive ${i}`, createdAt: i + 1, tasks: [
+      { id: "build", name: "Previous name", schedStart: "2026-09-15", schedFinish: "2026-09-16" },
+      { id: "removed", name: "Design", schedStart: "2026-09-01", schedFinish: "2026-09-01" },
+      { id: "test", name: "Test", schedStart: "2026-10-01" },
+    ],
+  }));
+  await boot(page, initial);
+  await snapshot(page, "Original");
+  await page.getByRole("button", { name: "WBS / Gantt", exact: true }).click();
+  await cell(page, "build").fill("Revised");
+  await cell(page, "build").press("Tab");
+  await expect(page.locator('[data-wbs-row-id="build"]')).toHaveText("1.1");
+  await saved(page);
+  await page.reload();
+  await saved(page);
+  const before = await exportJSON(page);
+  const select = page.getByRole("combobox", { name: /same project by task ID/ });
+  await select.selectOption({ label: "Original" });
+  await expect(page.locator('[data-baseline-row="build"]')).toContainText("±0");
+  await select.selectOption("old-0");
+  await expect(page.locator('[data-baseline-row="build"]')).toContainText("09/16/2026");
+  await expect(page.locator('[data-baseline-row="design"]')).toHaveText("No match in baseline");
+  await expect(page.locator('[data-baseline-row="test"]')).toHaveText("No match in baseline");
+  await expect(page.locator("[data-baseline-task]")).toHaveCount(1);
+  const bar = page.locator('[data-baseline-task="build"]');
+  expect(Number(await bar.getAttribute("x")), "saved dates before the current chart start remain on the axis").toBeGreaterThanOrEqual(0);
+  await page.getByRole("button", { name: /^Versions/ }).click();
+  for (const checkbox of await page.getByRole("checkbox", { name: /^Compare "/ }).all()) await checkbox.check();
+  const build = page.locator('[data-version-task="build"]');
+  await expect(build.locator("rect")).toHaveCount(5);
+  await expect(page.locator('[data-version-task="design"] rect')).toHaveCount(1);
+  await expect(page.locator('[data-version-task="removed"] rect')).toHaveCount(4);
+  expect(await build.locator("svg").evaluate(svg => [...svg.querySelectorAll("rect")].every(rect =>
+    rect.y.baseVal.value + rect.height.baseVal.value <= svg.height.baseVal.value))).toBe(true);
+  const after = await exportJSON(page);
+  expect(after.tasks).toEqual(before.tasks);
+  expect(after.versions).toEqual(before.versions);
+  await restore(page, "Original");
+  expect((await exportJSON(page)).tasks).toEqual(initial.tasks);
+});
+
 test("legacy snapshot keeps current leveling with a warning and comparison-only versions cannot restore", async ({ page }) => {
   const initial = fixture(true);
   initial.versions = [

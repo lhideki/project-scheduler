@@ -74,6 +74,78 @@ async function screenshot(page, testInfo, name) {
   await testInfo.attach(name, { path, contentType: "image/png" });
 }
 
+const leaveBlocked = page => page.evaluate(() => {
+  const event = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+});
+
+test("startup alone never forces a write or warning, but the first edit is guarded immediately", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-10-05T12:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-10-05T12:01:00Z"));
+  await boot(page);
+  await expect(page.getByTestId("save-status")).toContainText("Unsaved");
+  expect(await leaveBlocked(page)).toBe(false);
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  expect(await page.evaluate(() => window.__writes)).toEqual([]);
+  await page.locator('[data-wbs-cell="design:name"]').fill("First edit");
+  expect(await leaveBlocked(page)).toBe(true);
+  await saved(page);
+  expect((await readStored(page)).project.tasks[0].name).toBe("First edit");
+});
+
+test("immediate reload preserves a pending task edit and a newly saved version in native storage", async ({ page }) => {
+  await page.addInitScript(data => {
+    if (localStorage.getItem("pm_project") !== null) return;
+    const { versions, ...project } = data;
+    localStorage.setItem("pm_project", JSON.stringify(project));
+    localStorage.setItem("pm_versions", JSON.stringify(versions));
+  }, fixture());
+  page.on("dialog", dialog => dialog.accept());
+  await page.goto("/project_scheduler.html");
+  await saved(page);
+  expect(await leaveBlocked(page)).toBe(false);
+  await page.locator('[data-wbs-cell="design:name"]').fill("Just edited");
+  await expect(page.getByTestId("save-status")).toContainText("Unsaved");
+  await page.reload();
+  await saved(page);
+  await expect(page.locator('[data-wbs-cell="design:name"]')).toHaveValue("Just edited");
+  await page.getByRole("button", { name: "Save version", exact: true }).click();
+  await expect(page.getByTestId("save-status")).toContainText("Unsaved");
+  await page.reload();
+  await saved(page);
+  const restored = await readStored(page);
+  expect(restored.versions).toHaveLength(2);
+  expect(restored.versions[0].rawTasks[0].name).toBe("Just edited");
+  expect(restored.versions[1].name).toBe("Existing baseline");
+  expect(await leaveBlocked(page)).toBe(false);
+});
+
+test("hiding a page flushes immediately and protects pending host writes without duplicates", async ({ page }) => {
+  await boot(page);
+  await saved(page);
+  await page.evaluate(() => { window.__saveMode = "defer"; window.__writes = []; });
+  await page.locator('input[value="Design"]').fill("Background edit");
+  await expect(page.getByTestId("save-status")).toContainText("Unsaved");
+  const count = await page.evaluate(async () => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    delete document.visibilityState;
+    await Promise.resolve();
+    return window.__pendingWrites.length;
+  });
+  expect(count).toBe(2);
+  expect(await leaveBlocked(page)).toBe(true);
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("pagehide"));
+    window.__pendingWrites.splice(0).forEach(resolve => resolve());
+  });
+  await saved(page);
+  expect(await leaveBlocked(page)).toBe(false);
+  expect(await page.evaluate(() => window.__writes.map(write => write.key))).toEqual(["pm_project", "pm_versions"]);
+  expect((await readStored(page)).project.tasks[0].name).toBe("Background edit");
+});
+
 test("latest edit is pending until both serialized writes finish", async ({ page }, testInfo) => {
   await boot(page); await saved(page);
   await page.evaluate(() => { window.__saveMode = "defer"; });
@@ -96,6 +168,7 @@ for (const mode of ["false", "throw"]) {
     await page.evaluate(mode => { window.__saveMode = mode; }, mode);
     await page.locator('input[value="Design"]').fill("Unsaved design change");
     await expect(page.getByTestId("save-status")).toHaveText("Could not save");
+    expect(await leaveBlocked(page)).toBe(true);
     await page.getByRole("button", { name: /^Versions/ }).click();
     await page.getByRole("textbox", { name: "Version name", exact: true }).fill("Emergency snapshot");
     await page.getByRole("button", { name: "Save current schedule", exact: true }).click();
@@ -167,6 +240,8 @@ test("a valid empty import merges versions and restores every setting after relo
 test("unreadable stored data is preserved until an explicit retry confirmation", async ({ page }) => {
   await boot(page, fixture(), { corrupt: true });
   await expect(page.getByTestId("save-status")).toContainText("automatic saving paused");
+  expect(await leaveBlocked(page)).toBe(false);
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   await page.waitForTimeout(1000); // prove no debounced write replaced the unreadable data
   expect(await page.evaluate(() => localStorage.getItem("pm_project"))).toBe("{broken");
   await page.getByRole("button", { name: "Retry saving", exact: true }).click();
@@ -184,6 +259,8 @@ test("linked JSON validates before replacement and never writes the local plan",
   await upload(page, fixture(), 'input[aria-label="Linked JSON file"]');
   await expect(page.locator('input[value="Design"]')).toBeVisible();
   await page.locator('input[value="Design"]').fill("Linked screen edit");
+  expect(await leaveBlocked(page)).toBe(false);
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   await upload(page, { ...fixture(), tasks: [null] }, 'input[aria-label="Linked JSON file"]');
   await expect(page.getByRole("alert")).toContainText("tasks[0]");
   await expect(page.locator('input[value="Linked screen edit"]')).toBeVisible();
@@ -199,6 +276,8 @@ test("embedded HTML validates data and remains isolated from local storage", asy
   await page.goto("/shared-qa.html");
   await expect(page.getByTestId("save-status")).toContainText("Automatic saving is off");
   await page.locator('input[value="Design"]').fill("Embedded edit");
+  expect(await leaveBlocked(page)).toBe(false);
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   await page.waitForTimeout(1000);
   expect(await page.evaluate(() => localStorage.getItem("pm_project"))).toBeNull();
   expect((await exportJSON(page)).tasks[0].name).toBe("Embedded edit");
@@ -271,4 +350,108 @@ test("a cleared calendar date survives save and reload with its raw version snap
   await page.locator('input[type="date"]').fill("2026-10-08");
   await saved(page);
   expect((await readStored(page)).project.calendarExceptions[0].date).toBe("2026-10-08");
+});
+
+async function openLocalTabs(page, context) {
+  await page.addInitScript(data => {
+    if (localStorage.getItem("pm_project") !== null) return;
+    const { versions, ...project } = data;
+    localStorage.setItem("pm_project", JSON.stringify(project));
+    localStorage.setItem("pm_versions", JSON.stringify(versions));
+  }, fixture());
+  await page.goto("/project_scheduler.html");
+  await saved(page);
+  const other = await context.newPage();
+  other.on("pageerror", error => browserErrors.get(page).push(error.message));
+  await other.goto("/project_scheduler.html");
+  await saved(other);
+  return other;
+}
+
+test("a stale tab keeps its edits available for backup without replacing another tab's plan or history", async ({ page, context }, testInfo) => {
+  const other = await openLocalTabs(page, context);
+  await other.locator('[data-wbs-cell="design:name"]').fill("New design");
+  await other.getByRole("button", { name: "Save version", exact: true }).click();
+  await saved(other);
+  const latest = await readStored(other);
+  expect(latest.project.tasks[0].name).toBe("New design");
+  expect(latest.versions).toHaveLength(2);
+
+  await expect(page.getByTestId("save-status")).toContainText("Browser data changed elsewhere");
+  await expect(page.getByRole("button", { name: "Retry saving" })).toHaveCount(0);
+  await page.locator('[data-wbs-cell="build:name"]').fill("My local edit");
+  const backup = await exportJSON(page, true);
+  expect(backup.tasks.map(task => task.name)).toEqual(["Design", "My local edit"]);
+  expect(backup.versions).toHaveLength(1);
+  await page.getByRole("button", { name: "Save version", exact: true }).click();
+  await expect(page.getByText(/Added version .*Export JSON to keep it/)).toBeVisible();
+  const withLocalVersion = await exportJSON(page, true);
+  expect(withLocalVersion.versions[0].rawTasks[1].name).toBe("My local edit");
+  await page.getByRole("combobox", { name: "Display language" }).selectOption("ja");
+  await expect(page.getByTestId("save-status")).toContainText("自動保存を停止中");
+  await expect(page.getByRole("button", { name: "JSONへ退避" })).toBeVisible();
+  await saved(other); // Changing the display language is not a new plan revision.
+  await screenshot(page, testInfo, "stale-plan-backup-ja.png");
+  await page.waitForTimeout(1000); // The stale tab's ordinary debounce would have fired.
+  expect(await readStored(page)).toEqual(latest);
+
+  page.on("dialog", dialog => dialog.accept());
+  await page.reload();
+  await expect(page.getByTestId("save-status")).toHaveText("このブラウザに保存済み");
+  await expect(page.locator('[data-wbs-cell="design:name"]')).toHaveValue("New design");
+  expect(await readStored(page)).toEqual(latest);
+});
+
+test("direct HTML tabs pause after an edit even when their storage views are isolated", async ({ page, context }) => {
+  const other = await context.newPage();
+  other.on("pageerror", error => browserErrors.get(page).push(error.message));
+  for (const tab of [page, other]) {
+    // Simulate two file: renderers that cannot see one another's localStorage.
+    // Keep the browser's real BroadcastChannel and the distributed app.
+    await tab.addInitScript(data => {
+      const { versions, ...project } = data;
+      const values = new Map([
+        ["pm_ui_locale", '"en"'], ["pm_project", JSON.stringify(project)], ["pm_versions", JSON.stringify(versions)],
+      ]);
+      Object.defineProperty(window, "localStorage", {
+        value: { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) },
+      });
+      window.__notices = [];
+      const send = BroadcastChannel.prototype.postMessage;
+      BroadcastChannel.prototype.postMessage = function (data) {
+        window.__notices.push(data);
+        return send.call(this, data);
+      };
+    }, fixture());
+    await tab.goto(new URL("../../project_scheduler.html", import.meta.url).href);
+    await saved(tab);
+    expect(await tab.evaluate(() => window.__notices)).toEqual([]);
+  }
+  await saved(page);
+  await page.getByRole("button", { name: "Save version", exact: true }).click();
+  await expect(other.getByTestId("save-status")).toContainText("Browser data changed elsewhere");
+  expect(await page.evaluate(() => window.__notices)).toEqual(["changed"]);
+  expect((await readStored(page)).versions).toHaveLength(2);
+  expect((await readStored(other)).versions).toHaveLength(1);
+  await other.locator('[data-wbs-cell="design:name"]').fill("Local edit");
+  expect((await exportJSON(other, true)).tasks[0].name).toBe("Local edit");
+  await other.waitForTimeout(1000);
+  expect((await readStored(other)).project.tasks[0].name).toBe("Design");
+  expect(await other.evaluate(() => window.__notices)).toEqual([]);
+});
+
+test("a history-only update blocks a pending edit even if the storage event is missed", async ({ page, context }) => {
+  await page.addInitScript(() => window.addEventListener("storage", event => event.stopImmediatePropagation()));
+  const other = await openLocalTabs(page, context);
+  const before = await readStored(page);
+  await other.getByRole("button", { name: "Save version", exact: true }).click();
+  await saved(other);
+  const latest = await readStored(other);
+  expect(latest.project).toEqual(before.project);
+  expect(latest.versions).toHaveLength(2);
+  await saved(page); // No event arrived. The write itself must catch the conflict.
+  await page.locator('[data-wbs-cell="design:name"]').fill("Stale name");
+  await expect(page.getByTestId("save-status")).toContainText("Browser data changed elsewhere");
+  expect(await readStored(page)).toEqual(latest);
+  expect((await exportJSON(page, true)).tasks[0].name).toBe("Stale name");
 });

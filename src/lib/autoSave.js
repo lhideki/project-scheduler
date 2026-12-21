@@ -22,6 +22,7 @@ export function createAutoSaver({ persist, onState, delay = 800 }) {
 
   function flush() {
     clearTimeout(timer);
+    timer = undefined;
     const targetRevision = revision;
     const target = snapshot;
     queue = queue.then(async () => {
@@ -44,6 +45,11 @@ export function createAutoSaver({ persist, onState, delay = 800 }) {
       onState({ status: "pending", snapshot: next });
       if (immediate) return flush();
       timer = setTimeout(flush, delay);
+    },
+    // A single navigation can fire beforeunload, visibilitychange and pagehide.
+    // Join queued work without repeating a started, successful or failed save.
+    flushPending() {
+      return !disposed && timer !== undefined ? flush() : queue;
     },
     dispose() {
       disposed = true;

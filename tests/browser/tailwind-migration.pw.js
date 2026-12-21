@@ -429,8 +429,19 @@ function antialiasEvidence(before, after) {
   };
 }
 
+// #68 changed only the baseline selector's accessible description in these
+// unselected views. Match each historical label to its exact new translation
+// while retaining the raw keys in the report and checking all styles and pixels.
+const baselineTitles = new Map([
+  ["Match the selected version by WBS number and show its row under each task as a baseline",
+    "Compare versions of the same project by task ID. Recurring tasks also use the original occurrence date. Different projects may reuse IDs."],
+  ["指定したバージョンをWBS番号で突き合わせ、各タスクの下に基準バージョンの行を重ねて表示します",
+    "同じ計画の履歴をタスクIDで照合します。繰り返しは元の発生日も使います。別の計画ではIDが重複することがあります。"],
+]);
 const withoutDiagnostics = evidence => ({
-  ...evidence, elements: evidence.elements.map(({ diagnostic, ...element }) => element),
+  ...evidence, elements: evidence.elements.map(({ diagnostic, key, ...element }) => ({
+    ...element, key: key.replace(/^(\d+:select:)(.+)$/, (_, prefix, label) => prefix + (baselineTitles.get(label) ?? label)),
+  })),
 });
 
 for (const [device, viewport] of [["desktop", { width: 1600, height: 1000 }], ["mobile", { width: 390, height: 844 }]]) {
