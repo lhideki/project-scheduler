@@ -121,15 +121,15 @@ test("JSON round trips, cancellation and invalid name types protect the current 
   await page.keyboard.press("Control+z");
   await expect(page.locator('input[value="Design"]')).toBeVisible();
   await rename(page, "Changed name");
-  await upload(page, original); await page.getByRole("button", { name: "Import", exact: true }).last().click();
+  await upload(page, original); await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
   await saved(page); await nameIs(page, original.projectName);
   // A successful whole-plan import discards drafts even when the name is the same.
   await page.getByRole("button", { name: "Edit project name", exact: true }).click();
   await page.getByRole("textbox", { name: "Project name", exact: true }).fill("Stale draft");
-  await upload(page, original); await page.getByRole("button", { name: "Import", exact: true }).last().click();
+  await upload(page, original); await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Project name", exact: true })).toHaveCount(0);
   const old = fixture(); delete old.projectName;
-  await upload(page, old); await page.getByRole("button", { name: "Import", exact: true }).last().click();
+  await upload(page, old); await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
   await nameIs(page, "");
 });
 
