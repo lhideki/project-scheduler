@@ -43,7 +43,7 @@
     "fileInputLabel": "Linked JSON file",
     "loading": "Checking the linked JSON...",
     "selectionRequired": "Select the JSON specified in the query (only the first time).",
-    "permissionRequired": "Allow access to the linked JSON again.",
+    "permissionRequired": "Allow read access to {fileName}.",
     "error": "Could not load the linked JSON: {message}",
     "errors": {
       "invalidFormat": "The file format is invalid",
