@@ -368,6 +368,41 @@ async function openLocalTabs(page, context) {
   return other;
 }
 
+test("a failed history write keeps the prior plan intact while the imported copy can be backed up and retried", async ({ page, context }) => {
+  const other = await openLocalTabs(page, context);
+  const before = await readStored(page);
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (this === localStorage && key === "pm_versions") {
+        Storage.prototype.setItem = set;
+        throw new DOMException("Simulated full storage", "QuotaExceededError");
+      }
+      return set.call(this, key, value);
+    };
+  });
+  await upload(page, {
+    ...fixture(), projectName: "Imported plan",
+    versions: [{ id: "new", name: "Imported baseline", createdAt: 2, tasks: [] }],
+  });
+  await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.getByTestId("save-status")).toHaveText("Could not save");
+  expect(await readStored(other)).toEqual(before);
+  expect(await leaveBlocked(page)).toBe(true);
+  const backup = await exportJSON(page, true);
+  expect(backup.projectName).toBe("Imported plan");
+  expect(backup.versions.map(v => v.name)).toEqual(["Imported baseline", "Existing baseline"]);
+  await saved(other);
+  await page.getByRole("button", { name: "Retry saving" }).click();
+  await saved(page);
+  await expect(other.getByTestId("save-status")).toContainText("Browser data changed elsewhere");
+  await page.reload();
+  await saved(page);
+  const restored = await readStored(page);
+  expect(restored.project.projectName).toBe(backup.projectName);
+  expect(restored.versions).toEqual(backup.versions);
+});
+
 test("a stale tab keeps its edits available for backup without replacing another tab's plan or history", async ({ page, context }, testInfo) => {
   const other = await openLocalTabs(page, context);
   await other.locator('[data-wbs-cell="design:name"]').fill("New design");
