@@ -8,6 +8,7 @@
    使い方:
      node cli.mjs validate <file> [--leveling on|off|auto]
      node cli.mjs recalc   <file> [--leveling on|off|auto]
+     node cli.mjs forecast <file> --as-of YYYY-MM-DD
      node cli.mjs plan     <original.json> <edited.json> [--leveling on|off|auto]
      node cli.mjs explain  <file> --task <taskId> [--occurrence YYYY-MM-DD] [--leveling on|off|auto]
 
@@ -23,7 +24,7 @@ import {
   expandRecurringTasks, occurrenceId, isOccurrenceTask,
   runCPM, buildDisplaySchedule, deriveProjectStart,
   candidateFromDep, earliestSprintFloor, computeAutoSchedule,
-  idleSegments,
+  idleSegments, forecastEffort, isISODate,
   detectSprintConflicts,
   detectDependencyIssues, SCHEDULE_DEPENDENCY_ISSUE_CODES,
   normalizeImportedProject, buildVersionSnapshot,
@@ -323,6 +324,30 @@ function cmdValidate(positional, opts) {
       versions: data.versions.length,
     },
     issues,
+  });
+}
+
+function cmdForecast(positional, opts) {
+  const [path] = positional;
+  const asOf = opts["as-of"];
+  if (positional.length !== 1 || !isISODate(asOf) || Object.keys(opts).some(key => key !== "as-of")) {
+    fail("使い方: forecast <file> --as-of YYYY-MM-DD（進捗率を記録した実在の日付を指定してください）");
+  }
+  const data = normalizeOrFail(readProjectFile(path), path);
+  const integrity = analyzeIntegrity(data).map(formatIssue);
+  if (integrity.some(issue => issue.severity === "error")) {
+    return emit({ command: "forecast", file: path, asOf, blocked: true, integrityIssues: integrity });
+  }
+  const cal = makeProjectCalendar(deriveProjectStart(data.tasks, asOf), data.calendarExceptions);
+  emit({
+    command: "forecast", file: path, asOf, blocked: false,
+    assumptions: [
+      "保存した開始日から基準日末まで、稼働日ごとに1人日を費やし、進捗速度が一定と仮定します。",
+      "平準化が有効な担当者付きタスクは実稼働を要確認とし、延長を提案しません。",
+      "推奨値は総工数の候補です。plan で影響を確認し、利用者の承認後にだけ反映してください。",
+    ],
+    leveling: data.levelingOn, integrityIssues: integrity,
+    tasks: forecastEffort(data.tasks, asOf, cal, { leveling: data.levelingOn }),
   });
 }
 
@@ -630,6 +655,7 @@ function main() {
   switch (command) {
     case "validate": return cmdValidate(positional, opts);
     case "recalc": return cmdRecalc(positional, opts);
+    case "forecast": return cmdForecast(positional, opts);
     case "plan": return cmdPlan(positional, opts);
     case "explain": return cmdExplain(positional, opts);
     case undefined:
@@ -640,6 +666,7 @@ function main() {
         "",
         "  validate <file> [--leveling on|off|auto]",
         "  recalc   <file> [--leveling on|off|auto]",
+        "  forecast <file> --as-of YYYY-MM-DD",
         "  plan     <original.json> <edited.json> [--reschedule] [--leveling on|off|auto]",
         "  explain  <file> --task <taskId> [--occurrence YYYY-MM-DD] [--leveling on|off|auto]",
         "",
