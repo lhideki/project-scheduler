@@ -4532,14 +4532,16 @@ var ja_default = {
       saveVersion: "\u30D0\u30FC\u30B8\u30E7\u30F3\u3092\u4FDD\u5B58"
     },
     compare: {
-      title: "\u6307\u5B9A\u3057\u305F\u30D0\u30FC\u30B8\u30E7\u30F3\u3092WBS\u756A\u53F7\u3067\u7A81\u304D\u5408\u308F\u305B\u3001\u5404\u30BF\u30B9\u30AF\u306E\u4E0B\u306B\u57FA\u6E96\u30D0\u30FC\u30B8\u30E7\u30F3\u306E\u884C\u3092\u91CD\u306D\u3066\u8868\u793A\u3057\u307E\u3059",
+      title: "\u540C\u3058\u8A08\u753B\u306E\u5C65\u6B74\u3092\u30BF\u30B9\u30AFID\u3067\u7167\u5408\u3057\u307E\u3059\u3002\u7E70\u308A\u8FD4\u3057\u306F\u5143\u306E\u767A\u751F\u65E5\u3082\u4F7F\u3044\u307E\u3059\u3002\u5225\u306E\u8A08\u753B\u3067\u306FID\u304C\u91CD\u8907\u3059\u308B\u3053\u3068\u304C\u3042\u308A\u307E\u3059\u3002",
       none: "\u6BD4\u8F03\u3057\u306A\u3044",
-      unsupported: "\u975E\u5BFE\u5FDC",
-      unsupportedTitle: "\u3053\u306E\u30D0\u30FC\u30B8\u30E7\u30F3\u306FWBS\u756A\u53F7\u3092\u4FDD\u5B58\u3057\u3066\u3044\u306A\u3044\u305F\u3081\u6BD4\u8F03\u3067\u304D\u307E\u305B\u3093\uFF08\u518D\u4FDD\u5B58\u3059\u308B\u3068\u6BD4\u8F03\u3067\u304D\u308B\u3088\u3046\u306B\u306A\u308A\u307E\u3059\uFF09",
+      byId: "\u540C\u3058\u8A08\u753B\u306EID\u7167\u5408",
       newTask: "\u65B0\u898F",
       newTaskTitle: "\u57FA\u6E96\u30D0\u30FC\u30B8\u30E7\u30F3\u306B\u306F\u5B58\u5728\u3057\u306A\u3044\u30BF\u30B9\u30AF\u3067\u3059",
       baselineTitle: "\u57FA\u6E96: {name}",
-      notInBaseline: "\uFF08\u57FA\u6E96\u306B\u306A\u3057\uFF09",
+      notInBaseline: "\u6BD4\u8F03\u5BFE\u8C61\u306A\u3057",
+      partial: "\u4E00\u81F4\u3057\u305F{count}\u56DE\u306E\u307F\u30FB{name}",
+      partialTitle: "\u5171\u901A\u3059\u308B\u56DE\u3060\u3051\u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059\u3002\u73FE\u5728\u306E\u5404\u56DE\u306B\u30DD\u30A4\u30F3\u30BF\u30FC\u3092\u5408\u308F\u305B\u308B\u304B\u30D5\u30A9\u30FC\u30AB\u30B9\u3059\u308B\u3068\u3001\u7D42\u4E86\u65E5\u306E\u5DEE\u3092\u78BA\u8A8D\u3067\u304D\u307E\u3059\u3002",
+      occurrence: "\u57FA\u6E96 {start}\u301C{finish}\u30FB{difference}",
       later: "\u73FE\u5728\u306F\u57FA\u6E96\u3088\u308A{days}\u65E5\u9045\u3044",
       earlier: "\u73FE\u5728\u306F\u57FA\u6E96\u3088\u308A{days}\u65E5\u65E9\u3044",
       same: "\u57FA\u6E96\u3068\u540C\u3058\u7D42\u4E86\u65E5"
@@ -5129,14 +5131,16 @@ var en_default = {
       saveVersion: "Save version"
     },
     compare: {
-      title: "Match the selected version by WBS number and show its row under each task as a baseline",
+      title: "Compare versions of the same project by task ID. Recurring tasks also use the original occurrence date. Different projects may reuse IDs.",
       none: "No comparison",
-      unsupported: "Unsupported",
-      unsupportedTitle: "This version cannot be compared because it has no WBS numbers (save it again to enable comparison)",
+      byId: "Same project \xB7 Task ID",
       newTask: "New",
       newTaskTitle: "This task does not exist in the baseline version",
       baselineTitle: "Baseline: {name}",
-      notInBaseline: "(not in baseline)",
+      notInBaseline: "No match in baseline",
+      partial: "{count, plural, one {# matching occurrence} other {# matching occurrences}} \xB7 {name}",
+      partialTitle: "Only matching occurrences are shown. Hover over or focus on each current occurrence to compare finish dates.",
+      occurrence: "Baseline {start} \u2013 {finish} \xB7 {difference}",
       later: "{days, plural, one {# day} other {# days}} later than the baseline",
       earlier: "{days, plural, one {# day} other {# days}} earlier than the baseline",
       same: "Same finish date as the baseline"

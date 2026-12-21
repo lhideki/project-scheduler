@@ -233,14 +233,16 @@
       "saveVersion": "Save version"
     },
     "compare": {
-      "title": "Match the selected version by WBS number and show its row under each task as a baseline",
+      "title": "Compare versions of the same project by task ID. Recurring tasks also use the original occurrence date. Different projects may reuse IDs.",
       "none": "No comparison",
-      "unsupported": "Unsupported",
-      "unsupportedTitle": "This version cannot be compared because it has no WBS numbers (save it again to enable comparison)",
+      "byId": "Same project · Task ID",
       "newTask": "New",
       "newTaskTitle": "This task does not exist in the baseline version",
       "baselineTitle": "Baseline: {name}",
-      "notInBaseline": "(not in baseline)",
+      "notInBaseline": "No match in baseline",
+      "partial": "{count, plural, one {# matching occurrence} other {# matching occurrences}} · {name}",
+      "partialTitle": "Only matching occurrences are shown. Hover over or focus on each current occurrence to compare finish dates.",
+      "occurrence": "Baseline {start} – {finish} · {difference}",
       "later": "{days, plural, one {# day} other {# days}} later than the baseline",
       "earlier": "{days, plural, one {# day} other {# days}} earlier than the baseline",
       "same": "Same finish date as the baseline"

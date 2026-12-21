@@ -13,6 +13,7 @@ import { MESSAGES, FORMATS, TIME_ZONE } from "../lib/i18n.js";
 import { generateOccurrences } from "../lib/recurrence.js";
 import { makeCalendar } from "../lib/calendar.js";
 import { runCPM, buildDisplaySchedule } from "../lib/scheduling.js";
+import { buildVersionSnapshot } from "../lib/versionSnapshot.js";
 import { DEFAULT_WBS_COLS } from "../constants.js";
 
 const noop = () => {};
@@ -69,12 +70,16 @@ it("keeps recurring series editable while guarding origin and milestone conversi
     expect(wbs).toContain('data-wbs-cell="s:duration"');
     expect(wbs).toContain('data-overridden="true"');
     expect(wbs).toContain('aria-haspopup="dialog"');
-    const baseline = { id: "baseline", hasWbsInfo: true, tasks: [{ wbsNo: "1", schedStart: "2026-10-12", schedFinish: "2026-10-18", occurrences: schedule.get("s").occurrences }] };
+    const baseline = buildVersionSnapshot({ tasks: [{ ...target, id: "old", order: -1 }, task] }, schedule, "Saved");
+    expect(baseline.tasks[1].wbsNo).toBe("2");
     const comparison = render(<WBSGanttView tasks={tasks} setTasks={noop} editTasks={noop} onCommitTaskEdit={noop} resources={[]} sprints={[]}
       cal={cal} schedule={schedule} projectEnd={cpm.projectEnd} selectedId={null} setSelectedId={noop} collapsed={new Set()} setCollapsed={noop}
       dayWidth={28} setDayWidth={noop} requestConfirm={noop} colWidths={DEFAULT_WBS_COLS} setColWidths={noop} versions={[baseline]}
-      baselineVersionId="baseline" setBaselineVersionId={noop} autoScheduleHighlightIds={new Set()} taskContextRevision={0} />, locale);
+      baselineVersionId={baseline.id} setBaselineVersionId={noop} autoScheduleHighlightIds={new Set()} taskContextRevision={0} />, locale);
     expect(comparison.match(/data-baseline-occurrence=/g)).toHaveLength(3);
+    expect(comparison).toContain('data-baseline-task="s"');
+    expect(comparison).not.toContain('data-baseline-task="t"');
+    expect(comparison).toContain(locale === "en" ? "No match in baseline" : "比較対象なし");
   }
 });
 
