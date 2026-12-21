@@ -80,6 +80,12 @@ All three pages are served from the same site, so they share the plan saved in y
 
 ### Version comparison
 
+Compare snapshots of the **same project**. Both the WBS/Gantt baseline (including PNG) and the Versions tab match tasks by ID. Moving or renaming a task keeps its history. A matching WBS number or name alone is insufficient. A snapshot without WBS numbers can still supply dates for matching IDs.
+
+Recurring tasks use the series ID and original occurrence date, even after a move or skip. If only some dates match, the WBS shows the number of matches and omits the whole-series difference. Hover over or focus on a current occurrence to see its own comparison. An unmatched row shows **No match in baseline**.
+
+Ordinary JSON imports retain local-only versions. Different projects can reuse IDs, so choose a snapshot from the same plan. The app cannot infer which project a version came from.
+
 ![Version comparison](docs/images/en/compare-version.png)
 
 ### Network view
@@ -105,6 +111,8 @@ Existing nameless `schemaVersion: 1` files remain readable. Use updated HTML and
 ## Data storage
 
 When opened in a regular browser, the app automatically saves changes to that browser's `localStorage` after about 0.8 seconds. Data stays in that browser and on that device; it is not synchronized automatically with other browsers or devices.
+
+If you hide the tab or leave the page with unsaved edits, the app starts any pending save immediately. Your browser may ask before leaving if saving is still in progress or has failed. Stay on the page until you see **Saved in this browser** or back up the plan as JSON. Closing the browser forcibly can still interrupt saving.
 
 Private browsing or clearing site data may delete the saved plan. Export important plans to JSON regularly as a backup.
 

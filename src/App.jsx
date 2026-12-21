@@ -187,6 +187,7 @@ export default function App() {
     ? { kind: embeddedProject.syntaxError ? "syntax" : "invalid", issues: embeddedProject.issues || [] }
     : null);
   const autoSaverRef = useRef(null);
+  const initialSnapshotRef = useRef();
   const importSequenceRef = useRef(0);
   const fileInputRef = useRef(null);
   const linkedFileInputRef = useRef(null);
@@ -393,6 +394,36 @@ export default function App() {
     if (!loaded || autoSaveDisabled || restoreBlocked) return;
     autoSaverRef.current.update(saveSnapshot);
   }, [saveSnapshot, loaded, autoSaveDisabled, restoreBlocked]);
+
+  // Begin a pending write while the page can still run. A host storage API may
+  // be asynchronous, so keep the browser's leave warning until both keys succeed.
+  useEffect(() => {
+    if (!loaded || autoSaveDisabled) return;
+    // Startup also schedules a normalized copy of an already stored plan.
+    // Opening a different file immediately must not flush that copy or warn.
+    if (initialSnapshotRef.current === undefined) initialSnapshotRef.current = saveSnapshot;
+    if (initialSnapshotRef.current === saveSnapshot) return;
+    initialSnapshotRef.current = null; // Release the original history after the first edit.
+    if (restoreBlocked || saveStatus === "saved") return;
+    const saver = autoSaverRef.current;
+    function flush() { saver.flushPending(); }
+    function onVisibilityChange() {
+      if (document.visibilityState === "hidden") flush();
+    }
+    function onBeforeUnload(event) {
+      flush();
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, [loaded, autoSaveDisabled, restoreBlocked, saveStatus, saveSnapshot]);
 
   function retrySave() {
     const retry = () => {

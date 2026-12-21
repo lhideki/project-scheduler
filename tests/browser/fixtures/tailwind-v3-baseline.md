@@ -64,3 +64,9 @@ Element identity labels omit only text inside SVG `title`/`desc` nodes, includin
 when collecting ancestor labels. These are non-rendered accessibility metadata;
 adding keyboard-accessible dependency descriptions must not change a visual
 element's identity. All geometry, style, color and pixel assertions remain intact.
+
+Issue #68 changes the accessible label of the baseline selector to describe task
+ID matching. The comparison maps only the two exact historical selector labels
+to their respective English and Japanese replacements. Reports retain the
+original keys. This leaves the element index, every other label, rendered
+text, geometry, style and pixel checks intact.
