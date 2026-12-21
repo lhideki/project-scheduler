@@ -707,6 +707,20 @@ describe("read-only CLI reports", () => {
     return JSON.parse(result.stdout);
   }
 
+  it.each(["off", "on"])("keeps actual starts and reports the sprint conflict after rescheduling with leveling %s", leveling => {
+    const plan = buildProjectExport([
+      { id: "a", name: "Build", order: 0, parentId: null, startDate: "2027-04-01", duration: 2, progress: 35, sprintIds: ["s"] },
+      { id: "b", name: "Check", order: 1, parentId: null, startDate: "2027-04-01", duration: 1, predecessors: [{ id: "a", type: "FS", lag: 0 }] },
+    ], [], [{ id: "s", name: "Future", order: 0, startDate: "2027-04-12", endDate: "2027-04-16" }]);
+    const recalc = run("recalc", [plan], ["--leveling", leveling]);
+    expect(recalc.tasks[0]).toMatchObject({ schedStart: "2027-04-01", schedFinish: "2027-04-02" });
+    const report = run("plan", [plan, plan], ["--reschedule", "--leveling", leveling]);
+    expect(report.proposed.tasks[0]).toEqual(plan.tasks[0]);
+    expect(report.proposed.tasks[1].startDate).toBe("2027-04-05");
+    expect(report.summary).toMatchObject({ startDateWritebacks: 1, rescheduleConverged: true });
+    expect(report.sprintConflicts.after).toMatchObject([{ taskId: "a" }]);
+  });
+
   it("forecasts without writeback and previews the selected effort with the existing plan command", () => {
     const original = buildProjectExport([
       { id: "build", name: "Build", parentId: null, order: 0, startDate: "2026-09-01", duration: 10, progress: 30 },

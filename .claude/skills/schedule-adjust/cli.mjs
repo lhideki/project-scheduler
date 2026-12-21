@@ -703,14 +703,14 @@ function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
         if (best === null || cand.start > best) best = cand.start;
       });
       let start;
-      const hasProgress = (t.progress || 0) > 0;
-      if ((respectManualPins || hasProgress) && t.startDate) {
+      const pinnedByProgress = (t.progress || 0) > 0 && !!t.startDate;
+      if (pinnedByProgress || respectManualPins && t.startDate) {
         start = cal.snapForward(t.startDate);
       } else {
         start = best !== null ? best : cal.snapForward(t.startDate || projectStart);
       }
       start = cal.snapForward(start);
-      const sprintFloor = earliestSprintFloor(t.sprintIds, sprintById, cal);
+      const sprintFloor = pinnedByProgress ? null : earliestSprintFloor(t.sprintIds, sprintById, cal);
       if (sprintFloor && sprintFloor > start) start = sprintFloor;
       ES2[id] = start;
       EF2[id] = t.duration <= 0 ? start : cal.endFromStart(start, t.duration);
@@ -4408,7 +4408,7 @@ var ja_default = {
   },
   sprintConflicts: {
     title: "\u30B9\u30D7\u30EA\u30F3\u30C8\u3068\u306E\u77DB\u76FE\uFF08{count}\u4EF6\uFF09",
-    description: "\u4F9D\u5B58\u95A2\u4FC2\u3084\u56FA\u5B9A\u30DE\u30A4\u30EB\u30B9\u30C8\u30FC\u30F3\u306E\u65E5\u7A0B\u304C\u512A\u5148\u3055\u308C\u308B\u305F\u3081\u3001\u5272\u308A\u5F53\u3066\u3089\u308C\u305F\u30B9\u30D7\u30EA\u30F3\u30C8\u306E\u671F\u9593\u5185\u306B\u53CE\u307E\u3089\u306A\u304B\u3063\u305F\u30BF\u30B9\u30AF\u3067\u3059\u3002",
+    description: "\u5272\u308A\u5F53\u3066\u305F\u30B9\u30D7\u30EA\u30F3\u30C8\u306E\u671F\u9593\u5185\u306B\u53CE\u307E\u3089\u306A\u3044\u30BF\u30B9\u30AF\u3067\u3059\u3002\u7740\u624B\u6E08\u307F\u30FB\u5B8C\u4E86\u6E08\u307F\u306E\u30BF\u30B9\u30AF\u306F\u3001\u30B9\u30D7\u30EA\u30F3\u30C8\u306B\u5408\u308F\u305B\u3066\u8A18\u9332\u6E08\u307F\u306E\u958B\u59CB\u65E5\u3092\u5F8C\u308D\u306B\u305A\u3089\u3057\u307E\u305B\u3093\u3002",
     sprintNames: "\uFF08{names}\uFF09",
     reason: {
       startBeforeSprint: "\u958B\u59CB\u65E5\uFF08{start, date, ymd}\uFF09\u304C\u30B9\u30D7\u30EA\u30F3\u30C8\u958B\u59CB\u65E5\uFF08{sprintStart, date, ymd}\uFF09\u3088\u308A\u524D\u306B\u306A\u3063\u3066\u3044\u307E\u3059",
@@ -5009,7 +5009,7 @@ var en_default = {
   },
   sprintConflicts: {
     title: "Sprint conflicts ({count})",
-    description: "These tasks do not fit within their assigned sprints because dependency and fixed milestone dates take precedence.",
+    description: "These tasks fall outside their assigned sprints. A later sprint does not move the recorded start date of a task already in progress or completed.",
     sprintNames: "({names})",
     reason: {
       startBeforeSprint: "The start date ({start, date, ymd}) is before the sprint start date ({sprintStart, date, ymd})",

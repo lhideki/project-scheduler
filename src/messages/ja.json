@@ -109,7 +109,7 @@
   },
   "sprintConflicts": {
     "title": "スプリントとの矛盾（{count}件）",
-    "description": "依存関係や固定マイルストーンの日程が優先されるため、割り当てられたスプリントの期間内に収まらなかったタスクです。",
+    "description": "割り当てたスプリントの期間内に収まらないタスクです。着手済み・完了済みのタスクは、スプリントに合わせて記録済みの開始日を後ろにずらしません。",
     "sprintNames": "（{names}）",
     "reason": {
       "startBeforeSprint": "開始日（{start, date, ymd}）がスプリント開始日（{sprintStart, date, ymd}）より前になっています",

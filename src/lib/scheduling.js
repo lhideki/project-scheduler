@@ -253,8 +253,8 @@ export function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
         if (best === null || cand.start > best) best = cand.start;
       });
       let start;
-      const hasProgress = (t.progress || 0) > 0;
-      if ((respectManualPins || hasProgress) && t.startDate) {
+      const pinnedByProgress = (t.progress || 0) > 0 && !!t.startDate;
+      if (pinnedByProgress || (respectManualPins && t.startDate)) {
         // 開始日が手入力されているタスク、または進捗率が入力済み（着手済み）のタスクは、
         // 先行タスクの有無に関わらずその日付を固定の起点とする（依存関係による自動的な
         // 後ろ倒しをしない）。進捗率入力済みタスクは「自動スケジューリング実行」でも上書きしない。
@@ -268,7 +268,9 @@ export function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
       // 複数スプリントが紐付いている場合は、そのうち最も早い開始日を下限として使う
       // （タスクは最も早く割り当てられたスプリントの開始と同時に着手できる、という扱い）。
       start = cal.snapForward(start);
-      const sprintFloor = earliestSprintFloor(t.sprintIds, sprintById, cal);
+      // levelResources と同じく、着手済みの開始日はスプリント下限で動かさず、
+      // 期間外なら detectSprintConflicts で知らせる。開始日未入力なら通常どおり下限を適用する。
+      const sprintFloor = pinnedByProgress ? null : earliestSprintFloor(t.sprintIds, sprintById, cal);
       if (sprintFloor && sprintFloor > start) start = sprintFloor;
       ES[id] = start;
       EF[id] = t.duration <= 0 ? start : cal.endFromStart(start, t.duration);
