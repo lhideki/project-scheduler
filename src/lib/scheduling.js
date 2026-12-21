@@ -158,9 +158,8 @@ export function earliestSprintFloor(sprintIds, sprintById, cal) {
 /**
  * tasks: フラット配列（親子とも含む）。leafのみが依存関係・工数を持つ。
  * グループ（親タスク）を先行タスクとして参照した場合は、そのグループのロールアップ区間
- * （配下タスクの最早/最遅）を使って解決する。ロールアップは配下タスクの日程が決まらないと
- * 求まらないため、(1)グループ参照を無視した素のCPM → (2)そのロールアップを使って再計算、
- * という2パスで解く（グループ同士が相互参照するような循環ケースは非対応）。
+ * （配下タスクの最早/最遅）を使って解決する。子から親グループへの辺も含めて順序を決め、
+ * すべての子を計算した時点でグループの日程を求め、後続の順算に使う。
  * 戻り値: Map taskId -> { ES,EF,LS,LF,float,critical,governed,schedStart,schedFinish }
  *
  * opts.respectManualPins（既定 true）: true の場合、開始日が入力済みのタスクは、先行タスクの
@@ -197,57 +196,43 @@ export function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
   const byId = {}; tasks.forEach(t => (byId[t.id] = t));
   const sprintById = {}; (sprints || []).forEach(s => (sprintById[s.id] = s));
 
-  const effPredsOf = {};
-  leaves.forEach(t => { effPredsOf[t.id] = effectivePredecessors(byId, t); });
-
-  /** leafDates（leafId -> {start,finish}）から各グループのロールアップ区間を計算する。 */
-  function computeGroupRollup(leafDates) {
-    const rolled = new Map();
-    function rec(id) {
-      const children = childrenById.get(id) || [];
-      let min = null, max = null;
-      children.forEach(c => {
-        const r = summaryIds.has(c.id) ? rec(c.id) : leafDates.get(c.id);
-        if (!r || !r.start) return;
-        if (min === null || r.start < min) min = r.start;
-        if (max === null || r.finish > max) max = r.finish;
-      });
-      const r = { start: min, finish: max };
-      rolled.set(id, r);
-      return r;
-    }
-    tasks.filter(t => summaryIds.has(t.id)).forEach(t => { if (!rolled.has(t.id)) rec(t.id); });
-    return rolled;
-  }
-
-  /** フォワードパスを1回実行する。groupRollup が与えられれば、グループを参照する
-   *  先行タスクもその区間を使って解決する（未指定ならグループ参照は無視する＝1パス目用）。 */
-  function forwardPass(groupRollup) {
-    const predsOf = {}; leafIds.forEach(id => (predsOf[id] = []));
-    const succsOf = {}; leafIds.forEach(id => (succsOf[id] = []));
-    leaves.forEach(t => {
-      effPredsOf[t.id].forEach(dep => {
-        if (predsOf[dep.id]) {
-          predsOf[t.id].push({ from: dep.id, type: dep.type, lag: dep.lag });
-          succsOf[dep.id].push({ to: t.id, type: dep.type, lag: dep.lag });
-        } else if (groupRollup && summaryIds.has(dep.id) && groupRollup.get(dep.id)?.start) {
-          predsOf[t.id].push({ from: dep.id, type: dep.type, lag: dep.lag, groupDates: groupRollup.get(dep.id) });
-        }
-        // 未解決のグループ参照・存在しない参照は無視
+  function forwardPass() {
+    // 依存診断と同じく「先行 → リーフ」と「子 → 親」を同じグラフにする。
+    // グループ自身の先行条件は effectivePredecessors で配下のリーフに継承される。
+    const edgesByTo = Object.create(null);
+    const succsOf = Object.create(null);
+    leafIds.forEach(id => { succsOf[id] = []; });
+    tasks.forEach(t => {
+      if (summaryIds.has(t.id)) {
+        edgesByTo[t.id] = childrenById.get(t.id) || [];
+        return;
+      }
+      const preds = effectivePredecessors(byId, t).filter(dep => Object.hasOwn(byId, dep.id));
+      edgesByTo[t.id] = preds;
+      // 逆算には従来どおりリーフ間の依存だけを使う。所属関係は工数を持たない。
+      preds.forEach(dep => {
+        if (succsOf[dep.id]) succsOf[dep.id].push({ to: t.id, type: dep.type, lag: dep.lag });
       });
     });
 
-    const edgesByTo = {}; leafIds.forEach(id => (edgesByTo[id] = predsOf[id].filter(d => !d.groupDates).map(d => ({ id: d.from }))));
-    const order = topoOrder(leafIds, edgesByTo);
-
+    const order = topoOrder(tasks.map(t => t.id), edgesByTo);
     const ES = {}, EF = {};
     order.forEach(id => {
       const t = byId[id];
-      const preds = predsOf[id];
+      const preds = edgesByTo[id];
+      if (summaryIds.has(id)) {
+        preds.forEach(child => {
+          const start = ES[child.id], finish = EF[child.id];
+          if (!start) return; // 空の繰り返し系列、または循環時にまだ計算できない子
+          if (!ES[id] || start < ES[id]) ES[id] = start;
+          if (!EF[id] || finish > EF[id]) EF[id] = finish;
+        });
+        return;
+      }
       if (isOccurrenceTask(t)) { ES[id] = t.startDate; EF[id] = t.endDate; return; }
       let best = null;
       preds.forEach(dep => {
-        const predDates = dep.groupDates || { start: ES[dep.from], finish: EF[dep.from] };
+        const predDates = { start: ES[dep.id], finish: EF[dep.id] };
         if (!predDates.start) return;
         const cand = candidateFromDep(cal, dep, predDates, t.duration);
         if (best === null || cand.start > best) best = cand.start;
@@ -273,24 +258,10 @@ export function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
       ES[id] = start;
       EF[id] = t.duration <= 0 ? start : cal.endFromStart(start, t.duration);
     });
-    return { ES, EF, order, predsOf, succsOf };
+    return { ES, EF, order: order.filter(id => !summaryIds.has(id)), succsOf };
   }
 
-  // グループの依存関係が連鎖する場合（グループAがグループBに依存し、グループBがグループCに依存する、等）、
-  // 1回の再計算だけでは連鎖の下流に更新が伝わりきらない。安定するまで（または連鎖の深さを十分に超える
-  // 回数まで）反復して求める。各反復で日程は後ろにしか動かないため、有限回で必ず収束する
-  // （グループ同士が相互に参照し合う循環はこの反復では解決できない＝非対応）。
-  let passResult = forwardPass(null);
-  let groupRollup = computeGroupRollup(new Map(leafIds.map(id => [id, { start: passResult.ES[id], finish: passResult.EF[id] }])));
-  const MAX_GROUP_DEP_ITERATIONS = 12;
-  for (let iter = 0; iter < MAX_GROUP_DEP_ITERATIONS; iter++) {
-    const next = forwardPass(groupRollup);
-    const stable = leafIds.every(id => passResult.ES[id] === next.ES[id] && passResult.EF[id] === next.EF[id]);
-    passResult = next;
-    if (stable) break;
-    groupRollup = computeGroupRollup(new Map(leafIds.map(id => [id, { start: next.ES[id], finish: next.EF[id] }])));
-  }
-  const { ES, EF, order, predsOf, succsOf } = passResult;
+  const { ES, EF, order, succsOf } = forwardPass();
 
   // Occurrence overrides may place every actual leaf before the stored series origin.
   // Only an empty schedule falls back to projectStart; it is not a finish-date floor.
