@@ -155,15 +155,34 @@ Node 18以上・追加インストール不要）が担当します。**CLIはJS
 「変更内容のレポートを提示 → 保存してよいか確認 → 承認後に書き込み」の順で進めます。変更前の状態は
 `versions[]` スナップショットへ自動保存され、アプリのバージョン比較・復元で参照できます。
 
+### 進捗率から残工数を見積もる
+
+同梱の [schedule-forecast](.claude/skills/schedule-forecast/SKILL.md) に進捗率を記録した日を伝えると、
+現在のペースで必要な工数を試算できます。次の読み取り専用コマンドでも確認できます。
+
+```shell
+node .claude/skills/schedule-adjust/cli.mjs forecast plan.json --as-of 2026-09-08
+```
+
+たとえば6稼働日で進捗30%なら、毎稼働日に1人日ずつ一定のペースで進むと仮定し、総20人日、残り14人日と見積もります。
+開始日と基準日を含めて稼働日を数え、日本の祝日と計画のカレンダー例外を反映します。
+兼務や中断がある場合は実際の稼働を確認してください。延長を提案するときは、既存の `plan` で後続作業と固定マイルストーンへの影響を示し、保存前に承認を求めます。
+
 ### 導入
 
-リポジトリを開いて作業する場合は、`.claude/skills/schedule-adjust/` がプロジェクトSkillとして自動で有効になります。
-それ以外の環境へは Claude Code プラグインとして導入できます。
+Claude Code でこのリポジトリを開くと、`.claude/skills/` のプロジェクトSkillが使えます。
+工数の試算には `/schedule-forecast plan.json の工数を2026-09-08時点の進捗で試算して`、
+日程変更の検討には `/schedule-adjust` を使います。
+
+ほかのプロジェクトでも使う場合は、プラグインをインストールします。
 
 ```shell
 /plugin marketplace add lhideki/project-scheduler
 /plugin install schedule-adjust@project-scheduler
 ```
+
+プラグインを有効にした環境では、[プラグイン名を付けた形式](https://code.claude.com/docs/en/skills)で呼び出します。
+工数の試算例は `/schedule-adjust:schedule-forecast plan.json の工数を2026-09-08時点の進捗で試算して` です。
 
 ### アプリとの往復
 
@@ -247,7 +266,7 @@ npm run test:browser
 │   └── storage.js           # window.storageとlocalStorageの接続
 ├── scripts/                 # HTML・Live Demoのページ・README・JSON文書・Skill CLIの生成スクリプト
 ├── docs/                    # JSON文書とREADME用画像
-├── .claude/skills/          # Claude Code 向け Skill（schedule-adjust、backlog-sync）
+├── .claude/skills/          # Claude Code 向け Skill（schedule-adjust、schedule-forecast、backlog-sync）
 ├── .claude-plugin/          # プラグインマーケットプレイス定義
 ├── template.html            # 配布用HTMLの雛形
 └── project_scheduler.html   # ビルド済みの配布物

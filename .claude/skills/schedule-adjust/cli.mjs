@@ -6221,6 +6221,58 @@ function normalizeImportedProject(data, options = {}) {
 }
 var DEFAULT_MERMAID_LABELS = MESSAGES[DEFAULT_LOCALE].mermaid;
 
+// src/lib/effortForecast.js
+function forecastHundredths(elapsedWorkdays, progress) {
+  const [coefficient, exponent = "0"] = String(progress).split("e");
+  const [whole, fraction = ""] = coefficient.split(".");
+  const scale = 10n ** BigInt(fraction.length - Number(exponent));
+  const percent = BigInt(whole + fraction);
+  const numerator = BigInt(elapsedWorkdays) * 10000n * scale;
+  return Number((numerator + percent / 2n) / percent);
+}
+function forecastEffort(tasks, asOf, cal, { leveling = false } = {}) {
+  if (!isISODate2(asOf)) throw new RangeError("Invalid forecast date");
+  const parents = new Set(tasks.map((task) => task.parentId));
+  const elapsedByStart = /* @__PURE__ */ new Map();
+  return tasks.map((task) => {
+    const { id, name, startDate, duration: plannedDays, progress } = task;
+    const row = { id, name, startDate, plannedDays, progress, recommendedDays: null };
+    if (parents.has(id)) return { ...row, reason: "group" };
+    if (task.milestone) return { ...row, reason: "milestone" };
+    if (isRecurringTask(task)) return { ...row, reason: "recurring" };
+    if (!Number.isFinite(progress)) return { ...row, reason: "missing-progress" };
+    if (progress <= 0) return { ...row, reason: "not-started" };
+    if (progress >= 100) return { ...row, reason: "completed" };
+    if (!(plannedDays > 0)) return { ...row, reason: "no-effort" };
+    if (!isISODate2(startDate)) return { ...row, reason: "missing-start" };
+    if (startDate > asOf) return { ...row, reason: "future-start" };
+    if (!elapsedByStart.has(startDate)) {
+      elapsedByStart.set(startDate, cal.workdaysBetween(startDate, asOf) + Number(cal.isWorkdayStr(startDate)));
+    }
+    const elapsedWorkdays = elapsedByStart.get(startDate);
+    if (!elapsedWorkdays) return { ...row, reason: "no-workdays" };
+    const total = elapsedWorkdays * 100 / progress;
+    const calendarDaysLeft = (Date.parse("9999-12-31") - Date.parse(startDate)) / 864e5 + 1;
+    const plannedHundredths = Math.round(plannedDays * 100);
+    if (total > calendarDaysLeft || !Number.isSafeInteger(plannedHundredths)) {
+      return { ...row, elapsedWorkdays, reason: "out-of-range" };
+    }
+    const totalHundredths = forecastHundredths(elapsedWorkdays, progress);
+    const forecastTotalDays = totalHundredths / 100;
+    const differenceDays = (totalHundredths - plannedHundredths) / 100;
+    const forecast = {
+      ...row,
+      elapsedWorkdays,
+      forecastTotalDays,
+      differenceDays,
+      forecastRemainingDays: (totalHundredths - elapsedWorkdays * 100) / 100
+    };
+    if (leveling && task.assigneeId) return { ...forecast, reason: "capacity-review" };
+    if (differenceDays <= 0) return { ...forecast, reason: "within-plan" };
+    return { ...forecast, recommendedDays: forecastTotalDays, reason: "extension" };
+  });
+}
+
 // src/agent/cli.js
 var tJa = createAppTranslator("ja");
 function formatIssue(issue2) {
@@ -6438,6 +6490,33 @@ function cmdValidate(positional, opts) {
       versions: data.versions.length
     },
     issues
+  });
+}
+function cmdForecast(positional, opts) {
+  const [path] = positional;
+  const asOf = opts["as-of"];
+  if (positional.length !== 1 || !isISODate2(asOf) || Object.keys(opts).some((key) => key !== "as-of")) {
+    fail("\u4F7F\u3044\u65B9: forecast <file> --as-of YYYY-MM-DD\uFF08\u9032\u6357\u7387\u3092\u8A18\u9332\u3057\u305F\u5B9F\u5728\u306E\u65E5\u4ED8\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\uFF09");
+  }
+  const data = normalizeOrFail(readProjectFile(path), path);
+  const integrity = analyzeIntegrity(data).map(formatIssue);
+  if (integrity.some((issue2) => issue2.severity === "error")) {
+    return emit({ command: "forecast", file: path, asOf, blocked: true, integrityIssues: integrity });
+  }
+  const cal = makeProjectCalendar(deriveProjectStart(data.tasks, asOf), data.calendarExceptions);
+  emit({
+    command: "forecast",
+    file: path,
+    asOf,
+    blocked: false,
+    assumptions: [
+      "\u4FDD\u5B58\u3057\u305F\u958B\u59CB\u65E5\u304B\u3089\u57FA\u6E96\u65E5\u672B\u307E\u3067\u3001\u7A3C\u50CD\u65E5\u3054\u3068\u306B1\u4EBA\u65E5\u3092\u8CBB\u3084\u3057\u3001\u9032\u6357\u901F\u5EA6\u304C\u4E00\u5B9A\u3068\u4EEE\u5B9A\u3057\u307E\u3059\u3002",
+      "\u5E73\u6E96\u5316\u304C\u6709\u52B9\u306A\u62C5\u5F53\u8005\u4ED8\u304D\u30BF\u30B9\u30AF\u306F\u5B9F\u7A3C\u50CD\u3092\u8981\u78BA\u8A8D\u3068\u3057\u3001\u5EF6\u9577\u3092\u63D0\u6848\u3057\u307E\u305B\u3093\u3002",
+      "\u63A8\u5968\u5024\u306F\u7DCF\u5DE5\u6570\u306E\u5019\u88DC\u3067\u3059\u3002plan \u3067\u5F71\u97FF\u3092\u78BA\u8A8D\u3057\u3001\u5229\u7528\u8005\u306E\u627F\u8A8D\u5F8C\u306B\u3060\u3051\u53CD\u6620\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
+    ],
+    leveling: data.levelingOn,
+    integrityIssues: integrity,
+    tasks: forecastEffort(data.tasks, asOf, cal, { leveling: data.levelingOn })
   });
 }
 function cmdRecalc(positional, opts) {
@@ -6710,6 +6789,8 @@ function main() {
       return cmdValidate(positional, opts);
     case "recalc":
       return cmdRecalc(positional, opts);
+    case "forecast":
+      return cmdForecast(positional, opts);
     case "plan":
       return cmdPlan(positional, opts);
     case "explain":
@@ -6722,6 +6803,7 @@ function main() {
         "",
         "  validate <file> [--leveling on|off|auto]",
         "  recalc   <file> [--leveling on|off|auto]",
+        "  forecast <file> --as-of YYYY-MM-DD",
         "  plan     <original.json> <edited.json> [--reschedule] [--leveling on|off|auto]",
         "  explain  <file> --task <taskId> [--occurrence YYYY-MM-DD] [--leveling on|off|auto]",
         "",
