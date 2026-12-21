@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   taskCellText, taskCellPatch, taskRowText, taskRowPatch, copiedTaskRowPatch,
+  taskCellReference, copiedReferencePatch,
 } from "./wbsEditing.js";
 import { createAppTranslator } from "./i18n.js";
 
@@ -86,6 +87,47 @@ describe("WBSクリップボード変換", () => {
       name: "グループ",
       predecessors: [{ id: "p1", type: "FS", lag: 0 }],
     });
+  });
+});
+
+describe("アプリ内の参照セルのコピー", () => {
+  it("再採番後もコピーした時点のID・特定回・種別・ラグを貼り付ける", () => {
+    const source = task({ predecessors: [
+      { id: "p1", type: "FF", lag: -2, occurrenceDate: "2027-04-01" },
+      { id: "p2", type: "SS", lag: 3 },
+    ] });
+    const copied = taskCellReference(source, "predecessors");
+    source.predecessors[0].lag = 99;
+    const reordered = { ...context, idToNo: { p1: "2", p2: "1.1" } };
+    const patch = copiedReferencePatch(task(), copied, reordered);
+    expect(taskCellText(patch, "predecessors", reordered)).toBe("2@2027-04-01FF-2, 1.1SS+3");
+    expect(patch.predecessors[0]).not.toBe(copied.predecessors[0]);
+  });
+
+  it("参照の一部が消えた場合や自己依存になる場合はセル全体を拒否する", () => {
+    const copied = taskCellReference(task({ predecessors: [
+      { id: "p1", type: "FS", lag: 0 }, { id: "p2", type: "SS", lag: 0 },
+    ] }), "predecessors");
+    expect(copiedReferencePatch(task(), copied, { ...context, idToNo: { p2: "1" } })).toBeNull();
+    expect(copiedReferencePatch(task({ id: "p1" }), copied, context)).toBeNull();
+    expect(copiedReferencePatch(task(), { predecessors: [] }, context)).toEqual({ predecessors: [] });
+  });
+
+  it("担当者・スプリントは表示名に依存せず、削除済み・編集不可の参照は使わない", () => {
+    const source = task({ assigneeId: "r2", sprintIds: ["s2", "s1"] });
+    const assignee = taskCellReference(source, "assignee");
+    const sprint = taskCellReference(source, "sprint");
+    source.sprintIds.reverse();
+    expect(copiedReferencePatch(task(), assignee, context)).toEqual({ assigneeId: "r2" });
+    expect(copiedReferencePatch(task(), sprint, context)).toEqual({ sprintIds: ["s2", "s1"] });
+    expect(copiedReferencePatch(task(), assignee, { ...context, resources: [] })).toBeNull();
+    expect(copiedReferencePatch(task(), sprint, { ...context, sprints: [sprints[0]] })).toBeNull();
+    expect(copiedReferencePatch(task(), sprint, { ...context, hasChildren: true })).toBeNull();
+    expect(copiedReferencePatch(task({ milestone: true }), assignee, context)).toBeNull();
+    expect(copiedReferencePatch(task(), { assigneeId: null }, context)).toEqual({ assigneeId: null });
+    expect(copiedReferencePatch(task(), { sprintIds: [] }, context)).toEqual({ sprintIds: [] });
+    expect(taskCellReference(task({ milestone: true }), "assignee")).toBeNull();
+    expect(taskCellReference(task(), "name")).toBeNull();
   });
 });
 

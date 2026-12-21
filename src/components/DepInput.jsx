@@ -2,7 +2,7 @@ import React, { useState, useEffect, useId, useRef } from "react";
 import { parseDepInput, formatDeps } from "../lib/deps.js";
 import { useI18n } from "./I18nProvider.jsx";
 
-export function DepInput({ deps, idToNo, noToId, onChange, inputRef, inputProps, onKeyDown }) {
+export function DepInput({ deps, idToNo, noToId, onChange, inputRef, inputProps, onKeyDown, getPasteText }) {
   const { t } = useI18n();
   const committedText = formatDeps(deps, idToNo);
   const [text, setText] = useState(committedText);
@@ -45,6 +45,17 @@ export function DepInput({ deps, idToNo, noToId, onChange, inputRef, inputProps,
         onChange={e => { dirty.current = true; setText(e.target.value); }}
         onBlur={commit}
         onPaste={e => {
+          const replacement = getPasteText?.(e);
+          if (replacement !== undefined) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (replacement === null) return;
+            const input = e.currentTarget;
+            input.setRangeText(replacement, input.selectionStart, input.selectionEnd, "end");
+            dirty.current = true;
+            setText(input.value);
+            return;
+          }
           // Plain dependency text belongs to this draft, including invalid/mixed tokens.
           // Keep the existing row/TSV paste behavior for structured row payloads.
           const value = e.clipboardData.getData("text/plain");

@@ -60,6 +60,29 @@ export function taskCellText(task, column, context) {
   }
 }
 
+/** 表示番号や重複し得る名前とは別に、アプリ内でコピーした時点の参照を保持する。 */
+export function taskCellReference(task, column) {
+  if (column === "predecessors") return { predecessors: (task.predecessors || []).map(dep => ({ ...dep })) };
+  if (column === "assignee" && !task.milestone) return { assigneeId: task.assigneeId || null };
+  if (column === "sprint") return { sprintIds: [...(task.sprintIds || [])] };
+  return null;
+}
+
+/** 同じ列への貼り付け専用。参照が1つでも失われた場合はセル全体を変更しない。 */
+export function copiedReferencePatch(task, reference, { idToNo, resources, sprints, hasChildren }) {
+  if (reference.predecessors) {
+    if (reference.predecessors.some(dep => dep.id === task.id || !Object.hasOwn(idToNo, dep.id))) return null;
+    return { predecessors: reference.predecessors.map(dep => ({ ...dep })) };
+  }
+  if (hasChildren) return null;
+  if (reference.sprintIds) {
+    if (reference.sprintIds.some(id => !sprints.some(sp => sp.id === id))) return null;
+    return { sprintIds: [...reference.sprintIds] };
+  }
+  if (task.milestone || (reference.assigneeId && !resources.some(r => r.id === reference.assigneeId))) return null;
+  return { assigneeId: reference.assigneeId };
+}
+
 /** クリップボード上の1セルを、対象タスクに適用できるpatchへ変換する。 */
 export function taskCellPatch(task, column, rawText, context) {
   const { resources = [], sprints = [], noToId = {}, hasChildren = false } = context;

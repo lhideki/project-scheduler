@@ -216,6 +216,7 @@
       "rowCopied": "行をクリップボードにコピーしました",
       "cellCopied": "セルをクリップボードにコピーしました",
       "nothingToPaste": "貼り付けできる値がありません",
+      "referenceUnavailable": "コピーした参照をここでは使えないため、貼り付けませんでした。コピー元と貼り付け先を確認してください。",
       "pastedPartially": "互換性のないセルを除いて貼り付けました",
       "rowPasted": "行を貼り付けました",
       "cellPasted": "セルを貼り付けました"
