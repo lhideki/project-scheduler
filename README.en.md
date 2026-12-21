@@ -127,6 +127,10 @@ Saved projects with no tasks are restored together with their resources, sprints
 JSON imports validate the complete plan and version snapshots before asking to replace the current plan. Syntax errors and invalid fields are shown separately, with field paths to help correct the JSON. Failed or cancelled imports leave the current plan and history unchanged. See [Import validation and compatibility](docs/import-validation.md).
 
 
+If a field such as a calendar date is still blank, the browser may save the draft even though a file containing it cannot be reopened. **Export JSON** still keeps all edits and versions for recovery. If a warning appears, correct the listed fields and export again before relying on the file. The app stops a shared HTML export that would fail to open.
+
+If only saved versions need corrections, you can explicitly export the current plan without version history. This creates a separate file with `-current` before the date. The versions in your browser and the full JSON backup stay intact.
+
 ## Share a snapshot as HTML
 
 Select `Export shareable HTML` from the `Export` menu to download a self-contained HTML file with the current plan embedded. Anyone can open it in a browser without the JSON file. It shows the plan as it was when you exported it.
