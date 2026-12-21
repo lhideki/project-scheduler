@@ -572,6 +572,52 @@ test("scrolled comparison clips a baseline-only first row while recurring and mi
   expect(await stored(page)).toEqual(saved);
 });
 
+for (const locale of ["en", "ja"]) {
+  test(`${locale} hidden chart cannot replace the clipboard or download a task-list-only PNG`, async ({ page }) => {
+    // The pixel check samples a full inner row, clear of both clipping edges.
+    await boot(page, project([leaf("a", "Plan", 0), leaf("b", "Design", 1), leaf("c", "Review", 2)]),
+      locale, locale === "en" ? "success" : "unavailable");
+    const saved = await stored(page);
+    const original = page.viewportSize();
+    const chart = await layout(page);
+    await page.setViewportSize({ ...original, width: Math.floor(chart.x) });
+    const hidden = await layout(page);
+    expect(hidden.width).toBe(0);
+    await choosePng(page, locale);
+    await expect(page.getByRole("alert").filter({ hasText: locale === "ja" ? /仕切りを左/ : /divider to the left/ })).toBeInViewport();
+    expect(await page.evaluate(() => [window.__pngClipboard.length, window.__pngSvgs.length])).toEqual([0, 0]);
+    expect(downloads.get(page)).toEqual([]);
+    expect(await layout(page)).toEqual(hidden);
+    expect(await stored(page)).toEqual(saved);
+
+    // Reopening the chart should suffice. No reload, project change or manual retry of a save.
+    await page.setViewportSize(original);
+    await page.evaluate(() => { window.__pngMode = "success"; });
+    const visible = await layout(page);
+    const artifact = await capture(page, locale);
+    const png = assertArtifact(artifact, visible);
+    assertVisibleBarPixels(png, artifact.metrics, artifact.metrics.ordinaryBars, visible.dpr);
+    expect(await stored(page)).toEqual(saved);
+  });
+}
+
+test("an export showing only the date header is refused until the task area is visible", async ({ page }) => {
+  await boot(page, project([leaf("a", "Design", 0)]));
+  const saved = await stored(page);
+  const original = page.viewportSize();
+  const chart = await layout(page);
+  await page.setViewportSize({ ...original, height: original.height - chart.height + HEADER_H });
+  expect((await layout(page)).height).toBe(HEADER_H);
+  await choosePng(page);
+  await expect(page.getByRole("alert").filter({ hasText: "taller" })).toBeInViewport();
+  expect(await page.evaluate(() => [window.__pngClipboard.length, window.__pngSvgs.length])).toEqual([0, 0]);
+  expect(downloads.get(page)).toEqual([]);
+  await page.setViewportSize(original);
+  const restored = await capture(page);
+  assertArtifact(restored, await layout(page));
+  expect(await stored(page)).toEqual(saved);
+});
+
 test.describe("high-DPI copy and download", () => {
   test.use({ deviceScaleFactor: 2 });
   test("clipboard rejection and unsupported clipboard download pixel-identical real PNGs", async ({ page }, testInfo) => {

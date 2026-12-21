@@ -4390,6 +4390,8 @@ var ja_default = {
   },
   pngErrors: {
     "gantt-dom-missing": "\u30AC\u30F3\u30C8\u753B\u9762\u306EDOM\u69CB\u9020\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F",
+    "gantt-too-narrow": "\u753B\u9762\u3092\u5E83\u3052\u308B\u304B\u4ED5\u5207\u308A\u3092\u5DE6\u3078\u52D5\u304B\u3057\u3066\u3001\u30AC\u30F3\u30C8\u30C1\u30E3\u30FC\u30C8\u3092\u8868\u793A\u3057\u3066\u304B\u3089\u3084\u308A\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+    "gantt-too-short": "\u30AC\u30F3\u30C8\u30C1\u30E3\u30FC\u30C8\u306E\u4F5C\u696D\u884C\u304C\u898B\u3048\u308B\u3088\u3046\u306B\u753B\u9762\u3092\u7E26\u306B\u5E83\u3052\u3066\u304B\u3089\u3084\u308A\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
     "svg-image-failed": "\u30AC\u30F3\u30C8\u753B\u9762\u306ESVG\u753B\u50CF\u5316\u306B\u5931\u6557\u3057\u307E\u3057\u305F",
     "png-encode-failed": "PNG\u306E\u751F\u6210\u306B\u5931\u6557\u3057\u307E\u3057\u305F"
   },
@@ -4991,6 +4993,8 @@ var en_default = {
   },
   pngErrors: {
     "gantt-dom-missing": "Could not read the structure of the Gantt view",
+    "gantt-too-narrow": "Widen the window or drag the divider to the left until the Gantt chart is visible, then try again.",
+    "gantt-too-short": "Make the window taller until the Gantt rows are visible, then try again.",
     "svg-image-failed": "Failed to render the Gantt view as an SVG image",
     "png-encode-failed": "Failed to generate the PNG"
   },

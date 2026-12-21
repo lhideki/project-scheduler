@@ -91,6 +91,8 @@
   },
   "pngErrors": {
     "gantt-dom-missing": "Could not read the structure of the Gantt view",
+    "gantt-too-narrow": "Widen the window or drag the divider to the left until the Gantt chart is visible, then try again.",
+    "gantt-too-short": "Make the window taller until the Gantt rows are visible, then try again.",
     "svg-image-failed": "Failed to render the Gantt view as an SVG image",
     "png-encode-failed": "Failed to generate the PNG"
   },

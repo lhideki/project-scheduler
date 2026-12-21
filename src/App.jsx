@@ -448,7 +448,15 @@ export default function App() {
     setVersions(prev => prev.map(v => (v.id === id ? { ...v, name: newName } : v)));
   }
 
-  function showToast(msg) { setToast(msg); setTimeout(() => setToast(null), 2600); }
+  function showToast(message, { error = false } = {}) {
+    setToast({ message, error });
+  }
+  useEffect(() => {
+    if (!toast) return;
+    // 直前の通知のタイマーで、次の操作の案内がすぐ消えないようにする。
+    const timer = setTimeout(() => setToast(null), toast.error ? 5000 : 2600);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   function triggerLinkedFileInput() {
     if (linkedFileInputRef.current) linkedFileInputRef.current.click();
@@ -604,7 +612,7 @@ export default function App() {
   }
   async function copyGanttPng() {
     if (!ganttViewRef.current) {
-      showToast(t("toast.pngNeedsGantt"));
+      showToast(t("toast.pngNeedsGantt"), { error: true });
       return;
     }
     try {
@@ -614,7 +622,7 @@ export default function App() {
     } catch (e) {
       // src/dom/ganttPngExport.js のエラーは code を持つので表示中の言語で出す（それ以外はブラウザのメッセージ）
       const detail = e?.code && t.has(`pngErrors.${e.code}`) ? t(`pngErrors.${e.code}`) : String(e?.message || e);
-      showToast(t("toast.pngFailed", { message: detail }));
+      showToast(t("toast.pngFailed", { message: detail }), { error: true });
     }
   }
   function triggerImport() { fileInputRef.current && fileInputRef.current.click(); }
@@ -949,8 +957,10 @@ export default function App() {
       </div>
 
       {toast && (
-        <div className="fixed bottom-4 right-4 bg-slate-900 text-white text-xs px-3.5 py-2 rounded-lg shadow-lg flex items-center gap-2 z-50">
-          <Check size={13} className="text-emerald-400" /> {toast}
+        <div role={toast.error ? "alert" : undefined}
+          className="fixed bottom-4 right-4 bg-slate-900 text-white text-xs px-3.5 py-2 rounded-lg shadow-lg flex items-center gap-2 z-50">
+          {toast.error ? <AlertTriangle size={13} className="shrink-0 text-amber-300" /> : <Check size={13} className="text-emerald-400" />}
+          {toast.message}
         </div>
       )}
       {confirmState && (

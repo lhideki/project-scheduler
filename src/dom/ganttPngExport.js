@@ -72,8 +72,7 @@ function downloadBlob(filename, blob) {
 }
 
 /**
- * PNG書き出しの失敗を表すエラー。表示用の文言は持たず、code（gantt-dom-missing / svg-image-failed /
- * png-encode-failed）で種別を示す（呼び出し側がメッセージカタログの pngErrors.<code> で表示中の言語にする）。
+ * PNG書き出しの失敗を表すエラー。種別だけを持ち、呼び出し側が pngErrors.<code> を翻訳する。
  */
 function pngExportError(code) {
   const err = new Error(code);
@@ -102,9 +101,13 @@ export async function copyVisibleGanttAsPng({ container, bgSvg, barsSvg, headerM
   const scrollLeft = container.scrollLeft;
   const scrollTop = container.scrollTop;
   const chartViewW = container.clientWidth;
+  const chartViewH = container.clientHeight;
+  // タスク名だけ、またはヘッダーだけの画像でクリップボードを上書きしない。
+  if (chartViewW === 0) throw pngExportError("gantt-too-narrow");
+  if (chartViewH <= headerHeight) throw pngExportError("gantt-too-short");
   const measureContext = document.createElement("canvas").getContext("2d");
   const layout = layoutPngTaskList({
-    rows, rowStride, rowHeight, scrollTop, viewHeight: container.clientHeight, headerHeight, header: taskHeader,
+    rows, rowStride, rowHeight, scrollTop, viewHeight: chartViewH, headerHeight, header: taskHeader,
     measure: (text, bold, size) => {
       measureContext.font = `${bold ? 600 : 400} ${size}px ${TASK_FONT}`;
       return measureContext.measureText(text).width;
