@@ -634,6 +634,9 @@ function earliestSprintFloor(sprintIds, sprintById, cal) {
   });
   return floor;
 }
+function fixedMilestoneDate(task) {
+  return task.milestone && task.milestoneMode === "fixed" && task.fixedDate ? task.fixedDate : null;
+}
 function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
   tasks = expandRecurringTasks(tasks);
   const { summaryIds, childrenById } = indexScheduleTree(tasks);
@@ -702,15 +705,17 @@ function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
         const cand = candidateFromDep(cal, dep, predDates, t.duration);
         if (best === null || cand.start > best) best = cand.start;
       });
+      const fixedDate = fixedMilestoneDate(t);
       let start;
       const hasProgress = (t.progress || 0) > 0;
       if ((respectManualPins || hasProgress) && t.startDate) {
-        start = cal.snapForward(t.startDate);
+        start = t.startDate;
       } else {
-        start = best !== null ? best : cal.snapForward(t.startDate || projectStart);
+        const origin = !respectManualPins && fixedDate ? fixedDate : t.startDate;
+        start = best ?? (origin || projectStart);
       }
-      start = cal.snapForward(start);
-      const sprintFloor = earliestSprintFloor(t.sprintIds, sprintById, cal);
+      if (start !== fixedDate) start = cal.snapForward(start);
+      const sprintFloor = fixedDate ? null : earliestSprintFloor(t.sprintIds, sprintById, cal);
       if (sprintFloor && sprintFloor > start) start = sprintFloor;
       ES2[id] = start;
       EF2[id] = t.duration <= 0 ? start : cal.endFromStart(start, t.duration);
@@ -739,8 +744,9 @@ function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
       return;
     }
     let finish;
-    if (succs.length === 0) {
-      finish = t.milestone && t.milestoneMode === "fixed" && t.fixedDate ? t.fixedDate : projectEnd;
+    const fixedDate = fixedMilestoneDate(t);
+    if (fixedDate || succs.length === 0) {
+      finish = fixedDate || projectEnd;
     } else {
       let best = null;
       succs.forEach((dep) => {
@@ -748,7 +754,6 @@ function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
         const cand = candidateForPredFromSucc(cal, dep, { start: LS[dep.to], finish: LF[dep.to] }, t.duration);
         if (best === null || cand.finish < best) best = cand.finish;
       });
-      if (t.milestone && t.milestoneMode === "fixed" && t.fixedDate && t.fixedDate < (best || t.fixedDate)) best = t.fixedDate;
       finish = best !== null ? best : projectEnd;
     }
     LF[id] = finish;
@@ -951,8 +956,9 @@ function levelResources(tasks, cpmResult, resources, cal, sprints) {
     const id = ready[0];
     const task = byId[id];
     const hasProgress = (task.progress || 0) > 0;
+    const fixedDate = fixedMilestoneDate(task);
     if (hasProgress && task.startDate) {
-      const start2 = cal.snapForward(task.startDate);
+      const start2 = task.startDate === fixedDate ? fixedDate : cal.snapForward(task.startDate);
       if (usesCapacity(task)) placeWithCapacity(task, start2, true);
       else placeContiguous(task, start2);
       remaining.delete(id);
@@ -971,16 +977,16 @@ function levelResources(tasks, cpmResult, resources, cal, sprints) {
       const cand = candidateFromDep(cal, dep, g, task.duration);
       if (minStart === null || cand.start > minStart) minStart = cand.start;
     });
-    if (task.startDate) {
-      const manualFloor = cal.snapForward(task.startDate);
+    if (task.startDate || fixedDate) {
+      const manualFloor = fixedDate && (!task.startDate || task.startDate <= fixedDate) ? fixedDate : cal.snapForward(task.startDate);
       if (minStart === null || manualFloor > minStart) minStart = manualFloor;
     }
     if (minStart === null) {
       minStart = cpmResult.get(id)?.ES || cal.snapForward(toISO(/* @__PURE__ */ new Date()));
     }
-    const sprintFloor = earliestSprintFloor(task.sprintIds, sprintById, cal);
+    const sprintFloor = fixedDate ? null : earliestSprintFloor(task.sprintIds, sprintById, cal);
     if (sprintFloor && sprintFloor > minStart) minStart = sprintFloor;
-    const start = cal.snapForward(minStart);
+    const start = minStart === fixedDate ? fixedDate : cal.snapForward(minStart);
     if (usesCapacity(task)) placeWithCapacity(task, start, false);
     else placeContiguous(task, start);
     remaining.delete(id);

@@ -216,6 +216,21 @@ describe("detectDependencyIssues: 開始日との矛盾", () => {
 });
 
 describe("detectDependencyIssues: 固定マイルストーンの期日超過", () => {
+  it.each([false, true])("前後関係が逆の固定期日は、先行の期日を動かさず後続に警告する（平準化 %s）", leveling => {
+    const milestone = (id, order, fixedDate, predecessors) => task({
+      id, order, fixedDate, predecessors, duration: 0, milestone: true, milestoneMode: "fixed",
+    });
+    const tasks = [
+      milestone("A", 0, "2024-01-24", []),
+      milestone("B", 1, "2024-01-19", [fs("A")]),
+    ];
+    const display = displaySchedule(tasks, { leveling });
+    expect(display.get("A").schedStart).toBe("2024-01-24");
+    expect(detectDependencyIssues(tasks, display, cal)).toMatchObject([{
+      code: DEPENDENCY_ISSUE_CODES.overrun, ids: ["B"], predecessorId: "A", requiredDate: "2024-01-25",
+    }]);
+  });
+
   const overrunTasks = () => [
     task({ id: "T1", name: "結合テスト", startDate: "2024-01-09", duration: 10, assigneeId: "r1" }), // 〜1/22
     task({
