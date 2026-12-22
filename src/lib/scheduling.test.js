@@ -85,6 +85,33 @@ describe("runCPM", () => {
     expect(Object.fromEntries(auto.startDates)).toEqual(expected);
   });
 
+  it.each([false, true])("着手後に休日になった開始日を動かさず、工数は稼働日に割り当てる（平準化 %s）", leveling => {
+    const dayOff = "2024-01-12"; // 金曜日
+    const calendar = makeCalendar(new Map(), [{ date: dayOff, type: "holiday" }]);
+    const tasks = [
+      { id: "A", startDate: dayOff, duration: 1.5, progress: 35, assigneeId: "r" },
+      { id: "B", duration: 1, predecessors: [{ id: "A", type: "SS", lag: 1 }] },
+      { id: "C", duration: 1, predecessors: [{ id: "A", type: "FS", lag: 0 }] },
+      { id: "done", startDate: "2024-01-13", duration: 1, progress: 100 },
+      { id: "todo", startDate: dayOff, duration: 1, progress: 0 },
+      { id: "undated", duration: 1, progress: 20 },
+    ];
+    const resources = [{ id: "r", weeklyCapacity: 5, monthlyCapacity: 20 }];
+    const { result } = runCPM(tasks, calendar, dayOff, []);
+    const { schedule } = buildDisplaySchedule(tasks, result, resources, calendar, [], { leveling });
+    expect(result.get("A").ES).toBe(dayOff);
+    expect(schedule.get("A")).toMatchObject({
+      schedStart: dayOff, schedFinish: "2024-01-16",
+      allocation: { alloc: [{ date: "2024-01-15", load: 1 }, { date: "2024-01-16", load: 0.5 }] },
+    });
+    expect(schedule.get("done").schedStart).toBe("2024-01-13");
+    const { startDates, converged } = computeAutoSchedule(tasks, calendar, dayOff, [], resources, { leveling });
+    expect(converged).toBe(true);
+    expect(Object.fromEntries(startDates)).toEqual({
+      A: dayOff, B: "2024-01-15", C: "2024-01-17", done: "2024-01-13", todo: "2024-01-15", undated: "2024-01-15",
+    });
+  });
+
   it("固定マイルストーン自身はLS/LFで表示し、その手前のタスクはES/EFのまま変化しない", () => {
     const tasks = [
       { id: "C", name: "C", parentId: null, order: 0, duration: 5, predecessors: [] },

@@ -68,6 +68,7 @@
   "toast": {
     "linkSaveFailed": "JSONは読み込みましたが、関連付けをブラウザに保存できませんでした",
     "linkedReloaded": "連携JSONを再読み込みしました",
+    "linkedEditKept": "編集中の内容を残し、連携JSONの読み込みを取り消しました。再度読み込む前にJSONに書き出してください。",
     "scheduleNotConverged": "開始日を再計算しましたが、一部のタスクで表示と開始日が一致していない可能性があります。もう一度実行してください",
     "scheduledWithLeveling": "依存関係とリソース平準化に基づき開始日を再計算しました",
     "scheduled": "依存関係に基づき再スケジューリングしました",
@@ -219,6 +220,7 @@
       "rowCopied": "行をクリップボードにコピーしました",
       "cellCopied": "セルをクリップボードにコピーしました",
       "nothingToPaste": "貼り付けできる値がありません",
+      "referenceTextOnly": "クリップボードには文字列だけをコピーしました。元の参照を保つには「貼り付け」ボタンを使ってください。",
       "referenceUnavailable": "コピーした参照をここでは使えないため、貼り付けませんでした。コピー元と貼り付け先を確認してください。",
       "pastedPartially": "互換性のないセルを除いて貼り付けました",
       "rowPasted": "行を貼り付けました",
