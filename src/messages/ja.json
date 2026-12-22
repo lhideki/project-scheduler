@@ -68,6 +68,7 @@
   "toast": {
     "linkSaveFailed": "JSONは読み込みましたが、関連付けをブラウザに保存できませんでした",
     "linkedReloaded": "連携JSONを再読み込みしました",
+    "linkedEditKept": "編集中の内容を残し、連携JSONの読み込みを取り消しました。再度読み込む前にJSONに書き出してください。",
     "scheduleNotConverged": "開始日を再計算しましたが、一部のタスクで表示と開始日が一致していない可能性があります。もう一度実行してください",
     "scheduledWithLeveling": "依存関係とリソース平準化に基づき開始日を再計算しました",
     "scheduled": "依存関係に基づき再スケジューリングしました",

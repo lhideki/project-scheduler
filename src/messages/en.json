@@ -68,6 +68,7 @@
   "toast": {
     "linkSaveFailed": "The JSON was loaded, but the link could not be saved in this browser",
     "linkedReloaded": "Reloaded the linked JSON",
+    "linkedEditKept": "Kept your edits and canceled the pending JSON load. Export your changes before trying again.",
     "scheduleNotConverged": "Start dates were recalculated, but some tasks may not match the displayed schedule. Please run it again",
     "scheduledWithLeveling": "Recalculated start dates based on dependencies and resource leveling",
     "scheduled": "Rescheduled based on dependencies",
