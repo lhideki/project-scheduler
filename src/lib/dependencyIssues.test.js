@@ -282,6 +282,42 @@ describe("detectDependencyIssues: 固定マイルストーンの期日超過", (
     expect(levelResources(tasks, cpm.result, resources, cal, []).warnings).toEqual([]);
   });
 
+  it.each([
+    ["FS", "2024-01-11"], ["SS", "2024-01-12"],
+    ["FF", "2024-01-15"], ["SF", "2024-01-15"],
+  ])("工数2日の固定マイルストーンは%sから求めた最早完了日で期日を判定する", (type, date) => {
+    for (const leveling of [false, true]) {
+      for (const progress of [0, 100]) {
+        const tasks = [
+          task({ id: "P", startDate: date }),
+          task({ id: "M", order: 1, startDate: "2024-01-11", duration: 2, progress,
+            milestone: true, milestoneMode: "fixed", fixedDate: "2024-01-12", predecessors: [{ id: "P", type, lag: 0 }] }),
+        ];
+        // 金曜に開始できても、最短の完了日は週明けの月曜。開始日の警告と二重にしない。
+        const issues = detect(tasks, { leveling });
+        expect(codesOf(issues)).toEqual(["fixed-milestone-overrun:M"]);
+        expect(issues[0]).toMatchObject({
+          predecessorId: "P", requiredDate: "2024-01-15",
+          params: { earliest: "2024-01-15", fixedDate: "2024-01-12" },
+        });
+      }
+    }
+  });
+
+  it("小数工数の固定期日が最早完了日と一致するときは警告せず、追加休日も考慮する", () => {
+    const tasks = [
+      task({ id: "P", startDate: "2024-01-11" }),
+      task({ id: "M", order: 1, startDate: "2024-01-12", duration: 1.01,
+        milestone: true, milestoneMode: "fixed", fixedDate: "2024-01-15", predecessors: [fs("P")] }),
+    ];
+    expect(detect(tasks)).toEqual([]);
+    const holiday = makeCalendar(buildHolidayMap(2024, 2024), [{ date: "2024-01-15", type: "holiday" }]);
+    const { result } = runCPM(tasks, holiday, PROJECT_START, []);
+    expect(detectDependencyIssues(tasks, result, holiday)).toMatchObject([
+      { code: "fixed-milestone-overrun", requiredDate: "2024-01-16" },
+    ]);
+  });
+
   it("期日までに間に合う固定マイルストーンは警告しない", () => {
     const tasks = overrunTasks();
     tasks[1] = { ...tasks[1], fixedDate: "2024-01-31", startDate: "2024-01-31" };
