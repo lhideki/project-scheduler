@@ -157,6 +157,13 @@ function fixedMilestoneDate(task) {
   return task.milestone && task.milestoneMode === "fixed" && task.fixedDate ? task.fixedDate : null;
 }
 
+// カレンダーを後から変更しても、記録済みの着手日は動かさない。
+// 工数の割当と終了日の計算は従来どおり稼働日から始める。固定期日は固有の制約を優先する。
+function snapTaskStart(cal, start, fixedDate, pinnedByProgress) {
+  if (start === fixedDate || (pinnedByProgress && !fixedDate)) return start;
+  return cal.snapForward(start);
+}
+
 /**
  * tasks: フラット配列（親子とも含む）。leafのみが依存関係・工数を持つ。
  * グループ（親タスク）を先行タスクとして参照した場合は、そのグループのロールアップ区間
@@ -254,8 +261,7 @@ export function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
           : t.startDate;
         start = best ?? (origin || projectStart);
       }
-      // 工数のない固定期日を翌稼働日に丸めると、FS の後続がさらに1日遅れてしまう。
-      if (start !== fixedDate) start = cal.snapForward(start);
+      start = snapTaskStart(cal, start, fixedDate, pinnedByProgress);
       // スプリントは依存関係・固定マイルストーンより優先度が低い「希望開始日の下限」として扱う。
       // 依存関係から求めた開始日（best）がスプリント開始日より前の場合のみ、スプリント開始日まで後ろ倒しする
       // （後ろ倒しのみ・前倒しはしない）。バックワードパス（LS/LF、固定マイルストーンの逆算）には一切関与しない。
@@ -537,7 +543,7 @@ export function levelResources(tasks, cpmResult, resources, cal, sprints) {
     const hasProgress = (task.progress || 0) > 0;
     const fixedDate = fixedMilestoneDate(task);
     if (hasProgress && task.startDate) {
-      const start = task.startDate === fixedDate ? fixedDate : cal.snapForward(task.startDate);
+      const start = snapTaskStart(cal, task.startDate, fixedDate, hasProgress);
       if (usesCapacity(task)) placeWithCapacity(task, start, true);
       else placeContiguous(task, start);
       remaining.delete(id);

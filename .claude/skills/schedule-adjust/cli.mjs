@@ -634,6 +634,10 @@ function earliestSprintFloor(sprintIds, sprintById, cal) {
 function fixedMilestoneDate(task) {
   return task.milestone && task.milestoneMode === "fixed" && task.fixedDate ? task.fixedDate : null;
 }
+function snapTaskStart(cal, start, fixedDate, pinnedByProgress) {
+  if (start === fixedDate || pinnedByProgress && !fixedDate) return start;
+  return cal.snapForward(start);
+}
 function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
   tasks = expandRecurringTasks(tasks);
   const { summaryIds, childrenById } = indexScheduleTree(tasks);
@@ -696,7 +700,7 @@ function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
         const origin = !respectManualPins && fixedDate ? t.duration > 0 ? cal.startFromEnd(fixedDate, t.duration) : fixedDate : t.startDate;
         start = best ?? (origin || projectStart);
       }
-      if (start !== fixedDate) start = cal.snapForward(start);
+      start = snapTaskStart(cal, start, fixedDate, pinnedByProgress);
       const sprintFloor = pinnedByProgress || fixedDate ? null : earliestSprintFloor(t.sprintIds, sprintById, cal);
       if (sprintFloor && sprintFloor > start) start = sprintFloor;
       ES2[id] = start;
@@ -930,7 +934,7 @@ function levelResources(tasks, cpmResult, resources, cal, sprints) {
     const hasProgress = (task.progress || 0) > 0;
     const fixedDate = fixedMilestoneDate(task);
     if (hasProgress && task.startDate) {
-      const start2 = task.startDate === fixedDate ? fixedDate : cal.snapForward(task.startDate);
+      const start2 = snapTaskStart(cal, task.startDate, fixedDate, hasProgress);
       if (usesCapacity(task)) placeWithCapacity(task, start2, true);
       else placeContiguous(task, start2);
       remaining.delete(id);
