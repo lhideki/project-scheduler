@@ -644,52 +644,37 @@ function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
   tasks.forEach((t) => byId[t.id] = t);
   const sprintById = {};
   (sprints || []).forEach((s) => sprintById[s.id] = s);
-  const effPredsOf = {};
-  leaves.forEach((t) => {
-    effPredsOf[t.id] = effectivePredecessors(byId, t);
-  });
-  function computeGroupRollup(leafDates) {
-    const rolled = /* @__PURE__ */ new Map();
-    function rec(id) {
-      const children = childrenById.get(id) || [];
-      let min = null, max = null;
-      children.forEach((c) => {
-        const r2 = summaryIds.has(c.id) ? rec(c.id) : leafDates.get(c.id);
-        if (!r2 || !r2.start) return;
-        if (min === null || r2.start < min) min = r2.start;
-        if (max === null || r2.finish > max) max = r2.finish;
-      });
-      const r = { start: min, finish: max };
-      rolled.set(id, r);
-      return r;
-    }
-    tasks.filter((t) => summaryIds.has(t.id)).forEach((t) => {
-      if (!rolled.has(t.id)) rec(t.id);
+  function forwardPass() {
+    const edgesByTo = /* @__PURE__ */ Object.create(null);
+    const succsOf2 = /* @__PURE__ */ Object.create(null);
+    leafIds.forEach((id) => {
+      succsOf2[id] = [];
     });
-    return rolled;
-  }
-  function forwardPass(groupRollup2) {
-    const predsOf2 = {};
-    leafIds.forEach((id) => predsOf2[id] = []);
-    const succsOf2 = {};
-    leafIds.forEach((id) => succsOf2[id] = []);
-    leaves.forEach((t) => {
-      effPredsOf[t.id].forEach((dep) => {
-        if (predsOf2[dep.id]) {
-          predsOf2[t.id].push({ from: dep.id, type: dep.type, lag: dep.lag });
-          succsOf2[dep.id].push({ to: t.id, type: dep.type, lag: dep.lag });
-        } else if (groupRollup2 && summaryIds.has(dep.id) && groupRollup2.get(dep.id)?.start) {
-          predsOf2[t.id].push({ from: dep.id, type: dep.type, lag: dep.lag, groupDates: groupRollup2.get(dep.id) });
-        }
+    tasks.forEach((t) => {
+      if (summaryIds.has(t.id)) {
+        edgesByTo[t.id] = childrenById.get(t.id) || [];
+        return;
+      }
+      const preds = effectivePredecessors(byId, t).filter((dep) => Object.hasOwn(byId, dep.id));
+      edgesByTo[t.id] = preds;
+      preds.forEach((dep) => {
+        if (succsOf2[dep.id]) succsOf2[dep.id].push({ to: t.id, type: dep.type, lag: dep.lag });
       });
     });
-    const edgesByTo = {};
-    leafIds.forEach((id) => edgesByTo[id] = predsOf2[id].filter((d) => !d.groupDates).map((d) => ({ id: d.from })));
-    const order2 = topoOrder(leafIds, edgesByTo);
+    const order2 = topoOrder(tasks.map((t) => t.id), edgesByTo);
     const ES2 = {}, EF2 = {};
     order2.forEach((id) => {
       const t = byId[id];
-      const preds = predsOf2[id];
+      const preds = edgesByTo[id];
+      if (summaryIds.has(id)) {
+        preds.forEach((child) => {
+          const start2 = ES2[child.id], finish = EF2[child.id];
+          if (!start2) return;
+          if (!ES2[id] || start2 < ES2[id]) ES2[id] = start2;
+          if (!EF2[id] || finish > EF2[id]) EF2[id] = finish;
+        });
+        return;
+      }
       if (isOccurrenceTask(t)) {
         ES2[id] = t.startDate;
         EF2[id] = t.endDate;
@@ -698,7 +683,7 @@ function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
       const fixedDate = fixedMilestoneDate(t);
       let best = null;
       preds.forEach((dep) => {
-        const predDates = dep.groupDates || { start: ES2[dep.from], finish: EF2[dep.from] };
+        const predDates = { start: ES2[dep.id], finish: EF2[dep.id] };
         if (!predDates.start) return;
         const cand = candidateFromDep(cal, dep, predDates, t.duration, fixedDate);
         if (best === null || cand.start > best) best = cand.start;
@@ -717,19 +702,9 @@ function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
       ES2[id] = start;
       EF2[id] = t.duration <= 0 ? start : cal.endFromStart(start, t.duration);
     });
-    return { ES: ES2, EF: EF2, order: order2, predsOf: predsOf2, succsOf: succsOf2 };
+    return { ES: ES2, EF: EF2, order: order2.filter((id) => !summaryIds.has(id)), succsOf: succsOf2 };
   }
-  let passResult = forwardPass(null);
-  let groupRollup = computeGroupRollup(new Map(leafIds.map((id) => [id, { start: passResult.ES[id], finish: passResult.EF[id] }])));
-  const MAX_GROUP_DEP_ITERATIONS = 12;
-  for (let iter = 0; iter < MAX_GROUP_DEP_ITERATIONS; iter++) {
-    const next = forwardPass(groupRollup);
-    const stable = leafIds.every((id) => passResult.ES[id] === next.ES[id] && passResult.EF[id] === next.EF[id]);
-    passResult = next;
-    if (stable) break;
-    groupRollup = computeGroupRollup(new Map(leafIds.map((id) => [id, { start: next.ES[id], finish: next.EF[id] }])));
-  }
-  const { ES, EF, order, predsOf, succsOf } = passResult;
+  const { ES, EF, order, succsOf } = forwardPass();
   const projectEnd = leafIds.reduce((mx, id) => EF[id] && (!mx || EF[id] > mx) ? EF[id] : mx, null) ?? projectStart;
   const LS = {}, LF = {};
   [...order].reverse().forEach((id) => {
