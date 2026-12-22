@@ -276,7 +276,7 @@ function violationParams(cal, dep, predName, predDates, required, sched) {
  *   candidateFromDep で必要な開始日を求め、表示中の開始日がそれより前なら矛盾とする。
  *   先行がグループの場合は、そのグループのロールアップ済みの表示日程を使う。
  *   着手済み（progress > 0）のタスクは実績として日付を固定する仕様のため対象外。
- * - 期日超過: 固定マイルストーンについて、先行タスクから求めた最早日または表示中の日程が fixedDate より後なら
+ * - 期日超過: 固定マイルストーンについて、先行タスクから求めた最早完了日または表示中の完了日が fixedDate より後なら
  *   期日超過とする（平準化 ON/OFF に関わらず判定する）。期日超過のときは同じタスクの開始日との矛盾を重ねて出さない。
  * - 循環に含まれるタスク（excludeIds）は、日付が確定しないため対象外。存在しない先行タスクは無視する。
  *
@@ -312,7 +312,10 @@ export function detectScheduleDependencyIssues(tasks, schedule, cal, opts = {}) 
 
     if (isFixedMilestone(t) && t.fixedDate) {
       const binding = checks.reduce((best, c) => (!best || c.required > best.required ? c : best), null);
-      const earliest = binding ? binding.required : null;
+      // required は最早開始日。工数がある場合は完了日を期日と比較する。
+      // 工数0の固定点は休日でも翌稼働日に移動しない。
+      const earliestStart = binding?.required;
+      const earliest = earliestStart && t.duration > 0 ? cal.endFromStart(earliestStart, t.duration) : earliestStart;
       if (earliest && earliest > t.fixedDate) {
         issues.push({
           code: DEPENDENCY_ISSUE_CODES.overrun,

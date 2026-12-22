@@ -1376,7 +1376,8 @@ function detectScheduleDependencyIssues(tasks, schedule, cal, opts = {}) {
     });
     if (isFixedMilestone(t) && t.fixedDate) {
       const binding = checks.reduce((best, c) => !best || c.required > best.required ? c : best, null);
-      const earliest = binding ? binding.required : null;
+      const earliestStart = binding?.required;
+      const earliest = earliestStart && t.duration > 0 ? cal.endFromStart(earliestStart, t.duration) : earliestStart;
       if (earliest && earliest > t.fixedDate) {
         issues.push({
           code: DEPENDENCY_ISSUE_CODES.overrun,
