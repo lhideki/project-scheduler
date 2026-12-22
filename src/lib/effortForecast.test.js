@@ -42,6 +42,15 @@ describe("forecastEffort", () => {
     expect(single({ progress: 75 })).toMatchObject({ differenceDays: -2, recommendedDays: null, reason: "within-plan" });
   });
 
+  it("compares the estimate with planned effort at the same decimal precision as the WBS", () => {
+    expect(single({ progress: 99, duration: 1.005 }, "2026-09-01")).toMatchObject({
+      plannedDays: 1.005, forecastTotalDays: 1.01, differenceDays: 0, recommendedDays: null, reason: "within-plan",
+    });
+    expect(single({ progress: 99, duration: 1.0049999999999997 }, "2026-09-01")).toMatchObject({
+      forecastTotalDays: 1.01, differenceDays: 0.01, recommendedDays: 1.01, reason: "extension",
+    });
+  });
+
   it("uses the rounded total for the difference and extension at half-hundredth boundaries", () => {
     expect(single({ progress: 32, duration: 3.12 }, "2026-09-01")).toMatchObject({
       forecastTotalDays: 3.13, forecastRemainingDays: 2.13, differenceDays: 0.01,

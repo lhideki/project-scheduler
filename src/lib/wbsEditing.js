@@ -1,4 +1,5 @@
 import { formatDeps, parseDepInput } from "./deps.js";
+import { effortHundredths } from "./effortPrecision.js";
 import { catalogValues, createAppTranslator, DEFAULT_LOCALE } from "./i18n.js";
 
 export const WBS_EDITABLE_COLUMNS = [
@@ -101,7 +102,7 @@ export function taskCellPatch(task, column, rawText, context) {
       if (hasChildren || task.milestone) return { ok: false, patch: {} };
       const value = Number(text);
       if (emptyMark(text) || !Number.isFinite(value) || value < 0) return { ok: false, patch: {} };
-      return { ok: true, patch: { duration: Math.round(value * 100) / 100 } };
+      return { ok: true, patch: { duration: effortHundredths(value) / 100 } };
     }
     case "assignee": {
       if (hasChildren) return { ok: false, patch: {} };
