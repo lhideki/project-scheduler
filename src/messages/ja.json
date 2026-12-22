@@ -55,6 +55,8 @@
     "loadedWithDate": "<file>{fileName}</file>（最終更新 {lastModified}）を表示しています。この画面での変更は自動保存されません。",
     "key": "関連付けキー:",
     "notPersistent": "（このブラウザでは次回もファイル選択が必要です）",
+    "saving": "「{fileName}」の関連付けを保存しています…",
+    "saveFailed": "「{fileName}」の関連付けを保存できませんでした。このURLを開き直すと、以前のファイルが開くことがあります。編集内容をJSONに書き出してから、ファイルを選び直してください。",
     "reload": "最新版を再読込",
     "selectOther": "別のJSONを選択",
     "allowAccess": "アクセスを許可",
@@ -66,7 +68,6 @@
     "loadFailed": "このHTMLに埋め込まれたスケジュールデータを読み込めませんでした。"
   },
   "toast": {
-    "linkSaveFailed": "JSONは読み込みましたが、関連付けをブラウザに保存できませんでした",
     "linkedReloaded": "連携JSONを再読み込みしました",
     "linkedEditKept": "編集中の内容を残し、連携JSONの読み込みを取り消しました。再度読み込む前にJSONに書き出してください。",
     "scheduleNotConverged": "開始日を再計算しましたが、一部のタスクで表示と開始日が一致していない可能性があります。もう一度実行してください",

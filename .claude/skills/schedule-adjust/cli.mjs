@@ -4338,6 +4338,8 @@ var ja_default = {
     loadedWithDate: "<file>{fileName}</file>\uFF08\u6700\u7D42\u66F4\u65B0 {lastModified}\uFF09\u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059\u3002\u3053\u306E\u753B\u9762\u3067\u306E\u5909\u66F4\u306F\u81EA\u52D5\u4FDD\u5B58\u3055\u308C\u307E\u305B\u3093\u3002",
     key: "\u95A2\u9023\u4ED8\u3051\u30AD\u30FC:",
     notPersistent: "\uFF08\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u3067\u306F\u6B21\u56DE\u3082\u30D5\u30A1\u30A4\u30EB\u9078\u629E\u304C\u5FC5\u8981\u3067\u3059\uFF09",
+    saving: "\u300C{fileName}\u300D\u306E\u95A2\u9023\u4ED8\u3051\u3092\u4FDD\u5B58\u3057\u3066\u3044\u307E\u3059\u2026",
+    saveFailed: "\u300C{fileName}\u300D\u306E\u95A2\u9023\u4ED8\u3051\u3092\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u3053\u306EURL\u3092\u958B\u304D\u76F4\u3059\u3068\u3001\u4EE5\u524D\u306E\u30D5\u30A1\u30A4\u30EB\u304C\u958B\u304F\u3053\u3068\u304C\u3042\u308A\u307E\u3059\u3002\u7DE8\u96C6\u5185\u5BB9\u3092JSON\u306B\u66F8\u304D\u51FA\u3057\u3066\u304B\u3089\u3001\u30D5\u30A1\u30A4\u30EB\u3092\u9078\u3073\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
     reload: "\u6700\u65B0\u7248\u3092\u518D\u8AAD\u8FBC",
     selectOther: "\u5225\u306EJSON\u3092\u9078\u629E",
     allowAccess: "\u30A2\u30AF\u30BB\u30B9\u3092\u8A31\u53EF",
@@ -4349,7 +4351,6 @@ var ja_default = {
     loadFailed: "\u3053\u306EHTML\u306B\u57CB\u3081\u8FBC\u307E\u308C\u305F\u30B9\u30B1\u30B8\u30E5\u30FC\u30EB\u30C7\u30FC\u30BF\u3092\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093\u3067\u3057\u305F\u3002"
   },
   toast: {
-    linkSaveFailed: "JSON\u306F\u8AAD\u307F\u8FBC\u307F\u307E\u3057\u305F\u304C\u3001\u95A2\u9023\u4ED8\u3051\u3092\u30D6\u30E9\u30A6\u30B6\u306B\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F",
     linkedReloaded: "\u9023\u643AJSON\u3092\u518D\u8AAD\u307F\u8FBC\u307F\u3057\u307E\u3057\u305F",
     linkedEditKept: "\u7DE8\u96C6\u4E2D\u306E\u5185\u5BB9\u3092\u6B8B\u3057\u3001\u9023\u643AJSON\u306E\u8AAD\u307F\u8FBC\u307F\u3092\u53D6\u308A\u6D88\u3057\u307E\u3057\u305F\u3002\u518D\u5EA6\u8AAD\u307F\u8FBC\u3080\u524D\u306BJSON\u306B\u66F8\u304D\u51FA\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
     scheduleNotConverged: "\u958B\u59CB\u65E5\u3092\u518D\u8A08\u7B97\u3057\u307E\u3057\u305F\u304C\u3001\u4E00\u90E8\u306E\u30BF\u30B9\u30AF\u3067\u8868\u793A\u3068\u958B\u59CB\u65E5\u304C\u4E00\u81F4\u3057\u3066\u3044\u306A\u3044\u53EF\u80FD\u6027\u304C\u3042\u308A\u307E\u3059\u3002\u3082\u3046\u4E00\u5EA6\u5B9F\u884C\u3057\u3066\u304F\u3060\u3055\u3044",
@@ -4953,6 +4954,8 @@ var en_default = {
     loadedWithDate: "Showing <file>{fileName}</file> (last modified {lastModified}). Changes on this screen are not saved automatically.",
     key: "Link key:",
     notPersistent: " (you will need to select the file again next time in this browser)",
+    saving: "Saving the link to {fileName}\u2026",
+    saveFailed: "Could not save the link to {fileName}. Reopening this URL may load the previous file. Export any edits as JSON before selecting the file again.",
     reload: "Reload latest",
     selectOther: "Select another JSON",
     allowAccess: "Allow access",
@@ -4964,7 +4967,6 @@ var en_default = {
     loadFailed: "Could not load the schedule data embedded in this HTML."
   },
   toast: {
-    linkSaveFailed: "The JSON was loaded, but the link could not be saved in this browser",
     linkedReloaded: "Reloaded the linked JSON",
     linkedEditKept: "Kept your edits and canceled the pending JSON load. Export your changes before trying again.",
     scheduleNotConverged: "Start dates were recalculated, but some tasks may not match the displayed schedule. Please run it again",

@@ -215,6 +215,86 @@ linkedTest("denied permissions and invalid replacements preserve the last valid 
   await expect(page.getByTestId("project-name")).toHaveText("First link");
 });
 
+linkedTest("a failed link write keeps the displayed JSON and explains which file may reopen", async ({ linkedPage: page }, testInfo) => {
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (handle, key) {
+      if (this.name !== "file-handles") return put.call(this, handle, key);
+      if (handle.name === "next.json" && !window.__failedHandle) {
+        window.__failedHandle = handle;
+        throw new DOMException("Synthetic link storage limit", "QuotaExceededError");
+      }
+      this.transaction.addEventListener("complete", () => { window.__savedFile = handle.name; });
+      return put.call(this, handle, key);
+    };
+  });
+  await chooseReplacement(page);
+  await page.waitForFunction(() => window.__savedFile === "first.json");
+  const allow = page.getByRole("button", { name: "Allow access" });
+  await allow.click();
+  const project = page.getByTestId("project-name");
+  await expect(project).toHaveText("New link");
+  const warning = page.getByRole("alert").filter({ hasText: "previous file" });
+  await expect(warning).toContainText("next.json");
+  await expect(page.getByText("Reloaded the linked JSON")).toHaveCount(0);
+  await expect(page.getByText(/you will need to select the file again/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reload latest" })).toHaveCount(0);
+  await testInfo.attach("link-save-failure", { body: await page.screenshot(), contentType: "image/png" });
+
+  const reopened = await page.context().newPage();
+  await reopened.goto(page.url());
+  await expect(reopened.getByTestId("project-name")).toHaveText("First link");
+  await reopened.close();
+  await page.getByRole("button", { name: "Resources", exact: true }).click();
+  await expect(warning).toBeVisible();
+
+  await page.evaluate(() => { window.showOpenFilePicker = async () => [window.__failedHandle]; });
+  await page.getByRole("button", { name: "Select another JSON" }).click();
+  await allow.click();
+  await page.waitForFunction(() => window.__savedFile === "next.json");
+  await expect(warning).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reload latest" })).toBeVisible();
+  await page.reload();
+  await expect(project).toHaveText("New link");
+  expect(await page.evaluate(() => JSON.parse(localStorage.pm_project).projectName)).toBe("Local");
+});
+
+linkedTest("an older link failure cannot put a warning on a later successful selection", async ({ linkedPage: page }) => {
+  await chooseReplacement(page);
+  // Delay just the next database open. All reads and the succeeding save use real IndexedDB.
+  await page.evaluate(() => {
+    const open = indexedDB.open;
+    indexedDB.open = function (...args) {
+      if (args[0] !== "project-scheduler-linked-files") return open.apply(this, args);
+      indexedDB.open = open;
+      const request = { error: new Error("Synthetic delayed storage failure") };
+      window.__rejectLink = () => request.onerror();
+      return request;
+    };
+  });
+  await page.getByRole("button", { name: "Allow access" }).click();
+  const pending = page.getByRole("status").filter({ hasText: "Saving the link" });
+  await expect(pending).toContainText("next.json");
+  await page.evaluate(() => {
+    window.showOpenFilePicker = async () => {
+      const dir = await navigator.storage.getDirectory();
+      return [await dir.getFileHandle("first.json")];
+    };
+  });
+  await page.getByRole("button", { name: "Select another JSON" }).click();
+  await expect(page.getByTestId("project-name")).toHaveText("First link");
+  await expect(pending).toHaveCount(0);
+  await page.evaluate(async () => {
+    window.__rejectLink();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText("Reloaded the linked JSON")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reload latest" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("project-name")).toHaveText("First link");
+});
+
 async function startSlowImport(page, current) {
   await page.addInitScript(data => {
     const { versions, ...project } = data;

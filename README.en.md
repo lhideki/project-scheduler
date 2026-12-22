@@ -154,6 +154,8 @@ project_scheduler.html?schedule=project-a
 
 If the file cannot be read, check that it is available locally and choose `Select JSON again`. If prompted for access, check the filename before choosing `Allow access` or `Select another JSON`. A failed read, denied permission, or invalid JSON leaves the current plan and the last saved link intact.
 
+If the app cannot save the link, you can still view the selected JSON, but reopening the URL may load the previous file. If you see this warning, export your edits as JSON before selecting the file again.
+
 ## AI-assisted replanning
 
 The repository includes the `schedule-adjust` Skill for Claude Code. It reads and writes exported Project Scheduler JSON (`schemaVersion: 1`), so you can ask an AI agent to handle requests such as:
