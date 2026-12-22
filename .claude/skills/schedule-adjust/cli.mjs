@@ -122,18 +122,27 @@ function makeCalendar(holidayMap, exceptions = []) {
     if (y > maxYear) maxYear = y;
   }
   const extraYearHolidays = /* @__PURE__ */ new Map();
-  function nationalHolidayName(iso) {
-    const name = holidayMap.get(iso);
-    if (name !== void 0 || holidayMap.size === 0) return name;
-    const y = Number(iso.slice(0, 4));
-    if (y >= minYear && y <= maxYear) return void 0;
+  function holidayMapForYear(y) {
+    if (holidayMap.size === 0 || y >= minYear && y <= maxYear) return holidayMap;
     let yearMap = extraYearHolidays.get(y);
     if (!yearMap) {
       yearMap = /* @__PURE__ */ new Map();
       for (const [date, n] of buildHolidayMap(y, y)) if (date.startsWith(`${y}-`)) yearMap.set(date, n);
       extraYearHolidays.set(y, yearMap);
     }
-    return yearMap.get(iso);
+    return yearMap;
+  }
+  function nationalHolidayName(iso) {
+    return holidayMapForYear(Number(iso.slice(0, 4))).get(iso);
+  }
+  function upcomingNationalHolidays(from, limit) {
+    if (holidayMap.size === 0) return [];
+    const result = [];
+    for (let y = Number(from.slice(0, 4)); y <= 9999 && result.length < limit; y++) {
+      const entries = [...holidayMapForYear(y)].filter(([date]) => date.startsWith(`${y}-`) && date >= from && !forcedWorkdays.has(date)).sort(([a], [b]) => a.localeCompare(b));
+      result.push(...entries.slice(0, limit - result.length));
+    }
+    return result;
   }
   function isWorkday(d) {
     const iso = toISO(d);
@@ -206,7 +215,7 @@ function makeCalendar(holidayMap, exceptions = []) {
     }
     return cnt;
   }
-  return { isWorkday, isWorkdayStr, snapForward, snapBackward, shift, endFromStart, startFromEnd, workdaysBetween, holidayName, holidayMap, exceptions: normalizedExceptions };
+  return { isWorkday, isWorkdayStr, snapForward, snapBackward, shift, endFromStart, startFromEnd, workdaysBetween, holidayName, nationalHolidayName, upcomingNationalHolidays, holidayMap, exceptions: normalizedExceptions };
 }
 function weekKey(dateStr) {
   const d = parseISO(dateStr);
