@@ -312,6 +312,57 @@ for (const locale of ["en", "ja"]) {
   });
 }
 
+test("opening a future plan includes the first scheduled bar in the visible PNG", async ({ page }) => {
+  await boot(page, project([
+    leaf("later", "Later", 0, { startDate: "2027-07-05" }),
+    leaf("first", "First", 1, { startDate: "2027-04-01" }),
+    leaf("review", "Review", 2, { startDate: "2027-04-06" }),
+  ]));
+  const first = page.locator('[data-task-bar="first"] > rect').first();
+  await expect(first).toBeInViewport();
+  const before = await layout(page);
+  expect(before.scrollLeft).toBeGreaterThan(0);
+  const saved = await stored(page);
+  const artifact = await capture(page);
+  const png = assertArtifact(artifact, before);
+  const bars = artifact.metrics.ordinaryBars.filter(bar => bar.id === "first");
+  assertVisibleBarPixels(png, artifact.metrics, bars, before.dpr);
+  expect(await layout(page)).toEqual(before);
+  expect(await stored(page)).toEqual(saved);
+});
+
+test("future plan imports position the timeline once and preserve later manual scrolling", async ({ page }) => {
+  await boot(page, project([leaf("a", "Original", 0, { startDate: "2026-10-19" })]));
+  expect((await layout(page)).scrollLeft).toBe(0);
+  const load = async (name, startDate) => {
+    await page.locator('input[type="file"][aria-label="Import"]').setInputFiles({
+      name: "plan.json", mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(project([leaf("a", name, 0, { startDate })]))),
+    });
+    await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
+    await expect(page.locator('[data-wbs-cell="a:name"]')).toHaveValue(name);
+    await expect(page.getByTestId("save-status")).toHaveText("Saved in this browser");
+  };
+  await load("Future", "2027-04-01");
+  const bar = page.locator('[data-task-bar="a"] > rect').first();
+  await expect(bar).toBeInViewport();
+  await pane(page).evaluate(el => { el.scrollLeft = 17; });
+  await page.locator('[data-wbs-cell="a:name"]').fill("Edited");
+  await expect(page.getByTestId("save-status")).toHaveText("Saved in this browser");
+  expect((await layout(page)).scrollLeft).toBe(17);
+  await expect(bar).not.toBeInViewport();
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  expect((await layout(page)).scrollLeft).toBe(17);
+  await load("Near", "2026-10-19");
+  await expect(bar).toBeInViewport();
+  expect((await layout(page)).scrollLeft).toBe(0);
+  const statusDate = page.getByLabel("Status date (for the progress line and the today line)", { exact: true });
+  await statusDate.fill("2026-10-01");
+  await load("Keep manual status date", "2027-05-06");
+  await expect(statusDate).toHaveValue("2026-10-01");
+  expect((await layout(page)).scrollLeft).toBe(0);
+});
+
 test("vertical and horizontal scrolling export the visible flat rows with independent clipping", async ({ page }, testInfo) => {
   const tasks = Array.from({ length: 65 }, (_, index) => leaf(`task-${index}`, index === 0 ? "Offscreen long name ".repeat(30) : `Task ${index}`, index, {
     startDate: index >= 11 ? "2026-11-02" : "2026-10-12",
