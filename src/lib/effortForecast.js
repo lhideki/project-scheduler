@@ -1,14 +1,11 @@
 import { isISODate } from "./projectValidation.js";
 import { isRecurringTask } from "./recurrence.js";
+import { decimalRatio, effortHundredths } from "./effortPrecision.js";
 
 // Keep the recorded percentage as a decimal ratio through rounding. For
 // example, 7 * 10000 / 8.96 is just below 7812.5 in floating-point arithmetic.
 function forecastHundredths(elapsedWorkdays, progress) {
-  const [coefficient, exponent = "0"] = String(progress).split("e");
-  const [whole, fraction = ""] = coefficient.split(".");
-  // Progress is strictly between 0 and 100, so its exponent is never positive.
-  const scale = 10n ** BigInt(fraction.length - Number(exponent));
-  const percent = BigInt(whole + fraction);
+  const { units: percent, scale } = decimalRatio(progress);
   const numerator = BigInt(elapsedWorkdays) * 10000n * scale;
   return Number((numerator + percent / 2n) / percent);
 }
@@ -46,7 +43,7 @@ export function forecastEffort(tasks, asOf, cal, { leveling = false } = {}) {
     // A tiny progress fraction can overflow or exceed even the number of
     // calendar days expressible by the four-digit dates used in a plan.
     const calendarDaysLeft = (Date.parse("9999-12-31") - Date.parse(startDate)) / 86400000 + 1;
-    const plannedHundredths = Math.round(plannedDays * 100);
+    const plannedHundredths = effortHundredths(plannedDays);
     if (total > calendarDaysLeft || !Number.isSafeInteger(plannedHundredths)) {
       return { ...row, elapsedWorkdays, reason: "out-of-range" };
     }

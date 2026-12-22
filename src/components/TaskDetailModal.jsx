@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { X, Diamond } from "lucide-react";
 import { formatDepLabel, dependencyKey } from "../lib/deps.js";
+import { effortHundredths } from "../lib/effortPrecision.js";
 import { IconBtn } from "./IconBtn.jsx";
 import { useI18n } from "./I18nProvider.jsx";
 import { RecurrenceEditor } from "./RecurrenceEditor.jsx";
@@ -104,7 +105,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
               <div>
                 <label className="block text-[11px] text-slate-500 mb-1">{t("taskDetail.duration")}</label>
                 <input type="number" aria-label={t("taskDetail.duration")} min={0} max={recurring ? MAX_RECURRENCE_SPAN_DAYS : undefined} step={0.5} value={task.duration}
-                  onChange={e => onEdit("duration", { duration: Math.max(0, Math.round(parseFloat(e.target.value || "0") * 100) / 100) })}
+                  onChange={e => onEdit("duration", { duration: effortHundredths(Number(e.target.value)) / 100 })}
                   className="w-full border border-slate-200 rounded-md px-2.5 py-1.5 text-sm font-mono outline-hidden focus:border-indigo-400" />
               </div>
             </div>

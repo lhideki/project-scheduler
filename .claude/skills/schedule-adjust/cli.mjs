@@ -6228,12 +6228,25 @@ function normalizeImportedProject(data, options = {}) {
 }
 var DEFAULT_MERMAID_LABELS = MESSAGES[DEFAULT_LOCALE].mermaid;
 
+// src/lib/effortPrecision.js
+function decimalRatio(value) {
+  const [coefficient, exponent = "0"] = String(value).split("e");
+  const [whole, fraction = ""] = coefficient.split(".");
+  const digits = BigInt(whole + fraction);
+  const places = fraction.length - Number(exponent);
+  if (places < 0) return { units: digits * 10n ** BigInt(-places), scale: 1n };
+  return { units: digits, scale: 10n ** BigInt(places) };
+}
+function effortHundredths(days) {
+  if (!Number.isFinite(days)) return NaN;
+  if (days <= 0) return 0;
+  const { units, scale } = decimalRatio(days);
+  return Number((units * 100n + scale / 2n) / scale);
+}
+
 // src/lib/effortForecast.js
 function forecastHundredths(elapsedWorkdays, progress) {
-  const [coefficient, exponent = "0"] = String(progress).split("e");
-  const [whole, fraction = ""] = coefficient.split(".");
-  const scale = 10n ** BigInt(fraction.length - Number(exponent));
-  const percent = BigInt(whole + fraction);
+  const { units: percent, scale } = decimalRatio(progress);
   const numerator = BigInt(elapsedWorkdays) * 10000n * scale;
   return Number((numerator + percent / 2n) / percent);
 }
@@ -6260,7 +6273,7 @@ function forecastEffort(tasks, asOf, cal, { leveling = false } = {}) {
     if (!elapsedWorkdays) return { ...row, reason: "no-workdays" };
     const total = elapsedWorkdays * 100 / progress;
     const calendarDaysLeft = (Date.parse("9999-12-31") - Date.parse(startDate)) / 864e5 + 1;
-    const plannedHundredths = Math.round(plannedDays * 100);
+    const plannedHundredths = effortHundredths(plannedDays);
     if (total > calendarDaysLeft || !Number.isSafeInteger(plannedHundredths)) {
       return { ...row, elapsedWorkdays, reason: "out-of-range" };
     }

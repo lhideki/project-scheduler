@@ -12,6 +12,7 @@ import { compareVersion } from "../lib/versionComparison.js";
 import { sprintColorForId } from "../lib/sprints.js";
 import { formatDependencyIssueMessage, dependencyIssueLabel } from "../lib/i18n.js";
 import { copyTextToClipboard } from "../lib/exportUtils.js";
+import { effortHundredths } from "../lib/effortPrecision.js";
 import { copyVisibleGanttAsPng, escapeXmlText } from "../dom/ganttPngExport.js";
 import {
   WBS_EDITABLE_COLUMNS, taskCellText, taskCellPatch, taskRowText, taskRowPatch, copiedTaskRowPatch,
@@ -1303,7 +1304,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                 <div style={{ width: colWidths.duration }} className="px-1">
                   {!isSummary && !t.hasChildren && !t.milestone && (
                     <input type="number" min={0} max={isRecurringTask(t) ? MAX_RECURRENCE_SPAN_DAYS : undefined} step={0.5} value={t.duration} title={tr("wbs.row.durationTitle")}
-                      onChange={e => editTask(t.id, "duration", { duration: Math.max(0, Math.round(parseFloat(e.target.value || "0") * 100) / 100) })}
+                      onChange={e => editTask(t.id, "duration", { duration: effortHundredths(Number(e.target.value)) / 100 })}
                       ref={cellRefCallback(t.id, "duration")} {...cellInputProps(t.id, "duration")}
                       onKeyDown={e => handleGridCellKeyDown(e, t.id, "duration")}
                       className="bg-transparent outline-hidden w-full rounded-sm font-mono text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300" />

@@ -28,6 +28,13 @@ describe("WBSクリップボード変換", () => {
     expect(taskCellText(t, "predecessors", context)).toBe("1FS+1");
   });
 
+  it.each([
+    ["1.005", 1.01], ["1.0049999999999997", 1], ["1.0050000000000001", 1.01],
+    ["1.015", 1.02], ["0.005", 0.01], ["1e-7", 0], ["0", 0],
+  ])("工数 %s を小数点以下2桁へ十進数で四捨五入する", (text, expected) => {
+    expect(taskCellPatch(task(), "duration", text, context)).toEqual({ ok: true, patch: { duration: expected } });
+  });
+
   it("日付・数値・担当者・スプリント・進捗・依存関係を検証してpatch化する", () => {
     const t = task();
     expect(taskCellPatch(t, "startDate", "2026-09-01", context)).toEqual({ ok: true, patch: { startDate: "2026-09-01" } });
