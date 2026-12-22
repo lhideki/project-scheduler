@@ -10,7 +10,7 @@ import { useI18n } from "./I18nProvider.jsx";
 /* =========================================================================================
    11. スプリント ビュー
    ========================================================================================= */
-export function SprintsView({ sprints, setSprints, tasks, requestConfirm }) {
+export function SprintsView({ sprints, setSprints, removeSprint, tasks, requestConfirm }) {
   const { t, fmtMonthDay } = useI18n();
   function update(id, patch) { setSprints(prev => prev.map(s => (s.id === id ? { ...s, ...patch } : s))); }
   function add() {
@@ -22,9 +22,7 @@ export function SprintsView({ sprints, setSprints, tasks, requestConfirm }) {
     ]);
   }
   function remove(id) {
-    requestConfirm(t("sprints.confirmDelete"), () => {
-      setSprints(prev => prev.filter(s => s.id !== id));
-    }, t("common.deleteConfirm"));
+    requestConfirm(t("sprints.confirmDelete"), () => removeSprint(id), t("common.deleteConfirm"));
   }
 
   const taskCountOf = useMemo(() => {

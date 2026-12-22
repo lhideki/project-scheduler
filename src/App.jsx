@@ -286,6 +286,16 @@ export default function App() {
     setCollapsed(new Set());
   }
 
+  function removeResource(id) {
+    setResources(prev => prev.filter(r => r.id !== id));
+    dispatchTasks({ type: "remove-resource", id });
+  }
+
+  function removeSprint(id) {
+    setSprints(prev => prev.filter(s => s.id !== id));
+    dispatchTasks({ type: "remove-sprint", id });
+  }
+
   function applyLinkedProject(data, fileInfo, persistent) {
     applyProject(data);
     setLinkedProjectState({
@@ -1029,10 +1039,10 @@ export default function App() {
           <NetworkView tasks={tasks} setTasks={setTasks} schedule={schedule} selectedId={selectedId} setSelectedId={setSelectedId} />
         )}
         {tab === "resource" && (
-          <ResourceView resources={resources} setResources={setResources} tasks={tasks} schedule={schedule} requestConfirm={requestConfirm} />
+          <ResourceView resources={resources} setResources={setResources} removeResource={removeResource} tasks={tasks} schedule={schedule} requestConfirm={requestConfirm} />
         )}
         {tab === "sprints" && (
-          <SprintsView sprints={sprints} setSprints={setSprints} tasks={tasks} requestConfirm={requestConfirm} />
+          <SprintsView sprints={sprints} setSprints={setSprints} removeSprint={removeSprint} tasks={tasks} requestConfirm={requestConfirm} />
         )}
         {tab === "calendar" && (
           <CalendarView

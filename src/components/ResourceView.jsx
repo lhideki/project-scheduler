@@ -11,7 +11,7 @@ import { useI18n } from "./I18nProvider.jsx";
 /* =========================================================================================
    10. リソース ビュー
    ========================================================================================= */
-export function ResourceView({ resources, setResources, tasks, schedule, requestConfirm }) {
+export function ResourceView({ resources, setResources, removeResource, tasks, schedule, requestConfirm }) {
   const { t } = useI18n();
   const [selRes, setSelRes] = useState(resources[0]?.id || null);
   useEffect(() => { if (!resources.find(r => r.id === selRes)) setSelRes(resources[0]?.id || null); }, [resources]);
@@ -19,9 +19,7 @@ export function ResourceView({ resources, setResources, tasks, schedule, request
   function update(id, patch) { setResources(prev => prev.map(r => (r.id === id ? { ...r, ...patch } : r))); }
   function add() { const id = uid("res"); setResources(prev => [...prev, { id, name: t("resources.newName"), weeklyCapacity: 5, monthlyCapacity: 20 }]); setSelRes(id); }
   function remove(id) {
-    requestConfirm(t("resources.confirmDelete"), () => {
-      setResources(prev => prev.filter(r => r.id !== id));
-    }, t("common.deleteConfirm"));
+    requestConfirm(t("resources.confirmDelete"), () => removeResource(id), t("common.deleteConfirm"));
   }
 
   const weeklyData = useMemo(() => {
