@@ -86,7 +86,9 @@ Compare snapshots of the **same project**. Both the WBS/Gantt baseline (includin
 
 Recurring tasks use the series ID and original occurrence date, even after a move or skip. If only some dates match, the WBS shows the number of matches and omits the whole-series difference. Hover over or focus on a current occurrence to see its own comparison. An unmatched row shows **No match in baseline**.
 
-Ordinary JSON imports retain local-only versions. Different projects can reuse IDs, so choose a snapshot from the same plan. The app cannot infer which project a version came from.
+Ordinary JSON imports retain local-only versions. If a version ID matches, the copy in the file replaces the local one. The confirmation shows how many versions will be kept or replaced, and warns when a restorable version would become comparison-only. To keep the original, cancel and export a full JSON backup first.
+
+Full exports include the retained versions. Different projects can reuse IDs, so choose a snapshot from the same plan. The app cannot infer which project a version came from.
 
 ![Version comparison](docs/images/en/compare-version.png)
 

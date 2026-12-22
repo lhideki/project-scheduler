@@ -35,6 +35,22 @@ export function hasFullVersionSnapshot(version) {
   return !!version && ["rawTasks", "rawResources", "rawSprints"].every(key => Array.isArray(version[key]));
 }
 
+/**
+ * Preview the same ID-based merge as prepareProjectImport, using the actual
+ * restore data in each snapshot. A file can contain comparison-only versions.
+ */
+export function previewVersionImport(current, incoming) {
+  const byId = new Map(incoming.map(version => [version.id, version]));
+  let kept = 0, replaced = 0, losingRestore = 0;
+  for (const version of current) {
+    const replacement = byId.get(version.id);
+    if (!replacement) { kept++; continue; }
+    replaced++;
+    if (hasFullVersionSnapshot(version) && !hasFullVersionSnapshot(replacement)) losingRestore++;
+  }
+  return { kept, replaced, losingRestore };
+}
+
 /** Restore validated snapshot data without aliasing it. Legacy versions did not save
  * leveling: preserve the current setting because the original condition is unknown.
  * Callers must reset task history when applying the returned project context. */

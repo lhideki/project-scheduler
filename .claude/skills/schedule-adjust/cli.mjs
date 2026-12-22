@@ -4386,7 +4386,10 @@ var ja_default = {
     restoreVersion: "\u73FE\u5728\u306E\u5185\u5BB9\u3092\u7834\u68C4\u3057\u3001\u30D0\u30FC\u30B8\u30E7\u30F3\u300C{name}\u300D\uFF08{createdAt}\uFF09\u306E\u72B6\u614B\u306B\u623B\u3057\u307E\u3059\u3002\u30BF\u30B9\u30AF\u306E Undo/Redo \u5C65\u6B74\u3082\u6D88\u53BB\u3057\u307E\u3059\u3002\u3088\u308D\u3057\u3044\u3067\u3059\u304B\uFF1F",
     restoreVersionLegacyLeveling: "\u3053\u306E\u53E4\u3044\u30D0\u30FC\u30B8\u30E7\u30F3\u306B\u306F\u30EA\u30BD\u30FC\u30B9\u5E73\u6E96\u5316\u306E\u6761\u4EF6\u304C\u8A18\u9332\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002\u73FE\u5728\u306E\u8A2D\u5B9A\u3092\u7DAD\u6301\u3059\u308B\u305F\u3081\u3001\u518D\u8A08\u7B97\u5F8C\u306E\u65E5\u7A0B\u306F\u4FDD\u5B58\u6E08\u307F\u306E\u6BD4\u8F03\u8868\u793A\u3068\u7570\u306A\u308B\u5834\u5408\u304C\u3042\u308A\u307E\u3059\u3002",
     restoreLabel: "\u5143\u306B\u623B\u3059",
-    import: "\u73FE\u5728\u306E\u30BF\u30B9\u30AF\u30FB\u62C5\u5F53\u8005\u3092\u3001\u8AAD\u307F\u8FBC\u3093\u3060\u5185\u5BB9\u3067\u7F6E\u304D\u63DB\u3048\u307E\u3059\u3002\u3088\u308D\u3057\u3044\u3067\u3059\u304B\uFF1F",
+    import: "\u73FE\u5728\u306E\u30BF\u30B9\u30AF\u30FB\u62C5\u5F53\u8005\u30FB\u30B9\u30D7\u30EA\u30F3\u30C8\u30FB\u30AB\u30EC\u30F3\u30C0\u30FC\u30FB\u5E73\u6E96\u5316\u8A2D\u5B9A\u30FB\u8A08\u753B\u540D\u3092\u7F6E\u304D\u63DB\u3048\u307E\u3059\u304B\uFF1F \u30BF\u30B9\u30AF\u306E\u300C\u5143\u306B\u623B\u3059\u300D\u300C\u3084\u308A\u76F4\u3057\u300D\u306E\u5C65\u6B74\u3082\u6D88\u53BB\u3055\u308C\u307E\u3059\u3002",
+    importReplaced: "\u540C\u3058ID\u306E\u5C65\u6B74{count}\u4EF6\u306F\u3001\u30D5\u30A1\u30A4\u30EB\u5185\u306E\u5C65\u6B74\u3067\u7F6E\u304D\u63DB\u3048\u307E\u3059\u3002",
+    importLosingRestore: "\u3053\u306E\u3046\u3061{count}\u4EF6\u306F\u6BD4\u8F03\u5C02\u7528\u306B\u306A\u308A\u3001\u5FA9\u5143\u3067\u304D\u306A\u304F\u306A\u308A\u307E\u3059\u3002\u5FA9\u5143\u7528\u30C7\u30FC\u30BF\u3092\u6B8B\u3059\u306B\u306F\u3001\u30AD\u30E3\u30F3\u30BB\u30EB\u3057\u3066\u5148\u306B\u5C65\u6B74\u4ED8\u304D\u306EJSON\u3092\u66F8\u304D\u51FA\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+    importKept: "\u624B\u5143\u306B\u3060\u3051\u3042\u308B\u5C65\u6B74{count}\u4EF6\u306F\u6B8B\u308A\u3001\u4ECA\u5F8C\u306E\u5C65\u6B74\u4ED8\u304D\u66F8\u304D\u51FA\u3057\u306B\u3082\u542B\u307E\u308C\u307E\u3059\u3002",
     importLabel: "\u8AAD\u307F\u8FBC\u3080"
   },
   mermaid: {
@@ -5001,7 +5004,10 @@ var en_default = {
     restoreVersion: 'Discard the current contents and restore version "{name}" ({createdAt})? Task Undo/Redo history will be cleared.',
     restoreVersionLegacyLeveling: "This older version did not record resource leveling. Your current setting will be kept, so the recalculated schedule may differ from the saved comparison.",
     restoreLabel: "Restore",
-    import: "Replace the current tasks and assignees with the imported contents?",
+    import: "Replace the current tasks, assignees, sprints, calendar, leveling setting and project name? Task Undo/Redo history will be cleared.",
+    importReplaced: "The file replaces {count, plural, one {# saved version with a matching ID} other {# saved versions with matching IDs}}.",
+    importLosingRestore: "{count, plural, one {# version will become comparison-only} other {# versions will become comparison-only}}. To keep the restore data, cancel and export a full JSON backup first.",
+    importKept: "{count, plural, one {# local version will be kept} other {# local versions will be kept}}. This history will also be included in future full exports.",
     importLabel: "Import"
   },
   mermaid: {
