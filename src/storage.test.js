@@ -53,6 +53,7 @@ describe("native project storage across tabs", () => {
     const localStorage = {
       getItem: key => items.get(key) ?? null,
       setItem: vi.fn((key, value) => items.set(key, value)),
+      removeItem: key => items.delete(key),
     };
     vi.stubGlobal("window", { localStorage });
     const { createProjectStorage } = await import("./storage.js");
@@ -89,14 +90,64 @@ describe("native project storage across tabs", () => {
     expect(items.get("pm_ui_locale")).toBe('"ja"');
   });
 
-  it("can retry a quota failure without confusing a successful first write with an outside change", async () => {
+  it("keeps the last saved pair on a quota failure and retries both writes", async () => {
     const { store, items, set } = await openStore();
+    const before = new Map(items);
     set.mockImplementationOnce((key, value) => items.set(key, value))
       .mockImplementationOnce(() => { throw new Error("quota"); });
     expect(await store.write(edit)).toBe("failed");
+    expect(items).toEqual(before);
     expect(await store.write(edit)).toBe("saved");
     expect(JSON.parse(items.get("pm_project"))).toEqual(edit.project);
     expect(JSON.parse(items.get("pm_versions"))).toEqual(edit.versions);
+  });
+
+  it.each([[32, "saved"], [256, "failed"]])("can free room by removing history before a growing plan (%i characters)", async (length, expected) => {
+    const { store, items, set } = await openStore();
+    const versions = [{ id: "old", name: "x".repeat(128) }];
+    items.set("pm_versions", JSON.stringify(versions));
+    await store.read();
+    const before = new Map(items);
+    const capacity = items.get("pm_project").length + items.get("pm_versions").length;
+    set.mockImplementation((key, value) => {
+      const other = key === "pm_project" ? "pm_versions" : "pm_project";
+      if (value.length + items.get(other).length > capacity) throw new Error("quota");
+      items.set(key, value);
+    });
+    const project = { tasks: [], projectName: "y".repeat(length) };
+    expect(await store.write({ project, versions })).toBe("failed");
+    expect(await store.write({ project, versions: [] })).toBe(expected);
+    if (expected === "saved") {
+      expect(JSON.parse(items.get("pm_project"))).toEqual(project);
+      expect(items.get("pm_versions")).toBe("[]");
+    } else {
+      expect(items).toEqual(before);
+    }
+  });
+
+  it.each([null, "{invalid"])("restores the exact previous project (%s) if history cannot be written", async original => {
+    const { store, items, set } = await openStore();
+    if (original === null) items.delete("pm_project");
+    else items.set("pm_project", original);
+    await store.read();
+    const before = new Map(items);
+    set.mockImplementationOnce((key, value) => items.set(key, value))
+      .mockImplementationOnce(() => { throw new Error("quota"); });
+    expect(await store.write(edit)).toBe("failed");
+    expect(items).toEqual(before);
+  });
+
+  it.each(["pm_project", "pm_versions"])("does not roll back over a concurrent %s change", async key => {
+    const { store, items, set } = await openStore();
+    set.mockImplementationOnce((key, value) => items.set(key, value))
+      .mockImplementationOnce(() => {
+        items.set(key, "external");
+        throw new Error("quota");
+      });
+    expect(await store.write(edit)).toBe("conflict");
+    expect(items.get(key)).toBe("external");
+    expect(await store.write(edit)).toBe("conflict");
+    expect(set).toHaveBeenCalledTimes(2);
   });
 
   it("retains the raw precondition when the original plan is unreadable", async () => {
@@ -128,7 +179,49 @@ describe("native project storage across tabs", () => {
     });
   }
 
-  it("sends only a change signal for an actual file edit, including a partial write", async () => {
+  it("checks the final saved pair after a storage event burst and still blocks a real change", async () => {
+    const { store, items } = await openStore();
+    window.addEventListener = vi.fn();
+    window.removeEventListener = vi.fn();
+    const onConflict = vi.fn();
+    const stop = store.watch(onConflict);
+    const notify = window.addEventListener.mock.calls[0][1];
+    const event = { storageArea: window.localStorage, key: "pm_project" };
+    vi.useFakeTimers();
+    try {
+      const original = items.get("pm_project");
+      items.set("pm_project", JSON.stringify(edit.project));
+      notify(event);
+      items.set("pm_project", original);
+      notify(event);
+      vi.runAllTimers();
+      expect(onConflict).not.toHaveBeenCalled();
+      items.set("pm_versions", JSON.stringify(edit.versions));
+      notify({ ...event, key: "pm_versions" });
+      vi.runAllTimers();
+      expect(onConflict).toHaveBeenCalledOnce();
+      expect(await store.write(edit)).toBe("conflict");
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not send a file change signal when the saved pair was restored", async () => {
+    const { store, items, set } = await openStore();
+    const channel = { postMessage: vi.fn(), close: vi.fn() };
+    useFileChannel(class { constructor() { return channel; } });
+    const stop = store.watch(vi.fn());
+    set.mockImplementationOnce((key, value) => items.set(key, value))
+      .mockImplementationOnce(() => { throw new Error("quota"); });
+    expect(await store.write(edit)).toBe("failed");
+    expect(channel.postMessage).not.toHaveBeenCalled();
+    expect(await store.write(edit)).toBe("saved");
+    expect(channel.postMessage.mock.calls).toEqual([["changed"]]);
+    stop();
+  });
+
+  it("still signals a partial file write if restoring the original fails and allows retry", async () => {
     const { store, items, set } = await openStore();
     const channel = { postMessage: vi.fn(), close: vi.fn() };
     useFileChannel(class { constructor() { return channel; } });
@@ -137,11 +230,14 @@ describe("native project storage across tabs", () => {
     expect(await store.write(edit)).toBe("saved");
     expect(channel.postMessage).not.toHaveBeenCalled();
     set.mockImplementationOnce((key, value) => items.set(key, value))
-      .mockImplementationOnce(() => { throw new Error("quota"); });
+      .mockImplementationOnce(() => { throw new Error("quota"); })
+      .mockImplementationOnce(() => { throw new Error("rollback blocked"); });
     expect(await store.write({ project: { tasks: [] }, versions: [] })).toBe("failed");
     expect(JSON.parse(items.get("pm_project"))).toEqual({ tasks: [] });
     expect(JSON.parse(items.get("pm_versions"))).toEqual(edit.versions);
     expect(channel.postMessage.mock.calls).toEqual([["changed"]]);
+    expect(await store.write({ project: { tasks: [] }, versions: [] })).toBe("saved");
+    expect(items.get("pm_versions")).toBe("[]");
     stop();
     expect(channel.close).toHaveBeenCalledOnce();
   });

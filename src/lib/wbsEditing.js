@@ -69,9 +69,10 @@ export function taskCellReference(task, column) {
 }
 
 /** 同じ列への貼り付け専用。参照が1つでも失われた場合はセル全体を変更しない。 */
-export function copiedReferencePatch(task, reference, { idToNo, resources, sprints, hasChildren }) {
+export function copiedReferencePatch(task, reference, { idToNo, resources, sprints, hasChildren, schedule }) {
   if (reference.predecessors) {
-    if (reference.predecessors.some(dep => dep.id === task.id || !Object.hasOwn(idToNo, dep.id))) return null;
+    if (reference.predecessors.some(dep => dep.id === task.id || !Object.hasOwn(idToNo, dep.id) ||
+      (dep.occurrenceDate && !schedule?.get(dep.id)?.occurrences?.some(o => o.occurrenceDate === dep.occurrenceDate)))) return null;
     return { predecessors: reference.predecessors.map(dep => ({ ...dep })) };
   }
   if (hasChildren) return null;

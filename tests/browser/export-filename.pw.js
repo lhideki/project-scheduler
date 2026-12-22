@@ -208,9 +208,16 @@ test("long Unicode names produce bounded filenames while keeping the complete pr
 });
 
 test("opening a shared HTML and re-exporting uses its current name without altering local storage", async ({ page }, testInfo) => {
-  await boot(page, fixture("日本語の計画"));
+  await boot(page, {
+    ...fixture("日本語の計画"),
+    versions: [{ id: "v1", name: "Saved version", createdAt: 1, tasks: [] }],
+  });
+  // Startup normalizes the seeded export into a browser plan. Compare both
+  // stored keys only after that initial write has finished.
+  await expect(page.getByTestId("save-status")).toHaveText("Saved in this browser");
+  const storedPair = () => page.evaluate(() => [localStorage.getItem("pm_project"), localStorage.getItem("pm_versions")]);
+  const originalStorage = await storedPair();
   const shared = await exportHtml(page, `日本語の計画-share_${UTC_DATE}.html`);
-  const originalStorage = await page.evaluate(() => localStorage.getItem("pm_project"));
   await page.route("**/filename-share.html", route => route.fulfill({ contentType: "text/html", body: shared.html }));
   await page.goto("/filename-share.html");
   await expect(page.getByTestId("project-name")).toHaveText("日本語の計画");
@@ -222,7 +229,7 @@ test("opening a shared HTML and re-exporting uses its current name without alter
   await page.route("**/filename-share-updated.html", route => route.fulfill({ contentType: "text/html", body: updated.html }));
   await page.goto("/filename-share-updated.html");
   expect(await exportJSON(page, `共有_更新版_${UTC_DATE}.json`)).toEqual(updated.project);
-  expect(await page.evaluate(() => localStorage.getItem("pm_project"))).toBe(originalStorage);
+  expect(await storedPair()).toEqual(originalStorage);
   await screenshot(page, testInfo, "55-02-shared-project-reexport.png");
 });
 

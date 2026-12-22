@@ -203,6 +203,17 @@ test("custom clipboard paste remaps only the copied reference and keeps the depe
   expect(copied["text/plain"]).toBe("1FS");
   expect(JSON.parse(copied["application/x-project-scheduler-wbs"])).not.toHaveProperty("reference");
   await reorderBefore(page, "b", "a");
+  // An ID-bearing cell must not merge with adjacent digits into another valid task number.
+  for (const [draft, key] of [["2", "End"], ["1FS", "Home"]]) {
+    await dependency(page).fill(draft);
+    await dependency(page).press(key);
+    await dependency(page).evaluate((el, copied) => {
+      const clipboardData = new DataTransfer();
+      for (const [type, value] of Object.entries(copied)) clipboardData.setData(type, value);
+      el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+    }, copied);
+    await expect(dependency(page)).toHaveValue(draft);
+  }
   await dependency(page).fill("1SS, ");
   await dependency(page).press("End");
   // Plain text remains native even if identical to the last cell copied in the app.
@@ -220,6 +231,21 @@ test("custom clipboard paste remaps only the copied reference and keeps the depe
   await expectSavedDeps(page, []);
   await dependency(page).press("Tab");
   await expectSavedDeps(page, [{ id: "b", type: "SS", lag: 0 }, fsA]);
+});
+
+test("a plain external paste onto a row does not reuse the last copied reference", async ({ page }) => {
+  await load(page, plan());
+  await cell(page, "c", "predecessors").click();
+  await button(page, "Copy").click();
+  await reorderBefore(page, "b", "a");
+  await rowNumber(page, "d").click();
+  await rowNumber(page, "d").evaluate(el => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "1FS");
+    el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+  });
+  await expectSavedDeps(page, []);
+  await expect(cell(page, "d", "name")).toHaveValue("1FS");
 });
 
 test("importing another project with identical task IDs clears the old reference clipboard", async ({ page }) => {

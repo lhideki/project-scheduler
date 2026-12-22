@@ -589,7 +589,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
       try { return JSON.parse(custom); } catch (err) { /* text/plainへフォールバック */ }
     }
     const text = e.clipboardData?.getData("text/plain") ?? "";
-    if (clipboardRef.current?.text === text) return clipboardRef.current;
+    if (clipboardRef.current?.text === text && !clipboardRef.current.reference) return clipboardRef.current;
     return { kind: "text", text };
   }
   function resolveReference(payload, target) {
@@ -606,6 +606,13 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     if (!e.clipboardData?.getData(WBS_CLIPBOARD_TYPE)) return undefined;
     const payload = payloadFromPasteEvent(e);
     if (payload?.kind !== "cell" || !payload.copyId || payload.column !== "predecessors") return undefined;
+    const input = e.currentTarget;
+    const before = input.value.slice(0, input.selectionStart).trimEnd();
+    const after = input.value.slice(input.selectionEnd).trimStart();
+    if ((before && !before.endsWith(",")) || (after && !after.startsWith(","))) {
+      onNotify?.(tr("wbs.toast.referenceUnavailable"));
+      return null;
+    }
     const patch = resolveReference(payload, target);
     return patch ? taskCellText(patch, "predecessors", { idToNo }) : null;
   }

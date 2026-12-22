@@ -98,7 +98,14 @@ describe("アプリ内の参照セルのコピー", () => {
     ] });
     const copied = taskCellReference(source, "predecessors");
     source.predecessors[0].lag = 99;
-    const reordered = { ...context, idToNo: { p1: "2", p2: "1.1" } };
+    const reordered = {
+      ...context, idToNo: { p1: "2", p2: "1.1" },
+      schedule: new Map([["p1", { occurrences: [{ occurrenceDate: "2027-04-01", startDate: "2027-04-05" }] }]]),
+    };
+    // A surviving series ID is insufficient when the original occurrence was removed.
+    for (const summary of [{}, { occurrences: [{ occurrenceDate: "2027-04-05" }] }]) {
+      expect(copiedReferencePatch(task(), copied, { ...reordered, schedule: new Map([["p1", summary]]) })).toBeNull();
+    }
     const patch = copiedReferencePatch(task(), copied, reordered);
     expect(taskCellText(patch, "predecessors", reordered)).toBe("2@2027-04-01FF-2, 1.1SS+3");
     expect(patch.predecessors[0]).not.toBe(copied.predecessors[0]);
