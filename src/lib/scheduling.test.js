@@ -58,6 +58,32 @@ describe("runCPM", () => {
     expect(result.get("Y").schedStart).toBe("2024-01-10");
   });
 
+  it.each([false, true])("着手済みの開始日は後のスプリントに移さず、後続もその日程から計算する（平準化 %s）", leveling => {
+    const sprints = [{ id: "s", startDate: "2027-04-12", endDate: "2027-04-16" }];
+    const resources = [{ id: "team", weeklyCapacity: 5, monthlyCapacity: 20 }];
+    const base = { parentId: null, startDate: "2027-04-01", duration: 1, sprintIds: ["s"], predecessors: [] };
+    const tasks = [
+      { ...base, id: "started", order: 0, progress: 35, duration: 2, assigneeId: "team" },
+      { ...base, id: "done", order: 1, progress: 100 },
+      { ...base, id: "future", order: 2, progress: 0 },
+      { ...base, id: "undated", order: 3, progress: 50, startDate: "" },
+      { id: "next", order: 4, duration: 1, predecessors: [{ id: "started", type: "FS", lag: 0 }] },
+    ];
+    const expected = { started: "2027-04-01", done: "2027-04-01", future: "2027-04-12", undated: "2027-04-12", next: "2027-04-05" };
+    for (const respectManualPins of [true, false]) {
+      const { result } = runCPM(tasks, cal, base.startDate, sprints, { respectManualPins });
+      const { schedule } = buildDisplaySchedule(tasks, result, resources, cal, sprints, { leveling });
+      for (const [id, date] of Object.entries(expected)) {
+        expect(result.get(id).ES, id).toBe(date);
+        expect(schedule.get(id).schedStart, id).toBe(date);
+      }
+      expect(schedule.get("started").schedFinish).toBe("2027-04-02");
+    }
+    const auto = computeAutoSchedule(tasks, cal, base.startDate, sprints, resources, { leveling });
+    expect(auto.converged).toBe(true);
+    expect(Object.fromEntries(auto.startDates)).toEqual(expected);
+  });
+
   it("固定マイルストーン自身はLS/LFで表示し、その手前のタスクはES/EFのまま変化しない", () => {
     const tasks = [
       { id: "C", name: "C", parentId: null, order: 0, duration: 5, predecessors: [] },

@@ -109,7 +109,7 @@
   },
   "sprintConflicts": {
     "title": "Sprint conflicts ({count})",
-    "description": "These tasks do not fit within their assigned sprints because dependency and fixed milestone dates take precedence.",
+    "description": "These tasks fall outside their assigned sprints. A later sprint does not move the recorded start date of a task already in progress or completed.",
     "sprintNames": "({names})",
     "reason": {
       "startBeforeSprint": "The start date ({start, date, ymd}) is before the sprint start date ({sprintStart, date, ymd})",
