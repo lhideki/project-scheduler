@@ -64,18 +64,16 @@ export { dailyLoads };
  * @param {import("./deps.js").Dependency} dep
  * @param {{start: string, finish: string}} predDates - 先行タスクの開始日・終了日
  * @param {number} succDuration - 後続タスクの工数（人日）
+ * @param {string|null} [fixedDate] - 後続の固定期日。工数0なら休日の終了制約もそのまま扱う。
  * @returns {{start: string}}
  */
-export function candidateFromDep(cal, dep, predDates, succDuration) {
+export function candidateFromDep(cal, dep, predDates, succDuration, fixedDate = null) {
   const { type, lag } = dep;
   if (type === "FS") return { start: cal.shift(predDates.finish, 1 + lag) };
   if (type === "SS") return { start: cal.shift(predDates.start, lag) };
-  if (type === "FF") {
-    const f = cal.shift(predDates.finish, lag);
-    return { start: succDuration <= 0 ? cal.snapForward(f) : cal.startFromEnd(cal.snapForward(f), succDuration) };
-  }
-  // SF
-  const f = cal.shift(predDates.start, lag);
+  // FF / SF
+  const f = cal.shift(type === "FF" ? predDates.finish : predDates.start, lag);
+  if (fixedDate && succDuration <= 0) return { start: f };
   return { start: succDuration <= 0 ? cal.snapForward(f) : cal.startFromEnd(cal.snapForward(f), succDuration) };
 }
 
@@ -155,6 +153,10 @@ export function earliestSprintFloor(sprintIds, sprintById, cal) {
   return floor;
 }
 
+function fixedMilestoneDate(task) {
+  return task.milestone && task.milestoneMode === "fixed" && task.fixedDate ? task.fixedDate : null;
+}
+
 /**
  * tasks: フラット配列（親子とも含む）。leafのみが依存関係・工数を持つ。
  * グループ（親タスク）を先行タスクとして参照した場合は、そのグループのロールアップ区間
@@ -230,30 +232,37 @@ export function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
         return;
       }
       if (isOccurrenceTask(t)) { ES[id] = t.startDate; EF[id] = t.endDate; return; }
+      const fixedDate = fixedMilestoneDate(t);
       let best = null;
       preds.forEach(dep => {
         const predDates = { start: ES[dep.id], finish: EF[dep.id] };
         if (!predDates.start) return;
-        const cand = candidateFromDep(cal, dep, predDates, t.duration);
+        const cand = candidateFromDep(cal, dep, predDates, t.duration, fixedDate);
         if (best === null || cand.start > best) best = cand.start;
       });
       let start;
-      const hasProgress = (t.progress || 0) > 0;
-      if ((respectManualPins || hasProgress) && t.startDate) {
+      const pinnedByProgress = (t.progress || 0) > 0 && !!t.startDate;
+      if (pinnedByProgress || (respectManualPins && t.startDate)) {
         // 開始日が手入力されているタスク、または進捗率が入力済み（着手済み）のタスクは、
         // 先行タスクの有無に関わらずその日付を固定の起点とする（依存関係による自動的な
         // 後ろ倒しをしない）。進捗率入力済みタスクは「自動スケジューリング実行」でも上書きしない。
-        start = cal.snapForward(t.startDate);
+        start = t.startDate;
       } else {
-        start = best !== null ? best : cal.snapForward(t.startDate || projectStart);
+        // 先行のない固定点では、過去の遅延による開始日を自動実行の起点にしない。
+        const origin = !respectManualPins && fixedDate
+          ? (t.duration > 0 ? cal.startFromEnd(fixedDate, t.duration) : fixedDate)
+          : t.startDate;
+        start = best ?? (origin || projectStart);
       }
+      // 工数のない固定期日を翌稼働日に丸めると、FS の後続がさらに1日遅れてしまう。
+      if (start !== fixedDate) start = cal.snapForward(start);
       // スプリントは依存関係・固定マイルストーンより優先度が低い「希望開始日の下限」として扱う。
       // 依存関係から求めた開始日（best）がスプリント開始日より前の場合のみ、スプリント開始日まで後ろ倒しする
       // （後ろ倒しのみ・前倒しはしない）。バックワードパス（LS/LF、固定マイルストーンの逆算）には一切関与しない。
       // 複数スプリントが紐付いている場合は、そのうち最も早い開始日を下限として使う
       // （タスクは最も早く割り当てられたスプリントの開始と同時に着手できる、という扱い）。
-      start = cal.snapForward(start);
-      const sprintFloor = earliestSprintFloor(t.sprintIds, sprintById, cal);
+      // 着手済みの開始日と固定期日は動かさず、期間外なら detectSprintConflicts で知らせる。
+      const sprintFloor = pinnedByProgress || fixedDate ? null : earliestSprintFloor(t.sprintIds, sprintById, cal);
       if (sprintFloor && sprintFloor > start) start = sprintFloor;
       ES[id] = start;
       EF[id] = t.duration <= 0 ? start : cal.endFromStart(start, t.duration);
@@ -273,8 +282,11 @@ export function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
     const succs = succsOf[id];
     if (isOccurrenceTask(t)) { LS[id] = t.startDate; LF[id] = t.endDate; return; }
     let finish;
-    if (succs.length === 0) {
-      finish = t.milestone && t.milestoneMode === "fixed" && t.fixedDate ? t.fixedDate : projectEnd;
+    // フォワードパスの projectEnd は固定期日より早いことがある。
+    // 後続からの逆算で期日そのものを前倒しせず、矛盾は表示日程で検出する。
+    const fixedDate = fixedMilestoneDate(t);
+    if (fixedDate || succs.length === 0) {
+      finish = fixedDate || projectEnd;
     } else {
       let best = null;
       succs.forEach(dep => {
@@ -282,7 +294,6 @@ export function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
         const cand = candidateForPredFromSucc(cal, dep, { start: LS[dep.to], finish: LF[dep.to] }, t.duration);
         if (best === null || cand.finish < best) best = cand.finish;
       });
-      if (t.milestone && t.milestoneMode === "fixed" && t.fixedDate && t.fixedDate < (best || t.fixedDate)) best = t.fixedDate;
       finish = best !== null ? best : projectEnd;
     }
     LF[id] = finish;
@@ -524,8 +535,9 @@ export function levelResources(tasks, cpmResult, resources, cal, sprints) {
     // 現在の開始日に固定する。工数は開始日から稼働上限内で割り当てる（他タスクと同じ優先順で確定し、
     // 着手済みにしただけで割当の順序が変わらないようにする）。
     const hasProgress = (task.progress || 0) > 0;
+    const fixedDate = fixedMilestoneDate(task);
     if (hasProgress && task.startDate) {
-      const start = cal.snapForward(task.startDate);
+      const start = task.startDate === fixedDate ? fixedDate : cal.snapForward(task.startDate);
       if (usesCapacity(task)) placeWithCapacity(task, start, true);
       else placeContiguous(task, start);
       remaining.delete(id);
@@ -536,20 +548,24 @@ export function levelResources(tasks, cpmResult, resources, cal, sprints) {
     leafPredsOf[id].forEach(dep => {
       const p = placed[dep.from];
       if (!p) return;
-      const cand = candidateFromDep(cal, dep, p, task.duration);
+      const cand = candidateFromDep(cal, dep, p, task.duration, fixedDate);
       if (minStart === null || cand.start > minStart) minStart = cand.start;
     });
     groupPredsOf[id].forEach(dep => {
       const g = groupRollupFromPlaced(dep.from);
       if (!g.start) return;
-      const cand = candidateFromDep(cal, dep, g, task.duration);
+      const cand = candidateFromDep(cal, dep, g, task.duration, fixedDate);
       if (minStart === null || cand.start > minStart) minStart = cand.start;
     });
     // タスク自身の手入力「開始日」は、先行タスクの有無に関わらず「後ろ倒しのみの下限（フロア）」
     // として扱う（runCPM の respectManualPins=true と整合させるための扱い。ただし平準化では
     // 担当者の日次競合を解決する必要があるため、runCPM のような前倒しの固定はせず下限に留める）。
-    if (task.startDate) {
-      const manualFloor = cal.snapForward(task.startDate);
+    // 開始日が空、または古い計算結果でも、固定期日より前には配置しない。
+    // 先行タスクが間に合わない場合は従来どおり遅い日程を後続に伝える。
+    if (task.startDate || fixedDate) {
+      const fixedStart = fixedDate && task.duration > 0 ? cal.startFromEnd(fixedDate, task.duration) : fixedDate;
+      const manualFloor = fixedStart && (!task.startDate || task.startDate <= fixedStart)
+        ? fixedStart : cal.snapForward(task.startDate);
       if (minStart === null || manualFloor > minStart) minStart = manualFloor;
     }
     if (minStart === null) {
@@ -557,10 +573,11 @@ export function levelResources(tasks, cpmResult, resources, cal, sprints) {
     }
     // CPMと同様、スプリント開始日は依存関係より優先度の低い下限として扱う（後ろ倒しのみ）。
     // 複数スプリントが紐付いている場合は、そのうち最も早い開始日を下限として使う。
-    const sprintFloor = earliestSprintFloor(task.sprintIds, sprintById, cal);
+    const sprintFloor = fixedDate ? null : earliestSprintFloor(task.sprintIds, sprintById, cal);
     if (sprintFloor && sprintFloor > minStart) minStart = sprintFloor;
 
-    const start = cal.snapForward(minStart);
+    // 工数のない固定点が休日でも、その翌稼働日から後続作業を始められる。
+    const start = minStart === fixedDate ? fixedDate : cal.snapForward(minStart);
     if (usesCapacity(task)) placeWithCapacity(task, start, false);
     else placeContiguous(task, start);
     remaining.delete(id);

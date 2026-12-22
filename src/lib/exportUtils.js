@@ -278,6 +278,18 @@ export function prepareProjectImport(raw, currentVersions = [], { mergeVersions 
   return { data, issues };
 }
 
+/** Only block what the ordinary importer rejects. A backup must still retain
+ * unfinished edits, including historical snapshots that cannot be reopened. */
+export function getExportProblem(data) {
+  const issues = validateProjectData(data).filter(isBlockingProjectIssue);
+  if (!issues.length) return null;
+  // Shape errors in a snapshot can mask errors in the current plan. Validate
+  // the actual alternative instead of guessing from the paths of the issues.
+  const canExportCurrent = Array.isArray(data?.versions) && data.versions.length > 0
+    && !validateProjectData({ ...data, versions: [] }).some(isBlockingProjectIssue);
+  return { issues, canExportCurrent };
+}
+
 /** テキストを Blob にしてブラウザのダウンロードとしてトリガーする。 */
 export function downloadTextFile(filename, text, mime = "text/plain") {
   const blob = new Blob([text], { type: mime });
