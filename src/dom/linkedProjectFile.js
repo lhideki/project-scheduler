@@ -91,8 +91,9 @@ export async function requestLinkedFilePermission(handle) {
   }
 }
 
-export async function readLinkedProjectFile(handle) {
-  const file = await handle.getFile();
+// The file input gives us a File directly. A stored handle must be read afresh.
+export async function readLinkedProjectFile(source) {
+  const file = typeof source.getFile === "function" ? await source.getFile() : source;
   return {
     name: file.name,
     lastModified: file.lastModified,

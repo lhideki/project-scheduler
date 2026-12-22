@@ -138,15 +138,17 @@ The shared HTML opens in the recipient's language, like the downloadable HTML, e
 You can link a JSON file synchronized by a desktop client such as Dropbox, Google Drive, or OneDrive by adding a `schedule` query parameter to the URL. The query value does not grant access to a local path. It is only a key that the browser uses to identify a file you explicitly select.
 
 ```text
-project_scheduler.html?schedule=%2FUsers%2Ftaro%2FDropbox%2Fschedules%2Fproject-a.json
+project_scheduler.html?schedule=project-a
 ```
 
-1. URL-encode the user's local path and pass it as the `schedule` query value.
+1. Use a distinct key such as `project-a` for each plan. Keep using the same key to reopen an existing link. Avoid putting local paths in URLs because they can appear in access logs.
 2. On the first visit, select `Select JSON` and choose the local file associated with that query.
 3. In browsers that support the File System Access API, the app stores the file association in IndexedDB. It can reopen the file on later visits while permission remains available.
 4. Select `Reload latest` to reopen the synchronized file after it changes.
 
-While a linked JSON file is open, edits are not automatically saved to `localStorage`. You must select the file again if the browser does not support the File System Access API or if permission is lost. A real local path in an HTTP(S) URL may appear in access logs, so use a logical key such as a project name if the path is sensitive.
+**Export your edits as JSON before reloading or switching files.** Edits to a linked plan are not automatically saved to `localStorage`. Browsers without the File System Access API ask you to select the file on each visit.
+
+If the file cannot be read, check that it is available locally and choose `Select JSON again`. If prompted for access, check the filename before choosing `Allow access` or `Select another JSON`. A failed read, denied permission, or invalid JSON leaves the current plan and the last saved link intact.
 
 ## AI-assisted replanning
 

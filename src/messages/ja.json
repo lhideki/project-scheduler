@@ -43,7 +43,7 @@
     "fileInputLabel": "連携JSONファイル",
     "loading": "連携JSONを確認しています...",
     "selectionRequired": "queryで指定されたJSONを初回だけ選択してください。",
-    "permissionRequired": "関連付け済みJSONへのアクセスを再許可してください。",
+    "permissionRequired": "「{fileName}」の読み取りを許可してください。",
     "error": "連携JSONを読み込めませんでした: {message}",
     "errors": {
       "invalidFormat": "ファイル形式が正しくありません",
