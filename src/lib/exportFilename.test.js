@@ -2,6 +2,12 @@ import { describe, it, expect } from "vitest";
 import { buildExportFilename, sanitizeExportName } from "./exportFilename.js";
 
 describe("export filename defaults", () => {
+  it("keeps current-only downloads distinct from full backups", () => {
+    const opt = { currentOnly: true };
+    expect(buildExportFilename("Plan", "json", "2026-10-08", opt)).toBe("Plan-current_2026-10-08.json");
+    expect(buildExportFilename("", "html", "2026-10-08", opt)).toBe("project-scheduler-share-current_2026-10-08.html");
+  });
+
   it.each([
     ["json", "新製品 Q4_2026-10-08.json"],
     ["html", "新製品 Q4-share_2026-10-08.html"],

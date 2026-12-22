@@ -15,6 +15,7 @@ import { copyTextToClipboard } from "../lib/exportUtils.js";
 import { copyVisibleGanttAsPng, escapeXmlText } from "../dom/ganttPngExport.js";
 import {
   WBS_EDITABLE_COLUMNS, taskCellText, taskCellPatch, taskRowText, taskRowPatch, copiedTaskRowPatch,
+  taskCellReference, copiedReferencePatch,
 } from "../lib/wbsEditing.js";
 import { startPointerDrag, svgPointFromRef, makeDateScale } from "../dom/pointerDrag.js";
 import { axisTier, buildTimeAxis, stepDayWidth, MIN_DAY_WIDTH, MAX_DAY_WIDTH } from "../lib/timeAxis.js";
@@ -48,7 +49,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   collapsed, setCollapsed, dayWidth, setDayWidth, requestConfirm,
   colWidths, setColWidths,
   versions, baselineVersionId, setBaselineVersionId,
-  autoScheduleHighlightIds, taskContextRevision,
+  autoScheduleHighlightIds, taskContextRevision, projectRevision,
   dependencyIssuesByTask,
   revealTaskRequest,
   onRevealTaskHandled,
@@ -303,6 +304,11 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   const activeSelectionRef = useRef(null); // { kind: "cell", taskId, column } | { kind: "row", taskId }
   const clipboardRef = useRef(null); // アプリ内コピー時は型付きデータも保持する
   const [hasClipboard, setHasClipboard] = useState(false);
+  useEffect(() => {
+    // 同じIDを持つ別の計画にも、前の計画の参照を持ち込まない。
+    clipboardRef.current = null;
+    setHasClipboard(false);
+  }, [projectRevision]);
   const bgSvgRef = useRef(null);
   const barsSvgRef = useRef(null);
   const pendingFocusIdRef = useRef(null);
@@ -546,7 +552,8 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     const context = clipboardContextFor(task.id);
     if (selection.kind === "cell") {
       const text = taskCellText(task, selection.column, context);
-      return { kind: "cell", column: selection.column, text };
+      const reference = taskCellReference(task, selection.column);
+      return { kind: "cell", column: selection.column, text, ...(reference ? { copyId: uid("cell"), reference } : {}) };
     }
     const snapshot = JSON.parse(JSON.stringify(task));
     snapshot.startDate = taskCellText(task, "startDate", context);
@@ -571,7 +578,9 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     clipboardRef.current = payload;
     setHasClipboard(true);
     e.clipboardData.setData("text/plain", payload.text);
-    try { e.clipboardData.setData(WBS_CLIPBOARD_TYPE, JSON.stringify(payload)); } catch (err) { /* text/plainのみで継続 */ }
+    // 参照の実体はメモリ内だけに置き、ブラウザにはコピーの識別子を渡す。
+    const { reference, ...publicPayload } = payload;
+    try { e.clipboardData.setData(WBS_CLIPBOARD_TYPE, JSON.stringify(publicPayload)); } catch (err) { /* text/plainのみで継続 */ }
     onNotify?.(payload.kind === "row" ? tr("wbs.toast.rowCopied") : tr("wbs.toast.cellCopied"));
   }
   function payloadFromPasteEvent(e) {
@@ -580,8 +589,32 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
       try { return JSON.parse(custom); } catch (err) { /* text/plainへフォールバック */ }
     }
     const text = e.clipboardData?.getData("text/plain") ?? "";
-    if (clipboardRef.current?.text === text) return clipboardRef.current;
+    if (clipboardRef.current?.text === text && !clipboardRef.current.reference) return clipboardRef.current;
     return { kind: "text", text };
+  }
+  function resolveReference(payload, target) {
+    const copied = clipboardRef.current;
+    const patch = copied?.reference && copied.copyId === payload.copyId && copied.column === payload.column
+      ? copiedReferencePatch(target, copied.reference, clipboardContextFor(target.id))
+      : null;
+    if (!patch) onNotify?.(tr("wbs.toast.referenceUnavailable"));
+    return patch;
+  }
+  // Ctrl+V は入力欄のカーソル位置と確定前の下書きを保ち、番号だけを現在のWBSに合わせる。
+  function dependencyPasteText(e, target) {
+    // 外部テキストや入力欄の部分コピーは、同じ文字列でもブラウザ標準の編集に任せる。
+    if (!e.clipboardData?.getData(WBS_CLIPBOARD_TYPE)) return undefined;
+    const payload = payloadFromPasteEvent(e);
+    if (payload?.kind !== "cell" || !payload.copyId || payload.column !== "predecessors") return undefined;
+    const input = e.currentTarget;
+    const before = input.value.slice(0, input.selectionStart).trimEnd();
+    const after = input.value.slice(input.selectionEnd).trimStart();
+    if ((before && !before.endsWith(",")) || (after && !after.startsWith(","))) {
+      onNotify?.(tr("wbs.toast.referenceUnavailable"));
+      return null;
+    }
+    const patch = resolveReference(payload, target);
+    return patch ? taskCellText(patch, "predecessors", { idToNo }) : null;
   }
   // Return whether the app consumed the paste, including an intentional protected rejection.
   function applyClipboardPayload(payload, selection) {
@@ -595,6 +628,9 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
 
     if (payload.kind === "row" && payload.task) {
       patch = copiedTaskRowPatch(payload.task, target, context.hasChildren, payload.hasChildren);
+    } else if (payload.kind === "cell" && payload.copyId && (selection.kind === "row" || selection.column === payload.column)) {
+      patch = resolveReference(payload, target);
+      if (!patch) return true;
     } else if (payload.kind === "cell" && selection.kind === "row") {
       const parsed = taskCellPatch(target, payload.column, payload.text, context);
       if (!parsed.ok) errors.push(payload.column);
@@ -1325,6 +1361,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                 </div>
                 <div style={{ width: colWidths.deps }} className="px-1">
                   <DepInput key={taskContextRevision} deps={t.predecessors} idToNo={idToNo} noToId={noToId} onChange={d => updateTask(t.id, { predecessors: d })}
+                    getPasteText={e => dependencyPasteText(e, t)}
                     inputRef={cellRefCallback(t.id, "predecessors")} inputProps={cellInputProps(t.id, "predecessors")}
                     onKeyDown={e => handleGridCellKeyDown(e, t.id, "predecessors")} />
                 </div>
@@ -1739,6 +1776,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
           sprints={sprints}
           idToNo={idToNo}
           noToId={noToId}
+          getDependencyPasteText={dependencyPasteText}
           onUpdate={patch => updateTask(detailId, patch)}
           onEdit={(column, patch) => editTask(detailId, column, patch)}
           onCommitEdit={onCommitTaskEdit}

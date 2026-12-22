@@ -17,6 +17,32 @@ const jaMessage = issue => formatDependencyIssueMessage(tJa, issue);
 const cal = makeCalendar(buildHolidayMap(2024, 2024));
 const PROJECT_START = "2024-01-09";
 
+describe("固定期日と後続の開始日", () => {
+  const calendar = makeCalendar(buildHolidayMap(2027, 2027));
+  const fixed = (id, fixedDate, extra = {}) => task({
+    id, milestone: true, milestoneMode: "fixed", fixedDate, startDate: fixedDate, duration: 0, ...extra,
+  });
+  for (const leveling of [false, true]) {
+    it(`工数2日は固定期日から逆算し、翌日に後続を開始する (leveling ${leveling})`, () => {
+      const tasks = [fixed("M", "2027-04-20", { duration: 2, startDate: "2027-04-19" }),
+        task({ id: "B", predecessors: [fs("M")] })];
+      const starts = autoScheduleStartDates(tasks, calendar, "2027-04-01", [], [], { leveling });
+      expect(starts.get("M")).toBe("2027-04-19");
+      expect(starts.get("B")).toBe("2027-04-21");
+    });
+    it.each(["FF", "SF"])(`日曜日の固定点間の%sで不要な遅延や警告を出さない (leveling ${leveling})`, type => {
+      const sun = "2027-04-18";
+      const tasks = [fixed("P", sun), fixed("M", sun, { predecessors: [{ id: "P", type, lag: 0 }] }),
+        task({ id: "B", predecessors: [fs("M")] })];
+      const starts = autoScheduleStartDates(tasks, calendar, "2027-04-01", [], [], { leveling });
+      expect(starts.get("M")).toBe(sun);
+      expect(starts.get("B")).toBe("2027-04-19");
+      const schedule = runCPM(tasks.map(t => ({ ...t, startDate: starts.get(t.id) })), calendar, sun, []).result;
+      expect(detectScheduleDependencyIssues(tasks, schedule, calendar)).toEqual([]);
+    });
+  }
+});
+
 const task = (o) => ({ parentId: null, order: 0, duration: 1, predecessors: [], ...o, name: o.name ?? o.id });
 const fs = (id, lag = 0) => ({ id, type: "FS", lag });
 
