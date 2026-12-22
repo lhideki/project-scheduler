@@ -11,7 +11,7 @@ import { useDialogFocus } from "./ModalDialog.jsx";
 
 /** タスク／マイルストーンの詳細パネル。テーブルの1行に収まらない情報（メモ、後続タスク、
  *  スケジュール計算結果など）をまとめて確認・編集できるモーダル。 */
-export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idToNo, noToId, onUpdate, onEdit, onCommitEdit, onToggleMilestone, onClose, autoScheduleHighlightIds, taskContextRevision, initialOccurrenceDate }) {
+export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idToNo, noToId, getDependencyPasteText, onUpdate, onEdit, onCommitEdit, onToggleMilestone, onClose, autoScheduleHighlightIds, taskContextRevision, initialOccurrenceDate }) {
   const { t, fmtDate, fmtMonthDay } = useI18n();
   const viewportStyle = useVisualViewport();
   const panel = useDialogFocus(task?.id);
@@ -189,7 +189,8 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
               {isSummary && <span className="text-slate-400 font-normal">{t("taskDetail.predecessorsSummaryNote")}</span>}
             </label>
             <div className="border border-slate-200 rounded-md px-2.5 py-1.5">
-              <DepInput key={taskContextRevision} deps={task.predecessors} idToNo={idToNo} noToId={noToId} onChange={d => onUpdate({ predecessors: d })} />
+              <DepInput key={taskContextRevision} deps={task.predecessors} idToNo={idToNo} noToId={noToId}
+                getPasteText={e => getDependencyPasteText?.(e, task)} onChange={d => onUpdate({ predecessors: d })} />
             </div>
             <p className="mt-1 text-[11px] text-slate-500">{t("recurrence.dependencyHelp")}</p>
           </div>

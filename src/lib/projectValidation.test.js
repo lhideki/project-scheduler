@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normalizeImportedProject, normalizeProjectVersions, prepareProjectImport, buildProjectExport } from "./exportUtils.js";
+import { normalizeImportedProject, normalizeProjectVersions, prepareProjectImport, buildProjectExport, getExportProblem } from "./exportUtils.js";
 import { analyzeIntegrity, checkFieldShapes, validateProjectData, isBlockingProjectIssue } from "./projectValidation.js";
 import { createAppTranslator, formatProjectIssue } from "./i18n.js";
 import { seedData } from "./seedData.js";
@@ -227,6 +227,32 @@ describe("prepareProjectImport", () => {
   });
 });
 
+describe("export checks", () => {
+  const draft = () => snapshot({ rawCalendarExceptions: [{ date: "", type: "holiday" }] });
+
+  it("offers a current-only copy for invalid history and preserves the original backup", () => {
+    const data = project({ versions: [draft()] });
+    const before = structuredClone(data);
+    expect(getExportProblem(data)).toMatchObject({
+      canExportCurrent: true, issues: [{ path: "versions[0].rawCalendarExceptions[0].date" }],
+    });
+    expect(getExportProblem({ ...data, versions: [] })).toBeNull();
+    expect(data).toEqual(before);
+  });
+
+  it("checks the current plan even when version shape errors stop integrity checks early", () => {
+    const data = project({ tasks: [task(), task()], versions: [draft()] });
+    expect(getExportProblem(data).canExportCurrent).toBe(false);
+    expect(getExportProblem({ ...data, versions: [] }).canExportCurrent).toBe(false);
+  });
+
+  it("does not block a repairable dependency or resource warning", () => {
+    const data = project({ tasks: [task({ assigneeId: "missing", predecessors: [{ id: "t1", type: "FS", lag: 0 }] })] });
+    expect(prepareProjectImport(data).issues.length).toBeGreaterThan(0);
+    expect(getExportProblem(data)).toBeNull();
+  });
+});
+
 describe("local editing-state compatibility", () => {
   const options = { allowEditingValues: true };
   it.each([
@@ -243,6 +269,8 @@ describe("local editing-state compatibility", () => {
     const before = structuredClone(data);
     expect(() => normalizeImportedProject(data)).toThrow("invalid_project_json");
     expect(() => normalizeProjectVersions(data.versions)).toThrow("invalid_project_json");
+    expect(getExportProblem(data).canExportCurrent).toBe(false);
+    expect(getExportProblem(project({ versions: data.versions })).canExportCurrent).toBe(true);
     expect(checkFieldShapes(data, options)).toEqual([]);
     expect(analyzeIntegrity(data, options)).toEqual([]);
     expect(validateProjectData(data, options)).toEqual([]);
