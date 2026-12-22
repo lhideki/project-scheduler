@@ -519,6 +519,48 @@ test("a failed history write keeps the prior plan intact while the imported copy
   expect(restored.versions).toEqual(backup.versions);
 });
 
+test("overlapping native saves keep the winning plan and history together and the other edit exportable", async ({ page, context }, testInfo) => {
+  const other = await openLocalTabs(page, context);
+  const before = await readStored(page);
+  const lock = "project-scheduler:pm_project:pm_versions";
+  // Queue both real autosavers behind one holder, without relying on timing
+  // between renderer processes or replacing localStorage with a shared mock.
+  await page.evaluate(name => new Promise((ready, reject) => {
+    navigator.locks.request(name, () => new Promise(release => {
+      window.__releasePair = release;
+      ready();
+    })).catch(reject);
+  }), lock);
+  const tabs = [page, other];
+  const names = ["First editor", "Second editor"];
+  try {
+    await Promise.all(tabs.map(async (tab, i) => {
+      await tab.locator('[data-wbs-cell="design:name"]').fill(names[i]);
+      await tab.getByRole("button", { name: "Save version", exact: true }).click();
+      expect(await leaveBlocked(tab)).toBe(true);
+    }));
+    await expect.poll(() => page.evaluate(async name =>
+      (await navigator.locks.query()).pending.filter(item => item.name === name).length, lock)).toBe(2);
+    expect(await readStored(page)).toEqual(before);
+  } finally {
+    await page.evaluate(() => window.__releasePair());
+  }
+
+  await expect.poll(async () => (await readStored(page)).versions.length).toBe(2);
+  const latest = await readStored(page);
+  const winner = names.indexOf(latest.project.tasks[0].name);
+  expect(winner).toBeGreaterThanOrEqual(0);
+  expect(latest.versions[0].rawTasks[0].name).toBe(names[winner]);
+  await saved(tabs[winner]);
+  const stale = tabs[1 - winner];
+  await expect(stale.getByTestId("save-status")).toContainText("Browser data changed elsewhere");
+  const backup = await exportJSON(stale, true);
+  expect(backup.tasks[0].name).toBe(names[1 - winner]);
+  expect(backup.versions[0].rawTasks[0].name).toBe(names[1 - winner]);
+  expect(await readStored(stale)).toEqual(latest);
+  await screenshot(stale, testInfo, "overlapping-save-backup.png");
+});
+
 test("a stale tab keeps its edits available for backup without replacing another tab's plan or history", async ({ page, context }, testInfo) => {
   const other = await openLocalTabs(page, context);
   await other.locator('[data-wbs-cell="design:name"]').fill("New design");

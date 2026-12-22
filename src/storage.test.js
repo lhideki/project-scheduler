@@ -63,6 +63,76 @@ describe("native project storage across tabs", () => {
   }
   const edit = { project: { tasks: [{ id: "new" }] }, versions: [{ id: "new version" }] };
 
+  it("keeps reads, both writes and a quota rollback inside the same exclusive lock", async () => {
+    const { store, items, set } = await openStore();
+    const before = new Map(items);
+    let held;
+    const operations = [];
+    const request = vi.fn(async (name, run) => {
+      held = name;
+      try { return await run(); } finally { held = undefined; }
+    });
+    window.navigator = { locks: { request } };
+    window.localStorage.getItem = key => {
+      operations.push([held, "read", key]);
+      return items.get(key);
+    };
+    set.mockImplementation((key, value) => {
+      operations.push([held, "write", key]);
+      if (key === "pm_versions") throw new Error("quota");
+      items.set(key, value);
+    });
+    expect((await store.read())[0].status).toBe("loaded");
+    expect(await store.write(edit)).toBe("failed");
+    expect(items).toEqual(before);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(operations.every(([name]) => name === "project-scheduler:pm_project:pm_versions")).toBe(true);
+    expect(operations.filter(([, op]) => op === "write").map(([, , key]) => key))
+      .toEqual(["pm_project", "pm_versions", "pm_project"]);
+  });
+
+  it("does not bypass a rejected lock and permits a later retry", async () => {
+    const { store, set } = await openStore();
+    const request = vi.fn().mockRejectedValueOnce(new Error("blocked")).mockRejectedValueOnce(new Error("blocked"))
+      .mockImplementation(async (_, run) => run());
+    window.navigator = { locks: { request } };
+    expect(await store.read()).toEqual([{ status: "failed" }, { status: "failed" }]);
+    expect(await store.write(edit)).toBe("failed");
+    expect(set).not.toHaveBeenCalled();
+    expect(await store.write(edit)).toBe("saved");
+  });
+
+  it("ignores a rolled-back change and a stopped watcher while waiting for another tab", async () => {
+    const { store, items } = await openStore();
+    window.addEventListener = vi.fn();
+    window.removeEventListener = vi.fn();
+    let release;
+    window.navigator = { locks: { request: (_, run) => new Promise(resolve => { release = () => resolve(run()); }) } };
+    const onConflict = vi.fn();
+    const stop = store.watch(onConflict);
+    const notify = window.addEventListener.mock.calls[0][1];
+    const event = { storageArea: window.localStorage, key: "pm_project" };
+    vi.useFakeTimers();
+    try {
+      const original = items.get("pm_project");
+      items.set("pm_project", "temporary");
+      notify(event);
+      vi.runAllTimers();
+      expect(onConflict).not.toHaveBeenCalled();
+      items.set("pm_project", original);
+      release();
+      await Promise.resolve();
+      items.set("pm_project", "permanent");
+      notify(event);
+      vi.runAllTimers();
+      stop();
+      release();
+      expect(onConflict).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each(["pm_project", "pm_versions"])("compares %s before writing either key without waiting for a storage event", async key => {
     const { store, items, set } = await openStore();
     items.set(key, "[1]");
@@ -283,10 +353,12 @@ describe("native project storage across tabs", () => {
     const get = vi.fn(async () => null);
     const set = vi.fn(async key => key !== "pm_versions");
     const { createProjectStorage } = await withStorage({ get, set });
+    window.navigator = { locks: { request: vi.fn() } };
     const store = createProjectStorage();
     expect(await store.read()).toEqual([{ status: "missing" }, { status: "missing" }]);
     expect(store.watch(vi.fn())).toBeUndefined();
     expect(await store.write(edit)).toBe("failed");
     expect(set.mock.calls.map(([key]) => key)).toEqual(["pm_project", "pm_versions"]);
+    expect(window.navigator.locks.request).not.toHaveBeenCalled();
   });
 });
