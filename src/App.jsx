@@ -177,6 +177,11 @@ export default function App() {
   const versionsRef = useRef(versions);
   useEffect(() => { versionsRef.current = versions; }, [versions]);
   const [tab, setTab] = useState("gantt");
+  // 画面切り替えをまたぐのは、貼り付け時に参照先を照合できるセルだけ。
+  const [wbsClipboard, setWbsClipboard] = useState(null);
+  useEffect(() => {
+    if (tab !== "gantt") setWbsClipboard(value => value?.reference ? value : null);
+  }, [tab]);
   const [selectedId, setSelectedId] = useState(null);
   const [collapsed, setCollapsed] = useState(new Set());
   const [dayWidth, setDayWidth] = useState(20);
@@ -267,6 +272,7 @@ export default function App() {
   function applyProject(data) {
     setProjectName(data.projectName);
     setProjectRevision(revision => revision + 1); // discard any draft for the previous plan
+    setWbsClipboard(null);
     resetTasks(data.tasks);
     setTaskContextRevision(revision => revision + 1);
     setResources(data.resources);
@@ -583,6 +589,7 @@ export default function App() {
         + (typeof v.rawLevelingOn === "boolean" ? "" : `\n\n${t("confirm.restoreVersionLegacyLeveling")}`),
       () => {
         const restored = restoreVersionSnapshot(v, levelingOn);
+        setWbsClipboard(null);
         resetTasks(restored.tasks);
         setTaskContextRevision(revision => revision + 1);
         setResources(restored.resources);
@@ -970,6 +977,7 @@ export default function App() {
             autoScheduleHighlightIds={autoScheduleHighlightIds}
             taskContextRevision={taskContextRevision}
             projectRevision={projectRevision}
+            clipboard={wbsClipboard} setClipboard={setWbsClipboard}
             dependencyIssuesByTask={dependencyIssuesByTask}
             revealTaskRequest={revealTaskRequest}
             onRevealTaskHandled={() => setRevealTaskRequest(null)}
