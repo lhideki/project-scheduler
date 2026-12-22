@@ -4350,6 +4350,7 @@ var ja_default = {
   toast: {
     linkSaveFailed: "JSON\u306F\u8AAD\u307F\u8FBC\u307F\u307E\u3057\u305F\u304C\u3001\u95A2\u9023\u4ED8\u3051\u3092\u30D6\u30E9\u30A6\u30B6\u306B\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F",
     linkedReloaded: "\u9023\u643AJSON\u3092\u518D\u8AAD\u307F\u8FBC\u307F\u3057\u307E\u3057\u305F",
+    linkedEditKept: "\u7DE8\u96C6\u4E2D\u306E\u5185\u5BB9\u3092\u6B8B\u3057\u3001\u9023\u643AJSON\u306E\u8AAD\u307F\u8FBC\u307F\u3092\u53D6\u308A\u6D88\u3057\u307E\u3057\u305F\u3002\u518D\u5EA6\u8AAD\u307F\u8FBC\u3080\u524D\u306BJSON\u306B\u66F8\u304D\u51FA\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
     scheduleNotConverged: "\u958B\u59CB\u65E5\u3092\u518D\u8A08\u7B97\u3057\u307E\u3057\u305F\u304C\u3001\u4E00\u90E8\u306E\u30BF\u30B9\u30AF\u3067\u8868\u793A\u3068\u958B\u59CB\u65E5\u304C\u4E00\u81F4\u3057\u3066\u3044\u306A\u3044\u53EF\u80FD\u6027\u304C\u3042\u308A\u307E\u3059\u3002\u3082\u3046\u4E00\u5EA6\u5B9F\u884C\u3057\u3066\u304F\u3060\u3055\u3044",
     scheduledWithLeveling: "\u4F9D\u5B58\u95A2\u4FC2\u3068\u30EA\u30BD\u30FC\u30B9\u5E73\u6E96\u5316\u306B\u57FA\u3065\u304D\u958B\u59CB\u65E5\u3092\u518D\u8A08\u7B97\u3057\u307E\u3057\u305F",
     scheduled: "\u4F9D\u5B58\u95A2\u4FC2\u306B\u57FA\u3065\u304D\u518D\u30B9\u30B1\u30B8\u30E5\u30FC\u30EA\u30F3\u30B0\u3057\u307E\u3057\u305F",
@@ -4964,6 +4965,7 @@ var en_default = {
   toast: {
     linkSaveFailed: "The JSON was loaded, but the link could not be saved in this browser",
     linkedReloaded: "Reloaded the linked JSON",
+    linkedEditKept: "Kept your edits and canceled the pending JSON load. Export your changes before trying again.",
     scheduleNotConverged: "Start dates were recalculated, but some tasks may not match the displayed schedule. Please run it again",
     scheduledWithLeveling: "Recalculated start dates based on dependencies and resource leveling",
     scheduled: "Rescheduled based on dependencies",

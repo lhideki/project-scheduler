@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useReducer, useCallback } from "react";
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useReducer, useCallback } from "react";
 import {
   Play, X, AlertTriangle, Check, Clock, GitBranch, Users, Table2,
   History, Download, Upload, CalendarRange, CalendarOff, Copy, RefreshCw, Link,
@@ -210,6 +210,7 @@ export default function App() {
   const autoSaverRef = useRef(null);
   const initialSnapshotRef = useRef();
   const importSequenceRef = useRef(0);
+  const pendingLinkRef = useRef(null);
   const fileInputRef = useRef(null);
   const linkedFileInputRef = useRef(null);
   const ganttViewRef = useRef(null);
@@ -296,18 +297,43 @@ export default function App() {
     });
   }
 
-  async function loadLinkedProjectFile(source, persistent) {
+  // File reads and permission requests cannot be interrupted reliably. Only
+  // the current selection may update the screen or replace the stored handle.
+  function beginLinkedRead() {
+    ++importSequenceRef.current;
+    const request = { previous: pendingLinkRef.current?.previous ?? linkedProjectState };
+    pendingLinkRef.current = request;
+    setLinkedProjectState(prev => ({ ...prev, status: "loading", message: null }));
+    return request;
+  }
+  function finishLinkedRead(request) {
+    if (pendingLinkRef.current !== request) return false;
+    pendingLinkRef.current = null;
+    return true;
+  }
+  function cancelLinkedRead() {
+    const request = pendingLinkRef.current;
+    if (!request) return false;
+    pendingLinkRef.current = null;
+    setLinkedProjectState(request.previous);
+    return true;
+  }
+
+  async function loadLinkedProjectFile(source, persistent, request) {
     let fileInfo;
     try {
       fileInfo = await readLinkedProjectFile(source);
     } catch {
+      if (!finishLinkedRead(request)) return false;
       setLinkedProjectState(prev => ({
         ...(prev || {}), status: "error", persistent, message: "readFailed",
       }));
       return false;
     }
+    if (!finishLinkedRead(request)) return false;
     try {
       const { data, issues } = prepareProjectImport(JSON.parse(fileInfo.text), [], { mergeVersions: false });
+      if (!persistent) linkedFileRef.current = null;
       applyLinkedProject(data, fileInfo, persistent);
       setImportResult(issues.length ? { kind: "warnings", issues } : null);
       return true;
@@ -324,12 +350,15 @@ export default function App() {
     }
   }
 
-  async function loadLinkedProjectHandle(handle, { requestPermission = false, remember = false } = {}) {
+  async function loadLinkedProjectHandle(handle, request, { requestPermission = false, remember = false } = {}) {
     let permission = await queryLinkedFilePermission(handle);
+    if (pendingLinkRef.current !== request) return false;
     if (permission !== "granted" && requestPermission) {
       permission = await requestLinkedFilePermission(handle);
+      if (pendingLinkRef.current !== request) return false;
     }
     if (permission !== "granted") {
+      finishLinkedRead(request);
       // Retry this exact selection, even if another file is still associated with the key.
       linkedFileRef.current = { handle, remember };
       setLinkedProjectState(prev => ({
@@ -337,13 +366,14 @@ export default function App() {
       }));
       return false;
     }
-    if (!await loadLinkedProjectFile(handle, true)) return false;
+    if (!await loadLinkedProjectFile(handle, true, request)) return false;
     linkedFileRef.current = { handle };
     // Keep the previous association until the new file has passed validation.
     if (remember) {
       try {
         await saveLinkedFileHandle(linkedProjectKey, handle);
       } catch {
+        if (linkedFileRef.current?.handle !== handle) return true;
         setLinkedProjectState(prev => ({ ...(prev || {}), persistent: false }));
         showToast(t("toast.linkSaveFailed"));
       }
@@ -363,7 +393,7 @@ export default function App() {
       if (linkedProjectKey) {
         const handle = await getLinkedFileHandle(linkedProjectKey);
         if (handle) {
-          await loadLinkedProjectHandle(handle);
+          await loadLinkedProjectHandle(handle, beginLinkedRead());
         } else {
           setLinkedProjectState({
             status: "selection-required", fileName: null, lastModified: null,
@@ -424,6 +454,11 @@ export default function App() {
   const saveSnapshot = useMemo(() => ({
     project: { projectName, tasks, resources, sprints, levelingOn, calendarExceptions }, versions,
   }), [projectName, tasks, resources, sprints, levelingOn, calendarExceptions, versions]);
+  // A linked plan has no autosave. An edit committed while a file is being
+  // opened must win even if the user has since returned to the original value.
+  useLayoutEffect(() => {
+    if (cancelLinkedRead()) showToast(t("toast.linkedEditKept"), { error: true });
+  }, [saveSnapshot]);
   // Render against this exact snapshot, even before the passive autosave effect runs.
   const saveStatus = saveConflict ? "failed" : getAutoSaveStatus(saveState, saveSnapshot, { restoreBlocked });
   // The reported paths and the choice to omit history apply only to this edit.
@@ -499,13 +534,16 @@ export default function App() {
       triggerLinkedFileInput();
       return;
     }
+    const request = beginLinkedRead();
     try {
       const handle = await pickLinkedProjectFile();
-      if (!handle) return;
-      setLinkedProjectState(prev => ({ ...(prev || {}), status: "loading", message: null }));
-      await loadLinkedProjectHandle(handle, { remember: true });
+      if (pendingLinkRef.current !== request) return;
+      if (!handle) { cancelLinkedRead(); return; }
+      await loadLinkedProjectHandle(handle, request, { remember: true });
     } catch (e) {
-      if (e?.name === "AbortError") return;
+      if (pendingLinkRef.current !== request) return;
+      if (e?.name === "AbortError") { cancelLinkedRead(); return; }
+      finishLinkedRead(request);
       setLinkedProjectState(prev => ({
         ...(prev || {}), status: "error", message: "pickFailed",
       }));
@@ -518,8 +556,7 @@ export default function App() {
       await selectLinkedProjectFile();
       return;
     }
-    setLinkedProjectState(prev => ({ ...(prev || {}), status: "loading", message: null }));
-    const loadedFromFile = await loadLinkedProjectHandle(handle, { requestPermission: true, remember });
+    const loadedFromFile = await loadLinkedProjectHandle(handle, beginLinkedRead(), { requestPermission: true, remember });
     if (loadedFromFile) showToast(t("toast.linkedReloaded"));
   }
 
@@ -527,9 +564,7 @@ export default function App() {
     const file = e.target.files && e.target.files[0];
     e.target.value = "";
     if (!file) return;
-    setLinkedProjectState(prev => ({ ...(prev || {}), status: "loading", message: null }));
-    linkedFileRef.current = null;
-    await loadLinkedProjectFile(file, false);
+    await loadLinkedProjectFile(file, false, beginLinkedRead());
   }
 
   // 通常表示時（cpm useMemo）は手入力済みの開始日を固定の起点として扱い、依存関係による
@@ -657,6 +692,7 @@ export default function App() {
     const file = e.target.files && e.target.files[0];
     e.target.value = "";
     if (!file) return;
+    cancelLinkedRead();
     const sequence = ++importSequenceRef.current;
     let prepared;
     try {

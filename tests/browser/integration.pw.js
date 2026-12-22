@@ -125,6 +125,74 @@ async function chooseReplacement(page) {
   await expect(page.getByTestId("project-name")).toHaveText("First link");
 }
 
+// Hold just one synthetic file read so a later UI operation can finish first.
+async function pauseNextRead(page) {
+  await page.evaluate(() => {
+    const read = File.prototype.text;
+    File.prototype.text = async function () {
+      File.prototype.text = read;
+      const text = await read.call(this);
+      await new Promise(resolve => { window.__releaseRead = resolve; });
+      return text;
+    };
+  });
+}
+async function finishRead(page) {
+  await page.evaluate(async () => {
+    window.__releaseRead();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+}
+
+linkedTest("an edit during linked selection keeps the current plan and the saved file association", async ({ linkedPage: page }, testInfo) => {
+  await chooseReplacement(page);
+  await pauseNextRead(page);
+  await page.getByRole("button", { name: "Allow access" }).click();
+  await page.waitForFunction(() => !!window.__releaseRead);
+  const task = page.locator('[data-wbs-cell="a:name"]');
+  await task.fill("Edited while opening");
+  await finishRead(page);
+  await expect(task).toHaveValue("Edited while opening");
+  await expect(page.getByTestId("project-name")).toHaveText("First link");
+  await expect(page.getByText(/Kept your edits/)).toBeVisible();
+  await testInfo.attach("linked-unsaved-edit.png", { body: await page.screenshot(), contentType: "image/png" });
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(task).toHaveValue("Design");
+  await page.reload();
+  await expect(page.getByTestId("project-name")).toHaveText("First link");
+  expect(await page.evaluate(() => JSON.parse(localStorage.pm_project).projectName)).toBe("Local");
+});
+
+for (const latest of ["linked", "import"]) {
+  test(`a slow JSON read cannot replace a newer ${latest} selection or reopen its prompt`, async ({ page }) => {
+    await page.addInitScript(() => { window.showOpenFilePicker = undefined; });
+    await page.goto("/project_scheduler.html?schedule=overlap");
+    const link = name => page.locator('input[aria-label="Linked JSON file"]').setInputFiles({
+      name: "linked.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fixture(name))),
+    });
+    await link("Original");
+    const name = page.getByTestId("project-name");
+    await expect(name).toHaveText("Original");
+    await pauseNextRead(page);
+    if (latest === "import") await link("Earlier");
+    else await upload(page, fixture("Earlier"));
+    await page.waitForFunction(() => !!window.__releaseRead);
+    if (latest === "linked") await link("Later");
+    else {
+      await upload(page, fixture("Later"));
+      await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
+    }
+    await expect(name).toHaveText("Later");
+    await finishRead(page);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(name).toHaveText("Later");
+    await expect(page.getByRole("button", { name: "Select another JSON" })).toBeVisible();
+    await link("Retried");
+    await expect(name).toHaveText("Retried");
+    expect(await page.evaluate(() => [localStorage.pm_project, localStorage.pm_versions])).toEqual([undefined, undefined]);
+  });
+}
+
 linkedTest("Allow access opens and remembers the newly selected linked JSON", async ({ linkedPage: page }) => {
   await chooseReplacement(page);
   await page.getByRole("button", { name: "Allow access" }).click();
