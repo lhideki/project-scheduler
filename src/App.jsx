@@ -490,9 +490,11 @@ export default function App() {
     if (initialSnapshotRef.current === undefined) initialSnapshotRef.current = saveSnapshot;
     if (initialSnapshotRef.current === saveSnapshot) return;
     initialSnapshotRef.current = null; // Release the original history after the first edit.
-    if (restoreBlocked || saveStatus === "saved") return;
-    const saver = autoSaverRef.current;
-    function flush() { saver.flushPending(); }
+    if (saveStatus === "saved") return;
+    // After a failed restore, guard new edits on exit but never replace
+    // unreadable data without the user's explicit retry confirmation.
+    const saver = restoreBlocked ? null : autoSaverRef.current;
+    function flush() { saver?.flushPending(); }
     function onVisibilityChange() {
       if (document.visibilityState === "hidden") flush();
     }

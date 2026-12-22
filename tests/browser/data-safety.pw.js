@@ -270,6 +270,31 @@ test("unreadable stored data is preserved until an explicit retry confirmation",
   await saved(page);
 });
 
+test("edits after a failed restore warn on exit without replacing unreadable storage", async ({ page }) => {
+  await boot(page, fixture(), { corrupt: true });
+  await expect(page.getByTestId("save-status")).toContainText("automatic saving paused");
+  expect(await leaveBlocked(page)).toBe(false);
+  await upload(page, fixture());
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Import", exact: true }).click();
+  await page.locator('[data-wbs-cell="design:name"]').fill("Recovered edit");
+  expect(await leaveBlocked(page)).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  const retry = page.getByRole("button", { name: "Retry saving", exact: true });
+  await retry.click();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(await leaveBlocked(page)).toBe(true);
+  const backup = await exportJSON(page, true);
+  expect(backup.tasks[0].name).toBe("Recovered edit");
+  expect(await page.evaluate(() => window.__writes)).toEqual([]);
+  expect(await page.evaluate(() => localStorage.getItem("pm_project"))).toBe("{broken");
+  await retry.click();
+  await dialog.getByRole("button", { name: "Retry saving", exact: true }).click();
+  await saved(page);
+  expect(await leaveBlocked(page)).toBe(false);
+  expect((await readStored(page)).project.tasks[0].name).toBe("Recovered edit");
+});
+
 test("linked JSON validates before replacement and never writes the local plan", async ({ page }) => {
   await boot(page, fixture(), { linked: true });
   await expect(page.getByTestId("save-status")).toContainText("Automatic saving is off");
