@@ -118,7 +118,7 @@ If you hide the tab or leave the page with unsaved edits, the app starts any pen
 
 Private browsing or clearing site data may delete the saved plan. Export important plans to JSON regularly as a backup.
 
-Edit a browser-saved plan in one tab at a time. If the app detects that another tab has changed the saved plan or its version history, it pauses automatic saving in the older tab. Use **Back up as JSON** there before reloading, then check the saved plan. The app does not merge the two copies.
+Edit a browser-saved plan in one tab at a time. Where Web Locks are available, tabs running this version take turns reading and saving the plan and its history together. If the app detects that another tab has changed the saved plan or its version history, it pauses automatic saving in the older tab. Use **Back up as JSON** there before reloading, then check the saved plan. The app does not merge the two copies.
 
 When you open the HTML file directly, browser storage can vary between tabs and even across reloads. Where available, the app sends a local change notice to other tabs of the same file. The notice contains no project data. Use one tab and export important changes to JSON before closing it.
 
