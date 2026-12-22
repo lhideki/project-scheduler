@@ -34,9 +34,9 @@ export function sanitizeExportName(projectName = "") {
 }
 
 /** date is the caller's YYYY-MM-DD value, preserving each export's date convention. */
-export function buildExportFilename(projectName, format, date) {
+export function buildExportFilename(projectName, format, date, { currentOnly = false } = {}) {
   if (!Object.hasOwn(EXPORT_FORMATS, format)) throw new TypeError("invalid_export_format");
   const { fallback, suffix, extension } = EXPORT_FORMATS[format];
   const name = sanitizeExportName(projectName);
-  return `${name ? name + suffix : fallback}_${date}.${extension}`;
+  return `${name ? name + suffix : fallback}${currentOnly ? "-current" : ""}_${date}.${extension}`;
 }

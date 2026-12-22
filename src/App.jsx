@@ -19,7 +19,7 @@ import {
 } from "./lib/i18n.js";
 import {
   downloadJSON, downloadTextFile, copyTextToClipboard, generateMermaidGantt,
-  buildProjectExport, prepareProjectImport,
+  buildProjectExport, getExportProblem, prepareProjectImport,
 } from "./lib/exportUtils.js";
 import { buildExportFilename } from "./lib/exportFilename.js";
 import { seedData } from "./lib/seedData.js";
@@ -52,6 +52,16 @@ import { useI18n, useLocaleSetting } from "./components/I18nProvider.jsx";
 /* =========================================================================================
    13. アプリ本体
    ========================================================================================= */
+function ProjectIssueList({ issues }) {
+  const { t } = useI18n();
+  if (!issues.length) return null;
+  return <ul className="mt-1 max-h-36 overflow-auto space-y-1">
+    {issues.map((issue, index) => <li key={index}>
+      <span className="font-mono wrap-anywhere">{issue.path || "$"}</span>: {formatProjectIssue(t, issue)}
+    </li>)}
+  </ul>;
+}
+
 export default function App() {
   const { t, format, fmtDate, fmtDateTime } = useI18n();
   const { locale, setLocale } = useLocaleSetting();
@@ -187,6 +197,7 @@ export default function App() {
   const startupSaveRef = useRef();
   const [saveConflict, setSaveConflict] = useState(false);
   const [restoreBlocked, setRestoreBlocked] = useState(false);
+  const [exportProblem, setExportProblem] = useState(null);
   const [importResult, setImportResult] = useState(() => embeddedProject && !embeddedProject.ok
     ? { kind: embeddedProject.syntaxError ? "syntax" : "invalid", issues: embeddedProject.issues || [] }
     : null);
@@ -196,7 +207,7 @@ export default function App() {
   const fileInputRef = useRef(null);
   const linkedFileInputRef = useRef(null);
   const ganttViewRef = useRef(null);
-  const linkedFileHandleRef = useRef(null);
+  const linkedFileRef = useRef(null);
   const [linkedProjectState, setLinkedProjectState] = useState(() => (
     linkedProjectKey
       ? { status: "loading", fileName: null, lastModified: null, persistent: false, message: null }
@@ -278,7 +289,16 @@ export default function App() {
     });
   }
 
-  async function parseLinkedProjectFile(fileInfo, persistent) {
+  async function loadLinkedProjectFile(source, persistent) {
+    let fileInfo;
+    try {
+      fileInfo = await readLinkedProjectFile(source);
+    } catch {
+      setLinkedProjectState(prev => ({
+        ...(prev || {}), status: "error", persistent, message: "readFailed",
+      }));
+      return false;
+    }
     try {
       const { data, issues } = prepareProjectImport(JSON.parse(fileInfo.text), [], { mergeVersions: false });
       applyLinkedProject(data, fileInfo, persistent);
@@ -297,28 +317,31 @@ export default function App() {
     }
   }
 
-  async function loadLinkedProjectHandle(handle, { requestPermission = false } = {}) {
+  async function loadLinkedProjectHandle(handle, { requestPermission = false, remember = false } = {}) {
     let permission = await queryLinkedFilePermission(handle);
     if (permission !== "granted" && requestPermission) {
       permission = await requestLinkedFilePermission(handle);
     }
     if (permission !== "granted") {
+      // Retry this exact selection, even if another file is still associated with the key.
+      linkedFileRef.current = { handle, remember };
       setLinkedProjectState(prev => ({
-        ...(prev || {}), status: "permission-required", persistent: true, message: null,
+        ...(prev || {}), status: "permission-required", fileName: handle.name, persistent: true, message: null,
       }));
       return false;
     }
-    try {
-      const fileInfo = await readLinkedProjectFile(handle);
-      const loadedFromFile = await parseLinkedProjectFile(fileInfo, true);
-      if (loadedFromFile) linkedFileHandleRef.current = handle;
-      return loadedFromFile;
-    } catch (e) {
-      setLinkedProjectState(prev => ({
-        ...(prev || {}), status: "error", persistent: true, message: "readFailed",
-      }));
-      return false;
+    if (!await loadLinkedProjectFile(handle, true)) return false;
+    linkedFileRef.current = { handle };
+    // Keep the previous association until the new file has passed validation.
+    if (remember) {
+      try {
+        await saveLinkedFileHandle(linkedProjectKey, handle);
+      } catch {
+        setLinkedProjectState(prev => ({ ...(prev || {}), persistent: false }));
+        showToast(t("toast.linkSaveFailed"));
+      }
     }
+    return true;
   }
 
   // 初回ロード。schedule queryがある場合はローカル保存より関連付け済みJSONを優先する。
@@ -333,7 +356,6 @@ export default function App() {
       if (linkedProjectKey) {
         const handle = await getLinkedFileHandle(linkedProjectKey);
         if (handle) {
-          linkedFileHandleRef.current = handle;
           await loadLinkedProjectHandle(handle);
         } else {
           setLinkedProjectState({
@@ -397,6 +419,8 @@ export default function App() {
   }), [projectName, tasks, resources, sprints, levelingOn, calendarExceptions, versions]);
   // Render against this exact snapshot, even before the passive autosave effect runs.
   const saveStatus = saveConflict ? "failed" : getAutoSaveStatus(saveState, saveSnapshot, { restoreBlocked });
+  // The reported paths and the choice to omit history apply only to this edit.
+  useEffect(() => { setExportProblem(null); }, [saveSnapshot]);
 
   useEffect(() => {
     if (!loaded || autoSaveDisabled || restoreBlocked || saveConflict) return;
@@ -464,14 +488,7 @@ export default function App() {
       const handle = await pickLinkedProjectFile();
       if (!handle) return;
       setLinkedProjectState(prev => ({ ...(prev || {}), status: "loading", message: null }));
-      const loadedFromFile = await loadLinkedProjectHandle(handle);
-      if (!loadedFromFile) return;
-      try {
-        await saveLinkedFileHandle(linkedProjectKey, handle);
-      } catch (e) {
-        setLinkedProjectState(prev => ({ ...(prev || {}), persistent: false }));
-        showToast(t("toast.linkSaveFailed"));
-      }
+      await loadLinkedProjectHandle(handle, { remember: true });
     } catch (e) {
       if (e?.name === "AbortError") return;
       setLinkedProjectState(prev => ({
@@ -481,13 +498,13 @@ export default function App() {
   }
 
   async function reloadLinkedProject() {
-    const handle = linkedFileHandleRef.current || await getLinkedFileHandle(linkedProjectKey);
+    const { handle, remember } = linkedFileRef.current || {};
     if (!handle) {
       await selectLinkedProjectFile();
       return;
     }
     setLinkedProjectState(prev => ({ ...(prev || {}), status: "loading", message: null }));
-    const loadedFromFile = await loadLinkedProjectHandle(handle, { requestPermission: true });
+    const loadedFromFile = await loadLinkedProjectHandle(handle, { requestPermission: true, remember });
     if (loadedFromFile) showToast(t("toast.linkedReloaded"));
   }
 
@@ -496,12 +513,8 @@ export default function App() {
     e.target.value = "";
     if (!file) return;
     setLinkedProjectState(prev => ({ ...(prev || {}), status: "loading", message: null }));
-    linkedFileHandleRef.current = null;
-    await parseLinkedProjectFile({
-      name: file.name,
-      lastModified: file.lastModified,
-      text: await file.text(),
-    }, false);
+    linkedFileRef.current = null;
+    await loadLinkedProjectFile(file, false);
   }
 
   // 通常表示時（cpm useMemo）は手入力済みの開始日を固定の起点として扱い、依存関係による
@@ -575,16 +588,22 @@ export default function App() {
     );
   }
 
-  function exportProject() {
-    const data = buildProjectExport(tasks, resources, sprints, versions, levelingOn, calendarExceptions, projectName);
-    downloadJSON(buildExportFilename(projectName, "json", toISO(new Date())), data);
-    showToast(t("toast.exportedJson"));
-  }
-  function exportSharedHtml() {
+  function exportProject(kind, { currentOnly = false } = {}) {
+    const data = buildProjectExport(tasks, resources, sprints, currentOnly ? [] : versions, levelingOn, calendarExceptions, projectName);
+    const problem = getExportProblem(data);
+    const filename = buildExportFilename(projectName, kind, toISO(new Date()), { currentOnly });
+    setExportProblem(problem && { ...problem, kind });
+    if (problem) setToast(null);
+    if (kind === "json") {
+      // Keep every edit in the emergency backup, including fields that need repair.
+      downloadJSON(filename, data);
+      if (!problem) showToast(t("toast.exportedJson"));
+      return;
+    }
+    if (problem) return;
     try {
-      const data = buildProjectExport(tasks, resources, sprints, versions, levelingOn, calendarExceptions, projectName);
       const html = buildSharedHtml(data);
-      downloadTextFile(buildExportFilename(projectName, "html", toISO(new Date())), html, "text/html");
+      downloadTextFile(filename, html, "text/html");
       showToast(t("toast.exportedSharedHtml"));
     } catch (e) {
       showToast(t("toast.exportSharedHtmlFailed"));
@@ -713,8 +732,8 @@ export default function App() {
         <IconBtn icon={Upload} label={t("header.import")} onClick={triggerImport} small />
         <ExportMenu
           items={[
-            { icon: Download, label: t("header.exportJson"), onClick: exportProject },
-            { icon: Share2, label: t("header.exportSharedHtml"), onClick: exportSharedHtml },
+            { icon: Download, label: t("header.exportJson"), onClick: () => exportProject("json") },
+            { icon: Share2, label: t("header.exportSharedHtml"), onClick: () => exportProject("html") },
             { icon: Copy, label: t("header.copyMermaid"), onClick: copyMermaidGantt },
             ...(tab === "gantt"
               ? [{ icon: ImageIcon, label: t("header.copyPng"), onClick: copyGanttPng }]
@@ -779,10 +798,29 @@ export default function App() {
         </span>
         {!autoSaveDisabled && saveStatus === "failed" && <>
           <span className="flex-1">{t(saveConflict ? "save.conflictHelp" : "save.failureHelp")}</span>
-          <button type="button" onClick={exportProject} className="px-2 py-1 rounded-sm border border-red-200 bg-white flex items-center gap-1"><Download size={12} />{t("save.export")}</button>
+          <button type="button" onClick={() => exportProject("json")} className="px-2 py-1 rounded-sm border border-red-200 bg-white flex items-center gap-1"><Download size={12} />{t("save.export")}</button>
           {!saveConflict && <button type="button" onClick={retrySave} className="px-2 py-1 rounded-sm bg-red-700 text-white flex items-center gap-1"><RefreshCw size={12} />{t("save.retry")}</button>}
         </>}
       </div>
+
+      {exportProblem && (
+        <section role="alert" aria-label={t(`exportProblem.${exportProblem.kind}`)}
+          className="px-4 py-2 border-b text-xs bg-amber-50 border-amber-200 text-amber-900">
+          <div className="flex items-center gap-2">
+            <AlertTriangle size={14} />
+            <strong className="flex-1">{t(`exportProblem.${exportProblem.kind}`)}</strong>
+            <button type="button" onClick={() => setExportProblem(null)} aria-label={t("common.close")}><X size={14} /></button>
+          </div>
+          <p className="mt-1">{t(exportProblem.canExportCurrent ? "exportProblem.history" : "exportProblem.repair")}</p>
+          <ProjectIssueList issues={exportProblem.issues} />
+          {exportProblem.canExportCurrent && (
+            <button type="button" className="mt-2 px-2 py-1 rounded-sm border border-amber-500 bg-white hover:bg-amber-100"
+              onClick={() => exportProject(exportProblem.kind, { currentOnly: true })}>
+              {t(exportProblem.kind === "json" ? "exportProblem.jsonCurrent" : "exportProblem.htmlCurrent")}
+            </button>
+          )}
+        </section>
+      )}
 
       {importResult && (
         <section role={importResult.kind === "warnings" ? "status" : "alert"} aria-label={t(`importResult.${importResult.kind}`)}
@@ -793,11 +831,7 @@ export default function App() {
             <button type="button" onClick={() => setImportResult(null)} aria-label={t("common.close")}><X size={14} /></button>
           </div>
           {importResult.kind !== "warnings" && <p className="mt-1">{t(importResult.kind === "restore" ? "importResult.restoreHelp" : "importResult.unchanged")}</p>}
-          {!!importResult.issues.length && <ul className="mt-1 max-h-36 overflow-auto space-y-1">
-            {importResult.issues.map((issue, index) => <li key={index}>
-              <span className="font-mono">{issue.path || "$"}</span>: {formatProjectIssue(t, issue)}
-            </li>)}
-          </ul>}
+          <ProjectIssueList issues={importResult.issues} />
         </section>
       )}
 
@@ -813,7 +847,7 @@ export default function App() {
                 <span>{t("linked.selectionRequired")}</span>
               )}
               {linkedProjectState.status === "permission-required" && (
-                <span>{t("linked.permissionRequired")}</span>
+                <span className="wrap-anywhere">{t("linked.permissionRequired", { fileName: linkedProjectState.fileName })}</span>
               )}
               {linkedProjectState.status === "error" && (
                 <span className="text-red-700">
@@ -841,7 +875,16 @@ export default function App() {
                 : ""}
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-col sm:flex-row items-center gap-2 shrink-0">
+            {linkedProjectState.status === "permission-required" && (
+              <button
+                type="button"
+                onClick={selectLinkedProjectFile}
+                className="px-2.5 py-1 rounded-md border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-100"
+              >
+                {t("linked.selectOther")}
+              </button>
+            )}
             {linkedProjectState.status === "loaded" && linkedProjectState.persistent && (
               <button
                 type="button"

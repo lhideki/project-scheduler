@@ -43,7 +43,7 @@
     "fileInputLabel": "連携JSONファイル",
     "loading": "連携JSONを確認しています...",
     "selectionRequired": "queryで指定されたJSONを初回だけ選択してください。",
-    "permissionRequired": "関連付け済みJSONへのアクセスを再許可してください。",
+    "permissionRequired": "「{fileName}」の読み取りを許可してください。",
     "error": "連携JSONを読み込めませんでした: {message}",
     "errors": {
       "invalidFormat": "ファイル形式が正しくありません",
@@ -441,6 +441,14 @@
     "retry": "保存を再試行",
     "replaceUnreadable": "読み込めなかったブラウザの保存データを、現在画面に表示している計画で上書きしますか？重要なデータは先に退避してください。",
     "loading": "保存済みの計画を読み込み中…"
+  },
+  "exportProblem": {
+    "json": "この退避用JSONを読み込むには修正が必要です",
+    "html": "共有用HTMLを作成できません",
+    "repair": "以下の項目を修正し、再度書き出してください。編集中の計画と履歴は画面に残っています。",
+    "history": "保存したバージョンに修正が必要な項目があります。画面の履歴をすべて残したまま、現在の計画だけを別ファイルに書き出せます。",
+    "jsonCurrent": "履歴なしでJSONを書き出す",
+    "htmlCurrent": "履歴なしでHTMLを書き出す"
   },
   "importResult": {
     "syntax": "JSONの構文が正しくありません",
