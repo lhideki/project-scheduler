@@ -5,6 +5,7 @@ import {
 } from "recharts";
 import { uid } from "../lib/taskTree.js";
 import { weekKey } from "../lib/calendar.js";
+import { displayAllocationDays } from "../lib/workAllocation.js";
 import { IconBtn } from "./IconBtn.jsx";
 import { useI18n } from "./I18nProvider.jsx";
 
@@ -39,7 +40,7 @@ export function ResourceView({ resources, setResources, removeResource, tasks, s
     const weeks = Object.keys(usage).sort();
     // 上限値0・未設定は「上限なし」（平準化と同じ扱い）なので、超過判定をしない
     const cap = resources.find(r => r.id === selRes)?.weeklyCapacity || 0;
-    return weeks.map(w => ({ week: w.slice(5), days: Math.round(usage[w] * 100) / 100, cap, over: cap > 0 && usage[w] > cap + 1e-9 }));
+    return weeks.map(w => ({ week: w.slice(5), days: usage[w], cap, over: cap > 0 && usage[w] > cap + 1e-9 }));
   }, [selRes, tasks, schedule, resources]);
 
   const capVal = resources.find(r => r.id === selRes)?.weeklyCapacity || 0;
@@ -88,7 +89,7 @@ export function ResourceView({ resources, setResources, removeResource, tasks, s
               <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
               <XAxis dataKey="week" tick={{ fontSize: 10 }} />
               <YAxis tick={{ fontSize: 10 }} allowDecimals={false} />
-              <Tooltip formatter={(v) => [t("resources.chart.value", { value: String(v) }), t("resources.chart.series")]} labelFormatter={l => t("resources.chart.week", { week: l })} />
+              <Tooltip formatter={(v) => [t("resources.chart.value", { value: String(displayAllocationDays(v)) }), t("resources.chart.series")]} labelFormatter={l => t("resources.chart.week", { week: l })} />
               {capVal > 0 && <ReferenceLine y={capVal} stroke="#DC2626" strokeDasharray="4 3" label={{ value: t("resources.chart.limit"), position: "right", fontSize: 10, fill: "#DC2626" }} />}
               <Bar dataKey="days" radius={[3, 3, 0, 0]}>
                 {weeklyData.map((d, i) => <Cell key={i} fill={d.over ? "#DC2626" : "#6366F1"} />)}
