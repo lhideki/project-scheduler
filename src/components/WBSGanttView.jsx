@@ -16,7 +16,7 @@ import { effortHundredths } from "../lib/effortPrecision.js";
 import { copyVisibleGanttAsPng, escapeXmlText } from "../dom/ganttPngExport.js";
 import {
   WBS_EDITABLE_COLUMNS, taskCellText, taskCellPatch, taskRowText, taskRowPatch, copiedTaskRowPatch,
-  taskCellReference, copiedReferencePatch,
+  taskCellReference, copiedReferencePatch, taskRowSnapshot, copiedReferencesAvailable,
 } from "../lib/wbsEditing.js";
 import { startPointerDrag, svgPointFromRef, makeDateScale } from "../dom/pointerDrag.js";
 import { axisTier, buildTimeAxis, stepDayWidth, MIN_DAY_WIDTH, MAX_DAY_WIDTH } from "../lib/timeAxis.js";
@@ -549,13 +549,10 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
       const reference = taskCellReference(task, selection.column);
       return { kind: "cell", column: selection.column, text, ...(reference ? { copyId: uid("cell"), reference } : {}) };
     }
-    const snapshot = JSON.parse(JSON.stringify(task));
-    snapshot.startDate = taskCellText(task, "startDate", context);
-    if (isRecurringTask(task)) snapshot.progress = Number(taskCellText(task, "progress", context)) || 0;
     return {
       kind: "row",
       text: taskRowText(task, context),
-      task: snapshot,
+      task: taskRowSnapshot(task, context),
       hasChildren: context.hasChildren,
     };
   }
@@ -616,11 +613,21 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     if (!patch) onNotify?.(tr("wbs.toast.referenceUnavailable"));
     return patch;
   }
+  function resolveCopiedRow(payload, target, context) {
+    const patch = copiedTaskRowPatch(payload.task, target, context.hasChildren, payload.hasChildren);
+    if (patch && copiedReferencesAvailable(target, patch, context)) return patch;
+    onNotify?.(tr("wbs.toast.referenceUnavailable"));
+    return null;
+  }
   // Ctrl+V は入力欄のカーソル位置と確定前の下書きを保ち、番号だけを現在のWBSに合わせる。
   function dependencyPasteText(e, target) {
     // 外部テキストや入力欄の部分コピーは、同じ文字列でもブラウザ標準の編集に任せる。
-    if (!e.clipboardData?.getData(WBS_CLIPBOARD_TYPE)) return undefined;
     const payload = payloadFromPasteEvent(e);
+    // DepInput が行貼り付けで下書きをクリアする前に、失われた参照を拒否する。
+    if (payload?.kind === "row") {
+      return resolveCopiedRow(payload, target, clipboardContextFor(target.id)) ? undefined : null;
+    }
+    if (!e.clipboardData?.getData(WBS_CLIPBOARD_TYPE)) return undefined;
     if (payload?.kind !== "cell" || !payload.copyId || payload.column !== "predecessors") return undefined;
     const input = e.currentTarget;
     const before = input.value.slice(0, input.selectionStart).trimEnd();
@@ -642,8 +649,9 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     let errors = [];
     let error;
 
-    if (payload.kind === "row" && payload.task) {
-      patch = copiedTaskRowPatch(payload.task, target, context.hasChildren, payload.hasChildren);
+    if (payload.kind === "row") {
+      patch = resolveCopiedRow(payload, target, context);
+      if (!patch) return true;
     } else if (payload.kind === "cell" && payload.copyId && (selection.kind === "row" || selection.column === payload.column)) {
       patch = resolveReference(payload, target);
       if (!patch) return true;
