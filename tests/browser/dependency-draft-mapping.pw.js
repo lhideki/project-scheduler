@@ -153,6 +153,61 @@ const plan = () => [
   task("d", 3, { startDate: "2027-04-01" }),
 ];
 
+async function copyStructuredRow(page, id) {
+  const row = rowNumber(page, id);
+  await row.click();
+  return row.evaluate(el => {
+    const clipboardData = new DataTransfer();
+    el.dispatchEvent(new ClipboardEvent("copy", { clipboardData, bubbles: true, cancelable: true }));
+    return Object.fromEntries(clipboardData.types.map(type => [type, clipboardData.getData(type)]));
+  });
+}
+
+async function pasteStructuredRow(locator, data) {
+  await locator.click();
+  return locator.evaluate((el, data) => {
+    const clipboardData = new DataTransfer();
+    for (const [type, value] of Object.entries(data)) clipboardData.setData(type, value);
+    const event = new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true });
+    el.dispatchEvent(event);
+    return event.defaultPrevented;
+  }, data);
+}
+
+test("structured row copies omit private notes and retain the same predecessor after reordering", async ({ page }) => {
+  const tasks = plan();
+  tasks[2].notes = "Hidden note for synthetic test";
+  tasks[3].notes = "Destination note";
+  await load(page, tasks);
+  const copied = await copyStructuredRow(page, "c");
+  expect(JSON.stringify(copied)).not.toContain(tasks[2].notes);
+  expect(JSON.parse(copied["application/x-project-scheduler-wbs"]).task).not.toHaveProperty("id");
+  await reorderBefore(page, "b", "a");
+  expect(await pasteStructuredRow(rowNumber(page, "d"), copied)).toBe(true);
+  await expectSavedDeps(page, [fsA]);
+  await expect(dependency(page)).toHaveValue("2FS");
+  const dest = await page.evaluate(() => JSON.parse(localStorage.pm_project).tasks.find(t => t.id === "d"));
+  expect(dest).toMatchObject({ name: "Task c", notes: "Destination note" });
+});
+
+test("a stale structured row leaves the whole target and dependency draft intact", async ({ page }) => {
+  await load(page, plan());
+  const copied = await copyStructuredRow(page, "c");
+  await rowNumber(page, "a").click();
+  await button(page, "Delete").first().click();
+  await button(page.getByRole("dialog"), "Delete").click();
+  await expect(rowNumber(page, "b")).toHaveText("1");
+  await invalidDraft(page, "99FS");
+  expect(await pasteStructuredRow(dependency(page), copied)).toBe(true);
+  await expect(page.getByText(/The copied references/)).toBeVisible();
+  await expect(dependency(page)).toHaveValue("99FS");
+  await expect(dependency(page)).toHaveAttribute("aria-invalid", "true");
+  await expect(cell(page, "d", "name")).toHaveValue("Task d");
+  await expectSavedDeps(page, []);
+  await button(page, "Undo").click();
+  await expect(rowNumber(page, "a")).toHaveText("1");
+});
+
 test("toolbar paste follows the copied predecessor after renumbering, including auto-scheduling and undo", async ({ page }) => {
   await load(page, plan());
   const source = cell(page, "c", "predecessors");

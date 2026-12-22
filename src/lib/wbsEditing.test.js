@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   taskCellText, taskCellPatch, taskRowText, taskRowPatch, copiedTaskRowPatch,
-  taskCellReference, copiedReferencePatch,
+  taskCellReference, copiedReferencePatch, taskRowSnapshot, copiedReferencesAvailable,
 } from "./wbsEditing.js";
 import { createAppTranslator } from "./i18n.js";
 
@@ -94,6 +94,62 @@ describe("WBSクリップボード変換", () => {
       name: "グループ",
       predecessors: [{ id: "p1", type: "FS", lag: 0 }],
     });
+  });
+});
+
+describe("行コピーの内容と参照", () => {
+  it("貼り付けに必要な値だけを独立して保存し、備考や繰り返しの個別情報を含めない", () => {
+    const source = task({
+      parentId: "g", notes: "非表示", occurrenceOverrides: { "2027-04-01": { progress: 80 } },
+      predecessors: [{ id: "p1", type: "FF", lag: -2, occurrenceDate: "2027-04-02", extra: "非表示" }],
+    });
+    const copy = taskRowSnapshot(source, context);
+    source.sprintIds.pop();
+    source.predecessors[0].lag = 7;
+    expect(copy).toEqual({
+      name: "実装", startDate: "2026-08-26", duration: 2.5, progress: 25, assigneeId: "r1",
+      sprintIds: ["s1", "s2"], predecessors: [{ id: "p1", type: "FF", lag: -2, occurrenceDate: "2027-04-02" }],
+    });
+    expect(Object.keys(taskRowSnapshot(source, { ...context, hasChildren: true })).sort()).toEqual(["name", "predecessors"]);
+  });
+
+  it("壊れた行データでは空の名前や割り当てで上書きしない", () => {
+    for (const source of [null, {}, task({ predecessors: [null] }), task({ sprintIds: "s1" })]) {
+      expect(copiedTaskRowPatch(source, task(), false)).toBeNull();
+    }
+    // 旧形式の行には構造情報や備考も含まれていた。貼り付ける列は同じ。
+    const legacy = copiedTaskRowPatch(task({ name: "", notes: "非表示" }), task(), false);
+    expect(legacy.name).toBe("");
+    expect(legacy).not.toHaveProperty("notes");
+  });
+
+  it("固定期日・柔軟な日付・繰り返しの進捗は表示上のコピー値を使う", () => {
+    const withDates = { ...context, schedule: new Map([["t1", { schedStart: "2027-01-12", progress: 43 }]]) };
+    const fixed = task({ milestone: true, milestoneMode: "fixed", fixedDate: "2027-01-10" });
+    expect(taskRowSnapshot(fixed, withDates)).toMatchObject({ milestone: true, milestoneMode: "fixed", fixedDate: "2027-01-10" });
+    const flexible = taskRowSnapshot({ ...fixed, milestoneMode: "flexible" }, withDates);
+    expect(flexible.startDate).toBe("2027-01-12");
+    expect(flexible).not.toHaveProperty("fixedDate");
+    expect(flexible).not.toHaveProperty("assigneeId");
+    const recurring = taskRowSnapshot(task({ recurrence: { frequency: "weekly" } }), withDates);
+    expect(recurring.progress).toBe(43);
+    expect(recurring).not.toHaveProperty("recurrence");
+  });
+
+  it("適用する列だけを照合し、削除された先行タスク・担当者・スプリント・特定回を検出する", () => {
+    const row = taskRowSnapshot(task(), context);
+    const target = task({ id: "dst" });
+    const patch = copiedTaskRowPatch(row, target, false);
+    expect(copiedReferencesAvailable(target, patch, context)).toBe(true);
+    for (const missing of [{ idToNo: {} }, { resources: [] }, { sprints: sprints.slice(0, 1) }]) {
+      expect(copiedReferencesAvailable(target, patch, { ...context, ...missing })).toBe(false);
+    }
+    const group = copiedTaskRowPatch(row, target, true);
+    expect(copiedReferencesAvailable(target, group, { ...context, resources: [], sprints: [] })).toBe(true);
+    patch.predecessors[0].occurrenceDate = "2027-04-01";
+    expect(copiedReferencesAvailable(target, patch, context)).toBe(false);
+    const schedule = new Map([["p1", { occurrences: [{ occurrenceDate: "2027-04-01" }] }]]);
+    expect(copiedReferencesAvailable(target, patch, { ...context, schedule })).toBe(true);
   });
 });
 

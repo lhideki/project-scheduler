@@ -69,19 +69,44 @@ export function taskCellReference(task, column) {
   return null;
 }
 
+// 行の内部形式も外部のクリップボードに渡るため、タスク全体は複製しない。
+// 備考や繰り返しの個別設定など、行貼り付けに使わない情報は含めない。
+export function taskRowSnapshot(task, context) {
+  const row = {
+    name: task.name || "",
+    predecessors: (task.predecessors || []).map(({ id, type, lag, occurrenceDate }) =>
+      ({ id, type, lag, ...(occurrenceDate ? { occurrenceDate } : {}) })),
+  };
+  if (context.hasChildren) return row;
+  row.startDate = taskCellText(task, "startDate", context);
+  row.progress = Number(taskCellText(task, "progress", context)) || 0;
+  row.sprintIds = [...(task.sprintIds || [])];
+  if (task.milestone) {
+    row.milestone = true;
+    row.milestoneMode = task.milestoneMode || "flexible";
+    if (row.milestoneMode === "fixed") row.fixedDate = row.startDate;
+  } else {
+    row.duration = task.duration;
+    row.assigneeId = task.assigneeId || null;
+  }
+  return row;
+}
+
+// 対象の行で実際に更新する列だけを照合する。特定回の識別には元の日付を使う。
+export function copiedReferencesAvailable(task, patch, { idToNo, resources, sprints, schedule }) {
+  if (patch.predecessors?.some(dep => dep.id === task.id || !Object.hasOwn(idToNo, dep.id) ||
+    (dep.occurrenceDate && !schedule?.get(dep.id)?.occurrences?.some(o => o.occurrenceDate === dep.occurrenceDate)))) return false;
+  if (patch.sprintIds?.some(id => !sprints.some(sp => sp.id === id))) return false;
+  return !patch.assigneeId || resources.some(r => r.id === patch.assigneeId);
+}
+
 /** 同じ列への貼り付け専用。参照が1つでも失われた場合はセル全体を変更しない。 */
-export function copiedReferencePatch(task, reference, { idToNo, resources, sprints, hasChildren, schedule }) {
-  if (reference.predecessors) {
-    if (reference.predecessors.some(dep => dep.id === task.id || !Object.hasOwn(idToNo, dep.id) ||
-      (dep.occurrenceDate && !schedule?.get(dep.id)?.occurrences?.some(o => o.occurrenceDate === dep.occurrenceDate)))) return null;
-    return { predecessors: reference.predecessors.map(dep => ({ ...dep })) };
-  }
-  if (hasChildren) return null;
-  if (reference.sprintIds) {
-    if (reference.sprintIds.some(id => !sprints.some(sp => sp.id === id))) return null;
-    return { sprintIds: [...reference.sprintIds] };
-  }
-  if (task.milestone || (reference.assigneeId && !resources.some(r => r.id === reference.assigneeId))) return null;
+export function copiedReferencePatch(task, reference, context) {
+  if (!copiedReferencesAvailable(task, reference, context)) return null;
+  if (reference.predecessors) return { predecessors: reference.predecessors.map(dep => ({ ...dep })) };
+  if (context.hasChildren) return null;
+  if (reference.sprintIds) return { sprintIds: [...reference.sprintIds] };
+  if (task.milestone) return null;
   return { assigneeId: reference.assigneeId };
 }
 
@@ -170,6 +195,9 @@ export function taskRowPatch(task, text, context) {
 
 /** アプリ内の行コピーでは型を保ったまま貼り付け、ID・階層・行順などの構造情報は変更しない。 */
 export function copiedTaskRowPatch(source, target, targetHasChildren, sourceHasChildren = false) {
+  if (typeof source?.name !== "string") return null;
+  if (source.predecessors != null && (!Array.isArray(source.predecessors) || source.predecessors.some(dep => !dep?.id))) return null;
+  if (source.sprintIds != null && !Array.isArray(source.sprintIds)) return null;
   const patch = {
     name: source.name || "",
     predecessors: (source.predecessors || []).filter(dep => dep.id !== target.id).map(dep => ({ ...dep })),
