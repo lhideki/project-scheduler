@@ -49,7 +49,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   collapsed, setCollapsed, dayWidth, setDayWidth, requestConfirm,
   colWidths, setColWidths,
   versions, baselineVersionId, setBaselineVersionId,
-  autoScheduleHighlightIds, taskContextRevision, projectRevision,
+  autoScheduleHighlightIds, taskContextRevision, projectRevision, clipboard, setClipboard,
   dependencyIssuesByTask,
   revealTaskRequest,
   onRevealTaskHandled,
@@ -302,13 +302,6 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   const rowInputRefs = useRef(new Map());
   const cellRefs = useRef(new Map());
   const activeSelectionRef = useRef(null); // { kind: "cell", taskId, column } | { kind: "row", taskId }
-  const clipboardRef = useRef(null); // アプリ内コピー時は型付きデータも保持する
-  const [hasClipboard, setHasClipboard] = useState(false);
-  useEffect(() => {
-    // 同じIDを持つ別の計画にも、前の計画の参照を持ち込まない。
-    clipboardRef.current = null;
-    setHasClipboard(false);
-  }, [projectRevision]);
   const bgSvgRef = useRef(null);
   const barsSvgRef = useRef(null);
   const pendingFocusIdRef = useRef(null);
@@ -569,19 +562,41 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     return target?.tagName === "INPUT" && typeof target.selectionStart === "number" &&
       target.selectionStart !== target.selectionEnd;
   }
+  function writeClipboardData(data, payload) {
+    data.setData("text/plain", payload.text);
+    // 参照の実体はメモリ内だけに置き、ブラウザにはコピーの識別子を渡す。
+    const { reference, ...publicPayload } = payload;
+    try {
+      data.setData(WBS_CLIPBOARD_TYPE, JSON.stringify(publicPayload));
+      return Array.from(data.types).includes(WBS_CLIPBOARD_TYPE);
+    } catch { return false; }
+  }
+  function notifyCopied(payload, typed) {
+    if (payload.reference && !typed) onNotify?.(tr("wbs.toast.referenceTextOnly"));
+    else onNotify?.(payload.kind === "row" ? tr("wbs.toast.rowCopied") : tr("wbs.toast.cellCopied"));
+  }
   function handleClipboardCopy(e) {
     // 入力欄内で文字列を部分選択している場合は、ブラウザ標準のテキストコピーを優先する。
     if (hasSelectedInputText(e.target)) return;
     const payload = makeClipboardPayload(currentClipboardSelection());
     if (!payload || !e.clipboardData) return;
     e.preventDefault();
-    clipboardRef.current = payload;
-    setHasClipboard(true);
-    e.clipboardData.setData("text/plain", payload.text);
-    // 参照の実体はメモリ内だけに置き、ブラウザにはコピーの識別子を渡す。
-    const { reference, ...publicPayload } = payload;
-    try { e.clipboardData.setData(WBS_CLIPBOARD_TYPE, JSON.stringify(publicPayload)); } catch (err) { /* text/plainのみで継続 */ }
-    onNotify?.(payload.kind === "row" ? tr("wbs.toast.rowCopied") : tr("wbs.toast.cellCopied"));
+    setClipboard(payload);
+    notifyCopied(payload, writeClipboardData(e.clipboardData, payload));
+  }
+  // ClipboardItem の web custom format は貼り付けイベントの独自形式と互換でない。
+  // 参照セルだけ、ボタン操作中の copy イベントに Ctrl+C と同じ形式を書き込む。
+  function copyReference(payload) {
+    let typed = false;
+    function onCopy(event) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.clipboardData) typed = writeClipboardData(event.clipboardData, payload);
+    }
+    document.addEventListener("copy", onCopy, true);
+    try { return document.execCommand("copy") && typed; }
+    catch { return false; }
+    finally { document.removeEventListener("copy", onCopy, true); }
   }
   function payloadFromPasteEvent(e) {
     const custom = e.clipboardData?.getData(WBS_CLIPBOARD_TYPE);
@@ -589,11 +604,11 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
       try { return JSON.parse(custom); } catch (err) { /* text/plainへフォールバック */ }
     }
     const text = e.clipboardData?.getData("text/plain") ?? "";
-    if (clipboardRef.current?.text === text && !clipboardRef.current.reference) return clipboardRef.current;
+    if (clipboard?.text === text && !clipboard.reference) return clipboard;
     return { kind: "text", text };
   }
   function resolveReference(payload, target) {
-    const copied = clipboardRef.current;
+    const copied = clipboard;
     const patch = copied?.reference && copied.copyId === payload.copyId && copied.column === payload.column
       ? copiedReferencePatch(target, copied.reference, clipboardContextFor(target.id))
       : null;
@@ -672,18 +687,18 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   async function copySelection() {
     const payload = makeClipboardPayload(currentClipboardSelection());
     if (!payload) return;
-    clipboardRef.current = payload;
-    setHasClipboard(true);
+    setClipboard(payload);
     try {
-      await copyTextToClipboard(payload.text);
-      onNotify?.(payload.kind === "row" ? tr("wbs.toast.rowCopied") : tr("wbs.toast.cellCopied"));
+      const typed = payload.reference && copyReference(payload);
+      if (!typed) await copyTextToClipboard(payload.text);
+      notifyCopied(payload, typed);
     } catch (err) {
       onNotify?.(tr("toast.copyFailed"));
     }
   }
   function pasteSelection() {
-    if (!clipboardRef.current) return;
-    applyClipboardPayload(clipboardRef.current, currentClipboardSelection());
+    if (!clipboard) return;
+    applyClipboardPayload(clipboard, currentClipboardSelection());
   }
   // ドラッグ&ドロップによる行の入れ替え。order/parentId のみを変更し、predecessors（依存関係）は
   // タスクIDで参照されているため一切変更しない＝どの位置に移動しても依存関係は自動的に維持される。
@@ -1072,7 +1087,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
         <IconBtn icon={Info} label={tr("wbs.toolbar.details")} onClick={() => selectedId && setDetailId(selectedId)} small disabled={!selectedId} iconOnly />
         <div className="w-px h-5 bg-slate-200 mx-1" />
         <IconBtn icon={Copy} label={tr("wbs.toolbar.copy")} onClick={copySelection} small disabled={!selectedId} iconOnly />
-        <IconBtn icon={ClipboardPaste} label={tr("wbs.toolbar.paste")} onClick={pasteSelection} small disabled={!selectedId || !hasClipboard} iconOnly />
+        <IconBtn icon={ClipboardPaste} label={tr("wbs.toolbar.paste")} onClick={pasteSelection} small disabled={!selectedId || !clipboard} iconOnly />
         <div className="w-px h-5 bg-slate-200 mx-1" />
         <IconBtn icon={Undo2} label={tr("wbs.toolbar.undo")} onClick={onUndo} small disabled={!canUndo} iconOnly />
         <IconBtn icon={Redo2} label={tr("wbs.toolbar.redo")} onClick={onRedo} small disabled={!canRedo} iconOnly />
