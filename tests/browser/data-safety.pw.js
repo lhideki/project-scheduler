@@ -94,6 +94,24 @@ test("startup alone never forces a write or warning, but the first edit is guard
   expect((await readStored(page)).project.tasks[0].name).toBe("First edit");
 });
 
+test("a previous export timer cannot dismiss a new PNG alert", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-10-05T12:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-10-05T12:01:00Z"));
+  await boot(page);
+  await exportJSON(page);
+  await expect(page.getByText("Exported the project to a JSON file", { exact: true })).toBeVisible();
+  await page.clock.fastForward(2500);
+  await page.setViewportSize({ width: 768, height: 800 });
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Copy as PNG (visible area)" }).click();
+  const warning = page.getByRole("alert").filter({ hasText: "divider to the left" });
+  await expect(warning).toBeInViewport();
+  await page.clock.fastForward(200); // Cross the original notification's timeout.
+  await expect(warning).toBeVisible();
+  await page.clock.fastForward(5000);
+  await expect(warning).toBeHidden();
+});
+
 test("immediate reload preserves a pending task edit and a newly saved version in native storage", async ({ page }) => {
   await page.addInitScript(data => {
     if (localStorage.getItem("pm_project") !== null) return;

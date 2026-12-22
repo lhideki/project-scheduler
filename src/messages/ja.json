@@ -91,6 +91,9 @@
   },
   "pngErrors": {
     "gantt-dom-missing": "ガント画面のDOM構造を取得できませんでした",
+    "gantt-too-narrow": "画面を広げるか仕切りを左へ動かして、ガントチャートを表示してからやり直してください。",
+    "gantt-no-rows": "タスクの行が見える位置まで上にスクロールしてからやり直してください。",
+    "gantt-too-short": "ガントチャートの作業行が見えるように画面を縦に広げてからやり直してください。",
     "svg-image-failed": "ガント画面のSVG画像化に失敗しました",
     "png-encode-failed": "PNGの生成に失敗しました"
   },
