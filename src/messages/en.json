@@ -220,6 +220,7 @@
       "rowCopied": "Copied the row to the clipboard",
       "cellCopied": "Copied the cell to the clipboard",
       "nothingToPaste": "Nothing to paste",
+      "referenceTextOnly": "Only text was copied to the system clipboard. Use the Paste button to keep the original references.",
       "referenceUnavailable": "The copied references can’t be used here. Nothing was pasted. Check the source and destination.",
       "pastedPartially": "Pasted, skipping incompatible cells",
       "rowPasted": "Pasted the row",

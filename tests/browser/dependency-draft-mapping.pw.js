@@ -172,6 +172,65 @@ test("toolbar paste follows the copied predecessor after renumbering, including 
   await expectSavedDeps(page, [fsA]);
 });
 
+for (const source of ["toolbar", "keyboard then Resources"]) {
+  test(`native paste keeps the copied predecessor after renumbering via ${source}`, async ({ page, context }, testInfo) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await load(page, plan());
+    const input = cell(page, "c", "predecessors");
+    await input.click();
+    await input.press("End");
+    if (source === "toolbar") {
+      await button(page, "Copy").click();
+      await expect(page.getByText("Copied the cell to the clipboard", { exact: true })).toBeVisible();
+    } else {
+      await page.keyboard.press("Control+c");
+      await button(page, "Resources").click();
+      await button(page, "WBS / Gantt").click();
+    }
+    await reorderBefore(page, "b", "a");
+    await expect(input).toHaveValue("2FS");
+    await dependency(page).click();
+    await expect(button(page, "Paste")).toBeEnabled();
+    await page.evaluate(() => {
+      document.addEventListener("paste", event => {
+        window.__copied = {
+          text: event.clipboardData.getData("text/plain"),
+          cell: event.clipboardData.getData("application/x-project-scheduler-wbs"),
+        };
+      }, { capture: true, once: true });
+    });
+    await page.keyboard.press("Control+v");
+    await expect(dependency(page)).toHaveValue("2FS");
+    const copied = await page.evaluate(() => window.__copied);
+    expect(copied.text).toBe("1FS");
+    expect(JSON.parse(copied.cell)).toEqual({ kind: "cell", column: "predecessors", text: "1FS", copyId: expect.any(String) });
+    await dependency(page).press("Tab");
+    await button(page, "Run auto-scheduling").click();
+    await expect(cell(page, "d", "startDate")).toHaveValue("2027-04-12");
+    await expectSavedDeps(page, [fsA]);
+    await testInfo.attach("native-reference-paste.png", { body: await page.screenshot(), contentType: "image/png" });
+  });
+}
+
+test("a plain-text-only clipboard explains how to keep the reference and leaves native editing intact", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await load(page, plan());
+  await page.evaluate(() => { document.execCommand = () => false; });
+  await cell(page, "c", "predecessors").click();
+  await button(page, "Copy").click();
+  await expect(page.getByText(/Only text was copied/)).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("1FS");
+  await reorderBefore(page, "b", "a");
+  await dependency(page).click();
+  await button(page, "Paste").click();
+  await expectSavedDeps(page, [fsA]);
+  await dependency(page).selectText();
+  await page.keyboard.press("Control+v");
+  await expect(dependency(page)).toHaveValue("1FS");
+  await dependency(page).press("Tab");
+  await expectSavedDeps(page, [{ ...fsA, id: "b" }]);
+});
+
 test("a copied dependency with a deleted predecessor cannot pick up its old number or clear the destination", async ({ page }) => {
   const tasks = plan();
   const original = [{ id: "b", type: "SS", lag: 1 }];
@@ -253,6 +312,7 @@ test("importing another project with identical task IDs clears the old reference
   await cell(page, "c", "predecessors").click();
   await button(page, "Copy").click();
   await expect(button(page, "Paste")).toBeEnabled();
+  await button(page, "Resources").click();
   const replacement = plan();
   replacement[0].name = "New project";
   await page.locator('input[type="file"][aria-label="Import"]').setInputFiles({
@@ -262,9 +322,13 @@ test("importing another project with identical task IDs clears the old reference
     })),
   });
   await button(page.getByRole("dialog"), "Import").click();
+  await button(page, "WBS / Gantt").click();
   await expect(cell(page, "a", "name")).toHaveValue("New project");
   await dependency(page).click();
   await expect(button(page, "Paste")).toBeDisabled();
+  await page.keyboard.press("Control+v");
+  await expect(page.getByText(/The copied references/)).toBeVisible();
+  await expect(dependency(page)).toHaveValue("");
   await expectSavedDeps(page, []);
 });
 
