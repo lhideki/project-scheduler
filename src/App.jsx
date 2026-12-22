@@ -207,7 +207,7 @@ export default function App() {
   const fileInputRef = useRef(null);
   const linkedFileInputRef = useRef(null);
   const ganttViewRef = useRef(null);
-  const linkedFileHandleRef = useRef(null);
+  const linkedFileRef = useRef(null);
   const [linkedProjectState, setLinkedProjectState] = useState(() => (
     linkedProjectKey
       ? { status: "loading", fileName: null, lastModified: null, persistent: false, message: null }
@@ -289,7 +289,16 @@ export default function App() {
     });
   }
 
-  async function parseLinkedProjectFile(fileInfo, persistent) {
+  async function loadLinkedProjectFile(source, persistent) {
+    let fileInfo;
+    try {
+      fileInfo = await readLinkedProjectFile(source);
+    } catch {
+      setLinkedProjectState(prev => ({
+        ...(prev || {}), status: "error", persistent, message: "readFailed",
+      }));
+      return false;
+    }
     try {
       const { data, issues } = prepareProjectImport(JSON.parse(fileInfo.text), [], { mergeVersions: false });
       applyLinkedProject(data, fileInfo, persistent);
@@ -308,28 +317,31 @@ export default function App() {
     }
   }
 
-  async function loadLinkedProjectHandle(handle, { requestPermission = false } = {}) {
+  async function loadLinkedProjectHandle(handle, { requestPermission = false, remember = false } = {}) {
     let permission = await queryLinkedFilePermission(handle);
     if (permission !== "granted" && requestPermission) {
       permission = await requestLinkedFilePermission(handle);
     }
     if (permission !== "granted") {
+      // Retry this exact selection, even if another file is still associated with the key.
+      linkedFileRef.current = { handle, remember };
       setLinkedProjectState(prev => ({
-        ...(prev || {}), status: "permission-required", persistent: true, message: null,
+        ...(prev || {}), status: "permission-required", fileName: handle.name, persistent: true, message: null,
       }));
       return false;
     }
-    try {
-      const fileInfo = await readLinkedProjectFile(handle);
-      const loadedFromFile = await parseLinkedProjectFile(fileInfo, true);
-      if (loadedFromFile) linkedFileHandleRef.current = handle;
-      return loadedFromFile;
-    } catch (e) {
-      setLinkedProjectState(prev => ({
-        ...(prev || {}), status: "error", persistent: true, message: "readFailed",
-      }));
-      return false;
+    if (!await loadLinkedProjectFile(handle, true)) return false;
+    linkedFileRef.current = { handle };
+    // Keep the previous association until the new file has passed validation.
+    if (remember) {
+      try {
+        await saveLinkedFileHandle(linkedProjectKey, handle);
+      } catch {
+        setLinkedProjectState(prev => ({ ...(prev || {}), persistent: false }));
+        showToast(t("toast.linkSaveFailed"));
+      }
     }
+    return true;
   }
 
   // 初回ロード。schedule queryがある場合はローカル保存より関連付け済みJSONを優先する。
@@ -344,7 +356,6 @@ export default function App() {
       if (linkedProjectKey) {
         const handle = await getLinkedFileHandle(linkedProjectKey);
         if (handle) {
-          linkedFileHandleRef.current = handle;
           await loadLinkedProjectHandle(handle);
         } else {
           setLinkedProjectState({
@@ -477,14 +488,7 @@ export default function App() {
       const handle = await pickLinkedProjectFile();
       if (!handle) return;
       setLinkedProjectState(prev => ({ ...(prev || {}), status: "loading", message: null }));
-      const loadedFromFile = await loadLinkedProjectHandle(handle);
-      if (!loadedFromFile) return;
-      try {
-        await saveLinkedFileHandle(linkedProjectKey, handle);
-      } catch (e) {
-        setLinkedProjectState(prev => ({ ...(prev || {}), persistent: false }));
-        showToast(t("toast.linkSaveFailed"));
-      }
+      await loadLinkedProjectHandle(handle, { remember: true });
     } catch (e) {
       if (e?.name === "AbortError") return;
       setLinkedProjectState(prev => ({
@@ -494,13 +498,13 @@ export default function App() {
   }
 
   async function reloadLinkedProject() {
-    const handle = linkedFileHandleRef.current || await getLinkedFileHandle(linkedProjectKey);
+    const { handle, remember } = linkedFileRef.current || {};
     if (!handle) {
       await selectLinkedProjectFile();
       return;
     }
     setLinkedProjectState(prev => ({ ...(prev || {}), status: "loading", message: null }));
-    const loadedFromFile = await loadLinkedProjectHandle(handle, { requestPermission: true });
+    const loadedFromFile = await loadLinkedProjectHandle(handle, { requestPermission: true, remember });
     if (loadedFromFile) showToast(t("toast.linkedReloaded"));
   }
 
@@ -509,12 +513,8 @@ export default function App() {
     e.target.value = "";
     if (!file) return;
     setLinkedProjectState(prev => ({ ...(prev || {}), status: "loading", message: null }));
-    linkedFileHandleRef.current = null;
-    await parseLinkedProjectFile({
-      name: file.name,
-      lastModified: file.lastModified,
-      text: await file.text(),
-    }, false);
+    linkedFileRef.current = null;
+    await loadLinkedProjectFile(file, false);
   }
 
   // 通常表示時（cpm useMemo）は手入力済みの開始日を固定の起点として扱い、依存関係による
@@ -847,7 +847,7 @@ export default function App() {
                 <span>{t("linked.selectionRequired")}</span>
               )}
               {linkedProjectState.status === "permission-required" && (
-                <span>{t("linked.permissionRequired")}</span>
+                <span className="wrap-anywhere">{t("linked.permissionRequired", { fileName: linkedProjectState.fileName })}</span>
               )}
               {linkedProjectState.status === "error" && (
                 <span className="text-red-700">
@@ -875,7 +875,16 @@ export default function App() {
                 : ""}
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-col sm:flex-row items-center gap-2 shrink-0">
+            {linkedProjectState.status === "permission-required" && (
+              <button
+                type="button"
+                onClick={selectLinkedProjectFile}
+                className="px-2.5 py-1 rounded-md border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-100"
+              >
+                {t("linked.selectOther")}
+              </button>
+            )}
             {linkedProjectState.status === "loaded" && linkedProjectState.persistent && (
               <button
                 type="button"

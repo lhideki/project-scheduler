@@ -4342,7 +4342,7 @@ var ja_default = {
     fileInputLabel: "\u9023\u643AJSON\u30D5\u30A1\u30A4\u30EB",
     loading: "\u9023\u643AJSON\u3092\u78BA\u8A8D\u3057\u3066\u3044\u307E\u3059...",
     selectionRequired: "query\u3067\u6307\u5B9A\u3055\u308C\u305FJSON\u3092\u521D\u56DE\u3060\u3051\u9078\u629E\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
-    permissionRequired: "\u95A2\u9023\u4ED8\u3051\u6E08\u307FJSON\u3078\u306E\u30A2\u30AF\u30BB\u30B9\u3092\u518D\u8A31\u53EF\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+    permissionRequired: "\u300C{fileName}\u300D\u306E\u8AAD\u307F\u53D6\u308A\u3092\u8A31\u53EF\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
     error: "\u9023\u643AJSON\u3092\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093\u3067\u3057\u305F: {message}",
     errors: {
       invalidFormat: "\u30D5\u30A1\u30A4\u30EB\u5F62\u5F0F\u304C\u6B63\u3057\u304F\u3042\u308A\u307E\u305B\u3093",
@@ -4951,7 +4951,7 @@ var en_default = {
     fileInputLabel: "Linked JSON file",
     loading: "Checking the linked JSON...",
     selectionRequired: "Select the JSON specified in the query (only the first time).",
-    permissionRequired: "Allow access to the linked JSON again.",
+    permissionRequired: "Allow read access to {fileName}.",
     error: "Could not load the linked JSON: {message}",
     errors: {
       invalidFormat: "The file format is invalid",

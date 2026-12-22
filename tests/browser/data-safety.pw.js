@@ -269,6 +269,37 @@ test("linked JSON validates before replacement and never writes the local plan",
   expect(await page.evaluate(() => window.__writes)).toEqual([]);
 });
 
+test("a linked file read failure keeps the edit and lets the user select the same file again", async ({ page }) => {
+  await boot(page, fixture(), { linked: true });
+  const before = await readStored(page);
+  const select = async (button, name, project) => {
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: button, exact: true }).click();
+    await (await chooser).setFiles({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(project)) });
+  };
+  await select("Select JSON", "first.json", fixture());
+  const task = page.locator('[data-wbs-cell="design:name"]');
+  await task.fill("Keep this edit");
+  await page.evaluate(() => {
+    const read = File.prototype.text;
+    File.prototype.text = async function () {
+      File.prototype.text = read;
+      throw new DOMException("Simulated offline file", "NotReadableError");
+    };
+  });
+  const replacement = { ...fixture(), projectName: "Reconnected" };
+  await select("Select another JSON", "other.json", replacement);
+  await expect(page.getByText("Could not load the linked JSON: The linked file could not be read")).toBeVisible();
+  await expect(task).toHaveValue("Keep this edit");
+  await page.getByRole("combobox", { name: "Display language" }).selectOption("ja");
+  await expect(page.getByText("連携JSONを読み込めませんでした: 関連付けたファイルを読み込めません")).toBeVisible();
+  await select("JSONを選び直す", "other.json", replacement);
+  await expect(page.getByTestId("project-name")).toHaveText("Reconnected");
+  await expect(task).toHaveValue("Design");
+  expect(await readStored(page)).toEqual(before);
+  expect(await page.evaluate(() => window.__writes)).toEqual([]);
+});
+
 test("embedded HTML validates data and remains isolated from local storage", async ({ page }) => {
   const html = await readFile("project_scheduler.html", "utf8");
   const embedded = project => html.replace("</head>", `<script id="project-scheduler-embedded" type="application/json">${JSON.stringify(project).replace(/</g, "\\u003c")}</script></head>`);
