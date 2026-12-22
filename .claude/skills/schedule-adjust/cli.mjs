@@ -4741,6 +4741,14 @@ var ja_default = {
     replaceUnreadable: "\u8AAD\u307F\u8FBC\u3081\u306A\u304B\u3063\u305F\u30D6\u30E9\u30A6\u30B6\u306E\u4FDD\u5B58\u30C7\u30FC\u30BF\u3092\u3001\u73FE\u5728\u753B\u9762\u306B\u8868\u793A\u3057\u3066\u3044\u308B\u8A08\u753B\u3067\u4E0A\u66F8\u304D\u3057\u307E\u3059\u304B\uFF1F\u91CD\u8981\u306A\u30C7\u30FC\u30BF\u306F\u5148\u306B\u9000\u907F\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
     loading: "\u4FDD\u5B58\u6E08\u307F\u306E\u8A08\u753B\u3092\u8AAD\u307F\u8FBC\u307F\u4E2D\u2026"
   },
+  exportProblem: {
+    json: "\u3053\u306E\u9000\u907F\u7528JSON\u3092\u8AAD\u307F\u8FBC\u3080\u306B\u306F\u4FEE\u6B63\u304C\u5FC5\u8981\u3067\u3059",
+    html: "\u5171\u6709\u7528HTML\u3092\u4F5C\u6210\u3067\u304D\u307E\u305B\u3093",
+    repair: "\u4EE5\u4E0B\u306E\u9805\u76EE\u3092\u4FEE\u6B63\u3057\u3001\u518D\u5EA6\u66F8\u304D\u51FA\u3057\u3066\u304F\u3060\u3055\u3044\u3002\u7DE8\u96C6\u4E2D\u306E\u8A08\u753B\u3068\u5C65\u6B74\u306F\u753B\u9762\u306B\u6B8B\u3063\u3066\u3044\u307E\u3059\u3002",
+    history: "\u4FDD\u5B58\u3057\u305F\u30D0\u30FC\u30B8\u30E7\u30F3\u306B\u4FEE\u6B63\u304C\u5FC5\u8981\u306A\u9805\u76EE\u304C\u3042\u308A\u307E\u3059\u3002\u753B\u9762\u306E\u5C65\u6B74\u3092\u3059\u3079\u3066\u6B8B\u3057\u305F\u307E\u307E\u3001\u73FE\u5728\u306E\u8A08\u753B\u3060\u3051\u3092\u5225\u30D5\u30A1\u30A4\u30EB\u306B\u66F8\u304D\u51FA\u305B\u307E\u3059\u3002",
+    jsonCurrent: "\u5C65\u6B74\u306A\u3057\u3067JSON\u3092\u66F8\u304D\u51FA\u3059",
+    htmlCurrent: "\u5C65\u6B74\u306A\u3057\u3067HTML\u3092\u66F8\u304D\u51FA\u3059"
+  },
   importResult: {
     syntax: "JSON\u306E\u69CB\u6587\u304C\u6B63\u3057\u304F\u3042\u308A\u307E\u305B\u3093",
     invalid: "\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u306E\u5185\u5BB9\u306B\u4E0D\u6B63\u306A\u9805\u76EE\u304C\u3042\u308A\u307E\u3059",
@@ -5341,6 +5349,14 @@ var en_default = {
     retry: "Retry saving",
     replaceUnreadable: "Replace the unreadable browser data with the plan currently on screen? Export any important data before continuing.",
     loading: "Loading saved project\u2026"
+  },
+  exportProblem: {
+    json: "This JSON backup needs corrections before import",
+    html: "Could not create a shareable HTML file",
+    repair: "Correct the fields below and export again. Your edits and version history are still on this screen.",
+    history: "The current plan is valid, but a saved version needs corrections. You can export a separate copy of the current plan. All versions will stay on this screen.",
+    jsonCurrent: "Export JSON without version history",
+    htmlCurrent: "Export HTML without version history"
   },
   importResult: {
     syntax: "The file is not valid JSON",

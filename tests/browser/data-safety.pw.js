@@ -383,6 +383,73 @@ test("a cleared calendar date survives save and reload with its raw version snap
   expect((await readStored(page)).project.calendarExceptions[0].date).toBe("2026-10-08");
 });
 
+test("incomplete calendar edits remain in the JSON backup and stop a broken HTML export", async ({ page }) => {
+  await boot(page);
+  await saved(page);
+  await page.getByRole("button", { name: /^Calendar/ }).click();
+  const date = page.locator('input[type="date"]');
+  await date.fill("");
+  await saved(page);
+  const json = await exportJSON(page);
+  expect(json.calendarExceptions[0].date).toBe("");
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("This JSON backup needs corrections before import");
+  await expect(alert).toContainText("calendarExceptions[0].date");
+  await expect(alert.getByRole("button", { name: /without version history/ })).toHaveCount(0);
+  const downloads = [];
+  page.on("download", file => downloads.push(file.suggestedFilename()));
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Export shareable HTML" }).click();
+  await expect(alert).toContainText("Could not create a shareable HTML file");
+  await page.getByRole("combobox", { name: "Display language" }).selectOption("ja");
+  await expect(alert).toContainText("共有用HTMLを作成できません");
+  await date.fill("2026-10-08");
+  await expect(page.getByTestId("save-status")).toHaveText("このブラウザに保存済み");
+  await expect(alert).toHaveCount(0);
+  expect(downloads).toEqual([]);
+});
+
+test("a draft in version history offers an explicit, reopenable current plan without changing the backup", async ({ page, context }) => {
+  await boot(page);
+  await saved(page);
+  await page.getByRole("button", { name: /^Calendar/ }).click();
+  await page.locator('input[type="date"]').fill("");
+  await page.getByRole("button", { name: /^Versions/ }).click();
+  await page.getByRole("textbox", { name: "Version name", exact: true }).fill("Draft");
+  await page.getByRole("button", { name: "Save current schedule", exact: true }).click();
+  await page.getByRole("button", { name: /^Calendar/ }).click();
+  await page.locator('input[type="date"]').fill("2026-10-08");
+  await saved(page);
+  const before = await readStored(page);
+  const backup = await exportJSON(page);
+  expect(backup.versions).toHaveLength(2);
+  expect(backup.versions[0].rawCalendarExceptions[0].date).toBe("");
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("versions[0].rawCalendarExceptions[0].date");
+  async function currentOnly(format) {
+    const event = page.waitForEvent("download");
+    await alert.getByRole("button", { name: "Export " + format + " without version history" }).click();
+    const file = await event;
+    expect(file.suggestedFilename()).toContain("-current_");
+    return readFile(await file.path(), "utf8");
+  }
+  const current = JSON.parse(await currentOnly("JSON"));
+  expect(stripped(current)).toEqual({ ...stripped(backup), versions: [] });
+  await upload(page, current);
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Export shareable HTML" }).click();
+  const html = await currentOnly("HTML");
+  const viewer = await context.newPage();
+  await viewer.route("**/current-only.html", route => route.fulfill({ contentType: "text/html", body: html }));
+  await viewer.goto("/current-only.html");
+  await expect(viewer.locator('[data-wbs-cell="design:name"]')).toHaveValue("Design");
+  await expect(viewer.getByRole("alert")).toHaveCount(0);
+  await viewer.close();
+  expect(await readStored(page)).toEqual(before);
+  expect(stripped(await exportJSON(page))).toEqual(stripped(backup));
+});
+
 async function openLocalTabs(page, context) {
   await page.addInitScript(data => {
     if (localStorage.getItem("pm_project") !== null) return;
