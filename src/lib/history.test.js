@@ -2,6 +2,71 @@ import { describe, it, expect } from "vitest";
 import { createTaskHistory, taskHistoryReducer, TASK_HISTORY_LIMIT, canUndoTasks, canRedoTasks } from "./history.js";
 
 describe("taskHistoryReducer", () => {
+  it("clears deleted assignments across Undo/Redo without mutating saved snapshots", () => {
+    const a = { id: "a", name: "Before", assigneeId: "same", sprintIds: ["keep", "same"] };
+    const b = { id: "b", assigneeId: "keep", sprintIds: ["keep"] };
+    const original = [a, b];
+    let state = createTaskHistory(original);
+    const apply = action => { state = taskHistoryReducer(state, action); };
+    apply({ type: "edit", key: "a:name", value: [{ ...a, name: "After" }, b] });
+    apply({ type: "set", value: [{ ...a, name: "After" }, { ...b, duration: 3 }] });
+    apply({ type: "undo" });
+    apply({ type: "remove-resource", id: "same" });
+    expect(state.present[0]).toMatchObject({ name: "After", assigneeId: null, sprintIds: ["keep", "same"] });
+    apply({ type: "remove-sprint", id: "same" });
+    expect(state.present[1]).toBe(b);
+    apply({ type: "undo" });
+    expect(state.present[0]).toEqual({ ...a, assigneeId: null, sprintIds: ["keep"] });
+    apply({ type: "redo" });
+    apply({ type: "redo" });
+    expect(state.present[0]).toEqual({ ...a, name: "After", assigneeId: null, sprintIds: ["keep"] });
+    expect(state.present[1].duration).toBe(3);
+    expect(original[0]).toMatchObject({ assigneeId: "same", sprintIds: ["keep", "same"] });
+  });
+
+  it("skips history steps that would only restore a deleted assignment", () => {
+    const plain = { id: "a", assigneeId: null, sprintIds: [] };
+    const assigned = { ...plain, assigneeId: "r" };
+    let state = createTaskHistory([plain]);
+    const apply = action => { state = taskHistoryReducer(state, action); };
+    apply({ type: "set", value: [assigned] });
+    apply({ type: "set", value: [{ ...assigned, sprintIds: ["s"] }] });
+    apply({ type: "undo" });
+    apply({ type: "remove-resource", id: "r" });
+    expect(canUndoTasks(state)).toBe(false);
+    expect(canRedoTasks(state)).toBe(true);
+    apply({ type: "remove-sprint", id: "s" });
+    expect(state).toEqual(createTaskHistory([plain]));
+  });
+
+  it("does not resurrect a deletion from an open edit or a task absent from the current plan", () => {
+    const assigned = { id: "a", name: "Original", assigneeId: "r", sprintIds: ["s"] };
+    let state = createTaskHistory([assigned]);
+    const apply = action => { state = taskHistoryReducer(state, action); };
+    apply({ type: "edit", key: "a:name", value: [{ ...assigned, name: "Edited" }] });
+    apply({ type: "remove-resource", id: "r" });
+    apply({ type: "set", value: [] });
+    apply({ type: "remove-sprint", id: "s" });
+    apply({ type: "undo" });
+    expect(state.present).toEqual([{ ...assigned, name: "Edited", assigneeId: null, sprintIds: [] }]);
+    apply({ type: "undo" });
+    expect(state.present).toEqual([{ ...assigned, assigneeId: null, sprintIds: [] }]);
+  });
+
+  it.each([
+    ["remove-resource", { assigneeId: "old" }],
+    ["remove-sprint", { sprintIds: ["old"] }],
+    ["remove-sprint", { sprintId: "old" }],
+  ])("treats omitted and empty assignments alike after %s", (type, fields) => {
+    const original = [{ id: "a" }];
+    const assigned = taskHistoryReducer(createTaskHistory(original), { type: "set", value: [{ ...original[0], ...fields }] });
+    const removed = taskHistoryReducer(assigned, { type, id: "old" });
+    expect(canUndoTasks(removed)).toBe(false);
+    expect(canRedoTasks(removed)).toBe(false);
+    expect(removed.present[0]).not.toHaveProperty("sprintId");
+    expect(original).toEqual([{ id: "a" }]);
+  });
+
   it("配列形式と関数形式の更新をUndo/Redoできる", () => {
     const initial = [{ id: "t1", name: "A" }];
     let state = createTaskHistory(initial);
