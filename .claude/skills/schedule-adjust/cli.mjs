@@ -4515,6 +4515,7 @@ var ja_default = {
       rowCopied: "\u884C\u3092\u30AF\u30EA\u30C3\u30D7\u30DC\u30FC\u30C9\u306B\u30B3\u30D4\u30FC\u3057\u307E\u3057\u305F",
       cellCopied: "\u30BB\u30EB\u3092\u30AF\u30EA\u30C3\u30D7\u30DC\u30FC\u30C9\u306B\u30B3\u30D4\u30FC\u3057\u307E\u3057\u305F",
       nothingToPaste: "\u8CBC\u308A\u4ED8\u3051\u3067\u304D\u308B\u5024\u304C\u3042\u308A\u307E\u305B\u3093",
+      referenceUnavailable: "\u30B3\u30D4\u30FC\u3057\u305F\u53C2\u7167\u3092\u3053\u3053\u3067\u306F\u4F7F\u3048\u306A\u3044\u305F\u3081\u3001\u8CBC\u308A\u4ED8\u3051\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u30B3\u30D4\u30FC\u5143\u3068\u8CBC\u308A\u4ED8\u3051\u5148\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
       pastedPartially: "\u4E92\u63DB\u6027\u306E\u306A\u3044\u30BB\u30EB\u3092\u9664\u3044\u3066\u8CBC\u308A\u4ED8\u3051\u307E\u3057\u305F",
       rowPasted: "\u884C\u3092\u8CBC\u308A\u4ED8\u3051\u307E\u3057\u305F",
       cellPasted: "\u30BB\u30EB\u3092\u8CBC\u308A\u4ED8\u3051\u307E\u3057\u305F"
@@ -5124,6 +5125,7 @@ var en_default = {
       rowCopied: "Copied the row to the clipboard",
       cellCopied: "Copied the cell to the clipboard",
       nothingToPaste: "Nothing to paste",
+      referenceUnavailable: "The copied references can\u2019t be used here. Nothing was pasted. Check the source and destination.",
       pastedPartially: "Pasted, skipping incompatible cells",
       rowPasted: "Pasted the row",
       cellPasted: "Pasted the cell"
