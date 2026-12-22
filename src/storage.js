@@ -60,11 +60,63 @@ export function createProjectStorage() {
     return conflict;
   }
 
+  // Use one origin-wide Web Lock for both storage keys. Recheck the saved
+  // pair inside the lock, including after waiting for another tab to finish.
+  function withLock(action) {
+    const locks = window.navigator?.locks;
+    return locks?.request ? locks.request("project-scheduler:pm_project:pm_versions", action) : action();
+  }
+
+  function writePair(project, versions, edited) {
+    let written;
+    try {
+      // The storage event may arrive after a queued save or not at all.
+      // Keep this check and the native writes in the same synchronous turn.
+      const values = [JSON.stringify(project), JSON.stringify(versions)];
+      if (changed()) return "conflict";
+      // Deleting a version can free the space needed to save a longer plan.
+      // Write the smaller history first only when the plan is growing.
+      const freeSpaceFirst = values[0].length > (previous[0]?.length ?? 0)
+        && values[1].length < (previous[1]?.length ?? 0);
+      for (const i of freeSpaceFirst ? [1, 0] : [0, 1]) {
+        if (previous[i] === values[i]) continue;
+        const key = projectKeys[i];
+        window.localStorage.setItem(key, values[i]);
+        written = { key, index: i, original: previous[i] };
+        previous[i] = values[i];
+      }
+      return "saved";
+    } catch {
+      // A failed second write would mix two revisions of the saved pair.
+      // Restore the first key only if both values still match our own writes.
+      if (written) {
+        try {
+          if (changed()) return "conflict";
+          const { key, index, original } = written;
+          if (original === null) window.localStorage.removeItem(key);
+          else window.localStorage.setItem(key, original);
+          previous[index] = original;
+          written = null;
+        } catch {
+          // Storage can become inaccessible. Keep the partial state for
+          // conflict detection, notification and a later explicit retry.
+        }
+      }
+      return "failed";
+    } finally {
+      // Never share a plan, identifier or digest. Even a partial write can
+      // leave another editor stale, but opening an unchanged file must not.
+      if (edited && written) {
+        try { fileUpdates?.postMessage("changed"); } catch { /* Optional hint only. */ }
+      }
+    }
+  }
+
   return {
     async read() {
       if (!local) return Promise.all(projectKeys.map(storageRead));
       try {
-        previous = current();
+        previous = await withLock(current);
         return previous.map(value => value === null ? { status: "missing" } : { status: "loaded", value: JSON.parse(value) });
       } catch {
         return projectKeys.map(() => ({ status: "failed" }));
@@ -75,58 +127,24 @@ export function createProjectStorage() {
         const results = await Promise.all([storageSet("pm_project", project), storageSet("pm_versions", versions)]);
         return results.every(Boolean) ? "saved" : "failed";
       }
-      let written;
       try {
-        // The storage event may arrive after a queued save or not at all.
-        // Keep this check and the native writes in the same synchronous turn.
-        const values = [JSON.stringify(project), JSON.stringify(versions)];
-        if (changed()) return "conflict";
-        // Deleting a version can free the space needed to save a longer plan.
-        // Write the smaller history first only when the plan is growing.
-        const freeSpaceFirst = values[0].length > (previous[0]?.length ?? 0)
-          && values[1].length < (previous[1]?.length ?? 0);
-        for (const i of freeSpaceFirst ? [1, 0] : [0, 1]) {
-          if (previous[i] === values[i]) continue;
-          const key = projectKeys[i];
-          window.localStorage.setItem(key, values[i]);
-          written = { key, index: i, original: previous[i] };
-          previous[i] = values[i];
-        }
-        return "saved";
-      } catch {
-        // A failed second write would mix two revisions of the saved pair.
-        // Restore the first key only if both values still match our own writes.
-        if (written) {
-          try {
-            if (changed()) return "conflict";
-            const { key, index, original } = written;
-            if (original === null) window.localStorage.removeItem(key);
-            else window.localStorage.setItem(key, original);
-            previous[index] = original;
-            written = null;
-          } catch {
-            // Storage can become inaccessible. Keep the partial state for
-            // conflict detection, notification and a later explicit retry.
-          }
-        }
-        return "failed";
-      } finally {
-        // Never share a plan, identifier or digest. Even a partial write can
-        // leave another editor stale, but opening an unchanged file must not.
-        if (edited && written) {
-          try { fileUpdates?.postMessage("changed"); } catch { /* Optional hint only. */ }
-        }
-      }
+        return await withLock(() => writePair(project, versions, edited));
+      } catch { return "failed"; }
     },
     watch(onConflict) {
       if (!local) return;
       // A save can deliver separate storage events for the two keys or a
       // rollback. Check the pair on the next turn, never a single event value.
       // Every write still checks both keys synchronously before touching them.
+      let watching = true;
       let pending;
-      function checkSavedPair() {
+      async function checkSavedPair() {
         pending = undefined;
-        try { if (changed()) onConflict(); } catch { /* Report blocked reads on the next save. */ }
+        try {
+          await withLock(() => {
+            if (watching && changed()) onConflict();
+          });
+        } catch { /* Report blocked reads on the next save. */ }
       }
       function check(event) {
         if (event.key !== null && !projectKeys.includes(event.key)) return;
@@ -150,6 +168,7 @@ export function createProjectStorage() {
         }
       } catch { /* Some browsers disable channels for local files. */ }
       return () => {
+        watching = false;
         clearTimeout(pending);
         window.removeEventListener("storage", check);
         fileUpdates?.close();
