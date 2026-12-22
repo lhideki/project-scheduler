@@ -8,14 +8,14 @@ const cell = (page, id, column) => page.locator(`[data-wbs-cell="${id}:${column}
 const rowNumber = (page, id) => page.locator(`[data-wbs-row-id="${id}"]`);
 const dependency = page => cell(page, "d", "predecessors");
 
-async function load(page, tasks) {
-  await page.addInitScript(tasks => {
+async function load(page, tasks, extra = {}) {
+  await page.addInitScript(({ tasks, extra }) => {
     localStorage.setItem("pm_project", JSON.stringify({
-      tasks, resources: [], sprints: [], calendarExceptions: [], levelingOn: false,
+      tasks, resources: [], sprints: [], calendarExceptions: [], levelingOn: false, ...extra,
     }));
     localStorage.setItem("pm_versions", "[]");
     localStorage.setItem("pm_ui_locale", JSON.stringify("en"));
-  }, tasks);
+  }, { tasks, extra });
   await page.goto("/project_scheduler.html");
   await expect(dependency(page)).toBeVisible();
 }
@@ -142,4 +142,152 @@ test("unchanged WBS bindings preserve invalid drafts through unrelated edits, re
   await dependency(page).fill("1FS");
   await dependency(page).press("Tab");
   await expectSavedDeps(page, [{ id: "a", type: "FS", lag: 0 }]);
+});
+
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+const fsA = { id: "a", type: "FS", lag: 0 };
+const plan = () => [
+  task("a", 0, { startDate: "2027-04-01", duration: 7 }),
+  task("b", 1, { startDate: "2027-04-01", duration: 1 }),
+  task("c", 2, { startDate: "2027-04-01", predecessors: [fsA] }),
+  task("d", 3, { startDate: "2027-04-01" }),
+];
+
+test("toolbar paste follows the copied predecessor after renumbering, including auto-scheduling and undo", async ({ page }) => {
+  await load(page, plan());
+  const source = cell(page, "c", "predecessors");
+  await source.click();
+  await button(page, "Copy").click();
+  await reorderBefore(page, "b", "a");
+  await expect(source).toHaveValue("2FS");
+  await dependency(page).click();
+  await button(page, "Paste").click();
+  await expect(dependency(page)).toHaveValue("2FS");
+  await expectSavedDeps(page, [fsA]);
+  await button(page, "Undo").click();
+  await expectSavedDeps(page, []);
+  await button(page, "Redo").click();
+  await button(page, "Run auto-scheduling").click();
+  await expect(cell(page, "d", "startDate")).toHaveValue("2027-04-12");
+  await expectSavedDeps(page, [fsA]);
+});
+
+test("a copied dependency with a deleted predecessor cannot pick up its old number or clear the destination", async ({ page }) => {
+  const tasks = plan();
+  const original = [{ id: "b", type: "SS", lag: 1 }];
+  tasks[3].predecessors = original;
+  await load(page, tasks);
+  await cell(page, "c", "predecessors").click();
+  await button(page, "Copy").click();
+  await rowNumber(page, "a").click();
+  await button(page, "Delete").first().click();
+  await button(page.getByRole("dialog"), "Delete").click();
+  await expect(rowNumber(page, "b")).toHaveText("1");
+  await rowNumber(page, "d").click();
+  await button(page, "Paste").click();
+  await expect(page.getByText(/The copied references/)).toBeVisible();
+  await expectSavedDeps(page, original);
+  await button(page, "Undo").click();
+  await expect(rowNumber(page, "a")).toHaveText("1");
+});
+
+test("custom clipboard paste remaps only the copied reference and keeps the dependency draft editable", async ({ page }) => {
+  await load(page, plan());
+  const source = cell(page, "c", "predecessors");
+  await source.click();
+  const copied = await source.evaluate(el => {
+    const clipboardData = new DataTransfer();
+    el.dispatchEvent(new ClipboardEvent("copy", { bubbles: true, cancelable: true, clipboardData }));
+    return Object.fromEntries(clipboardData.types.map(type => [type, clipboardData.getData(type)]));
+  });
+  expect(copied["text/plain"]).toBe("1FS");
+  expect(JSON.parse(copied["application/x-project-scheduler-wbs"])).not.toHaveProperty("reference");
+  await reorderBefore(page, "b", "a");
+  // An ID-bearing cell must not merge with adjacent digits into another valid task number.
+  for (const [draft, key] of [["2", "End"], ["1FS", "Home"]]) {
+    await dependency(page).fill(draft);
+    await dependency(page).press(key);
+    await dependency(page).evaluate((el, copied) => {
+      const clipboardData = new DataTransfer();
+      for (const [type, value] of Object.entries(copied)) clipboardData.setData(type, value);
+      el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+    }, copied);
+    await expect(dependency(page)).toHaveValue(draft);
+  }
+  await dependency(page).fill("1SS, ");
+  await dependency(page).press("End");
+  // Plain text remains native even if identical to the last cell copied in the app.
+  expect(await dependency(page).evaluate(el => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "1FS");
+    return el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+  })).toBe(true);
+  await dependency(page).evaluate((el, copied) => {
+    const clipboardData = new DataTransfer();
+    for (const [type, value] of Object.entries(copied)) clipboardData.setData(type, value);
+    el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+  }, copied);
+  await expect(dependency(page)).toHaveValue("1SS, 2FS");
+  await expectSavedDeps(page, []);
+  await dependency(page).press("Tab");
+  await expectSavedDeps(page, [{ id: "b", type: "SS", lag: 0 }, fsA]);
+});
+
+test("a plain external paste onto a row does not reuse the last copied reference", async ({ page }) => {
+  await load(page, plan());
+  await cell(page, "c", "predecessors").click();
+  await button(page, "Copy").click();
+  await reorderBefore(page, "b", "a");
+  await rowNumber(page, "d").click();
+  await rowNumber(page, "d").evaluate(el => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "1FS");
+    el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+  });
+  await expectSavedDeps(page, []);
+  await expect(cell(page, "d", "name")).toHaveValue("1FS");
+});
+
+test("importing another project with identical task IDs clears the old reference clipboard", async ({ page }) => {
+  await load(page, plan());
+  await cell(page, "c", "predecessors").click();
+  await button(page, "Copy").click();
+  await expect(button(page, "Paste")).toBeEnabled();
+  const replacement = plan();
+  replacement[0].name = "New project";
+  await page.locator('input[type="file"][aria-label="Import"]').setInputFiles({
+    name: "replacement.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({
+      schemaVersion: 1, exportedAt: "2027-04-01T03:00:00.000Z", tasks: replacement, resources: [], sprints: [], versions: [],
+    })),
+  });
+  await button(page.getByRole("dialog"), "Import").click();
+  await expect(cell(page, "a", "name")).toHaveValue("New project");
+  await dependency(page).click();
+  await expect(button(page, "Paste")).toBeDisabled();
+  await expectSavedDeps(page, []);
+});
+
+test("same-name resources and sprints keep their copied IDs and sprint floor when pasted onto a row", async ({ page }) => {
+  const tasks = plan();
+  Object.assign(tasks[2], { assigneeId: "r2", sprintIds: ["s2"] });
+  await load(page, tasks, {
+    resources: ["r1", "r2"].map(id => ({ id, name: "Team", weeklyCapacity: 5, monthlyCapacity: 20 })),
+    sprints: [
+      { id: "s1", name: "Sprint", startDate: "2027-04-01", endDate: "2027-04-09", order: 1 },
+      { id: "s2", name: "Sprint", startDate: "2027-04-12", endDate: "2027-04-16", order: 2 },
+    ],
+  });
+  for (const column of ["assignee", "sprint"]) {
+    await cell(page, "c", column).focus();
+    await button(page, "Copy").click();
+    await rowNumber(page, "d").click();
+    await button(page, "Paste").click();
+  }
+  await button(page, "Run auto-scheduling").click();
+  await expect(cell(page, "d", "assignee")).toHaveValue("r2");
+  await expect(cell(page, "d", "startDate")).toHaveValue("2027-04-12");
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem("pm_project")).tasks.find(t => t.id === "d").sprintIds
+  )).toEqual(["s2"]);
 });

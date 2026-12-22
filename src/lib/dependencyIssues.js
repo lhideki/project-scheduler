@@ -306,7 +306,7 @@ export function detectScheduleDependencyIssues(tasks, schedule, cal, opts = {}) 
       const p = schedule.get(dep.id);
       if (!p || !p.schedStart || !p.schedFinish) return;
       const predDates = { start: p.schedStart, finish: p.schedFinish };
-      const required = candidateFromDep(cal, dep, predDates, t.duration).start;
+      const required = candidateFromDep(cal, dep, predDates, t.duration, isFixedMilestone(t) ? t.fixedDate : null).start;
       checks.push({ dep, predDates, required });
     });
 

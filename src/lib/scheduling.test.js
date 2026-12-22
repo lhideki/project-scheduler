@@ -6,6 +6,7 @@ import {
 } from "./scheduling.js";
 import { weekKey, monthKey } from "./calendar.js";
 import { createAppTranslator, formatLevelWarning } from "./i18n.js";
+import { detectSprintConflicts } from "./sprints.js";
 
 // 2024-01-09(火)〜2024-02-09の間は土日以外の非稼働日が無い期間なので、
 // 日付計算の期待値を単純な曜日カウントで検証できる。
@@ -56,6 +57,32 @@ describe("runCPM", () => {
     ];
     const { result } = runCPM(tasks, cal, "2024-01-09", [], { respectManualPins: false });
     expect(result.get("Y").schedStart).toBe("2024-01-10");
+  });
+
+  it.each([false, true])("着手済みの開始日は後のスプリントに移さず、後続もその日程から計算する（平準化 %s）", leveling => {
+    const sprints = [{ id: "s", startDate: "2027-04-12", endDate: "2027-04-16" }];
+    const resources = [{ id: "team", weeklyCapacity: 5, monthlyCapacity: 20 }];
+    const base = { parentId: null, startDate: "2027-04-01", duration: 1, sprintIds: ["s"], predecessors: [] };
+    const tasks = [
+      { ...base, id: "started", order: 0, progress: 35, duration: 2, assigneeId: "team" },
+      { ...base, id: "done", order: 1, progress: 100 },
+      { ...base, id: "future", order: 2, progress: 0 },
+      { ...base, id: "undated", order: 3, progress: 50, startDate: "" },
+      { id: "next", order: 4, duration: 1, predecessors: [{ id: "started", type: "FS", lag: 0 }] },
+    ];
+    const expected = { started: "2027-04-01", done: "2027-04-01", future: "2027-04-12", undated: "2027-04-12", next: "2027-04-05" };
+    for (const respectManualPins of [true, false]) {
+      const { result } = runCPM(tasks, cal, base.startDate, sprints, { respectManualPins });
+      const { schedule } = buildDisplaySchedule(tasks, result, resources, cal, sprints, { leveling });
+      for (const [id, date] of Object.entries(expected)) {
+        expect(result.get(id).ES, id).toBe(date);
+        expect(schedule.get(id).schedStart, id).toBe(date);
+      }
+      expect(schedule.get("started").schedFinish).toBe("2027-04-02");
+    }
+    const auto = computeAutoSchedule(tasks, cal, base.startDate, sprints, resources, { leveling });
+    expect(auto.converged).toBe(true);
+    expect(Object.fromEntries(auto.startDates)).toEqual(expected);
   });
 
   it("固定マイルストーン自身はLS/LFで表示し、その手前のタスクはES/EFのまま変化しない", () => {
@@ -475,6 +502,60 @@ describe("autoScheduleStartDates", () => {
     const map = autoScheduleStartDates(tasks, cal, "2024-01-09", [], resources, { leveling: false });
     expect(map.has("G")).toBe(false);
     expect(map.get("L")).toBe("2024-01-09");
+  });
+
+  it.each([false, true])("他の長いタスクの有無にかかわらず固定期日から後続を配置する（平準化 %s）", leveling => {
+    const fs = id => [{ id, type: "FS", lag: 0 }];
+    const start = "2027-04-01";
+    for (const [fixedDate, next] of [["2027-04-20", "2027-04-21"], ["2027-04-18", "2027-04-19"]]) {
+      for (const other of [[], [{ id: "Other", order: 3, startDate: start, duration: 22 }]]) {
+        const tasks = [
+          { id: "A", order: 0, startDate: start, duration: 1 },
+          { id: "M", order: 1, duration: 0, milestone: true, milestoneMode: "fixed", fixedDate, predecessors: fs("A") },
+          { id: "B", order: 2, duration: 1, predecessors: fs("M") },
+          ...other,
+        ];
+        const { result } = runCPM(tasks, cal, start, []);
+        expect(result.get("M")).toMatchObject({ ES: "2027-04-02", LS: fixedDate, LF: fixedDate, schedStart: fixedDate });
+        const display = buildDisplaySchedule(tasks, result, [], cal, [], { leveling });
+        expect(display.schedule.get("M").schedFinish).toBe(fixedDate);
+        const { startDates, converged } = computeAutoSchedule(tasks, cal, start, [], [], { leveling });
+        expect(converged).toBe(true);
+        expect(startDates.get("A")).toBe(start);
+        expect(startDates.get("M")).toBe(fixedDate);
+        expect(startDates.get("B")).toBe(next);
+        const written = tasks.map(t => ({ ...t, startDate: startDates.get(t.id) }));
+        expect(autoScheduleStartDates(written, cal, start, [], [], { leveling })).toEqual(startDates);
+      }
+    }
+  });
+
+  it.each([false, true])("先行のない固定点は休日・古い開始日・スプリントで翌稼働日がずれない（平準化 %s）", leveling => {
+    const calendar = makeCalendar(buildHolidayMap(2027, 2027));
+    const start = "2027-04-01";
+    const sprint = { id: "s", name: "Future", order: 0, startDate: "2027-04-26", endDate: "2027-04-30" };
+    for (const [fixedDate, next, sprintIds] of [
+      ["2027-04-18", "2027-04-19", []], // 日曜
+      ["2027-05-03", "2027-05-06", []], // 祝日が連続
+      ["2027-04-20", "2027-04-21", ["s"]], // 期日より遅いスプリント
+    ]) {
+      for (const startDate of [fixedDate, null, "2027-05-10"]) {
+        const tasks = [
+          { id: "M", name: "M", order: 0, startDate, duration: 0, milestone: true, milestoneMode: "fixed", fixedDate, sprintIds },
+          { id: "B", name: "B", order: 1, startDate: start, duration: 1, predecessors: [{ id: "M", type: "FS", lag: 0 }] },
+        ];
+        const dates = autoScheduleStartDates(tasks, calendar, start, [sprint], [], { leveling });
+        expect(dates.get("M")).toBe(fixedDate);
+        expect(dates.get("B")).toBe(next);
+        const written = tasks.map(t => ({ ...t, startDate: dates.get(t.id) }));
+        const { result } = runCPM(written, calendar, start, [sprint]);
+        const { schedule } = buildDisplaySchedule(written, result, [], calendar, [sprint], { leveling });
+        expect(schedule.get("M").schedStart).toBe(fixedDate);
+        expect(schedule.get("B").schedStart).toBe(next);
+        expect(detectSprintConflicts(written, [sprint], schedule)).toHaveLength(sprintIds.length);
+        expect(autoScheduleStartDates(written, calendar, start, [sprint], [], { leveling })).toEqual(dates);
+      }
+    }
   });
 
   it("平準化OFFでも、余裕のある固定マイルストーンの後続タスクはマイルストーンの表示日（期日）より後に書き戻す", () => {
