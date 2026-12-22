@@ -619,10 +619,19 @@ export default function App() {
     setVersions(next);
     showToast(t(autoSaveDisabled || restoreBlocked || saveConflict ? "toast.versionSessionOnly" : "toast.versionPending", { name }));
   }
-  async function deleteVersion(id) {
-    const next = versions.filter(v => v.id !== id);
-    setVersions(next);
-    setBaselineVersionId(prev => (prev === id ? null : prev));
+  function deleteVersion(id) {
+    const version = versions.find(v => v.id === id);
+    if (!version) return;
+    requestConfirm(
+      t("versions.confirmDelete", { name: version.name, createdAt: fmtDateTime(version.createdAt) }),
+      () => {
+        // A delayed linked read can load a different snapshot with the same ID.
+        if (!versionsRef.current.includes(version)) return;
+        setVersions(prev => prev.filter(v => v !== version));
+        setBaselineVersionId(prev => (prev === id ? null : prev));
+      },
+      t("common.deleteConfirm")
+    );
   }
   function restoreVersion(id) {
     const v = versions.find(x => x.id === id);
@@ -1067,7 +1076,7 @@ export default function App() {
       {confirmState && (
         <ModalDialog labelledBy="confirmation-message" focusKey={confirmState} onClose={() => setConfirmState(null)}
           className="bg-white rounded-xl shadow-2xl w-full max-w-sm p-5">
-          <p id="confirmation-message" className="text-sm text-slate-700 mb-5 whitespace-pre-wrap">{confirmState.message}</p>
+          <p id="confirmation-message" className="text-sm text-slate-700 mb-5 whitespace-pre-wrap max-h-[calc(100dvh-8rem)] overflow-y-auto">{confirmState.message}</p>
           <div className="flex justify-end gap-2">
             <IconBtn label={t("common.cancel")} onClick={() => setConfirmState(null)} small />
             <IconBtn

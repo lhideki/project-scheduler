@@ -4700,6 +4700,7 @@ var ja_default = {
       finish: "\u5B8C\u4E86\u4E88\u5B9A"
     },
     empty: "\u4FDD\u5B58\u3055\u308C\u305F\u30D0\u30FC\u30B8\u30E7\u30F3\u306F\u3042\u308A\u307E\u305B\u3093",
+    confirmDelete: "\u3053\u306E\u30D0\u30FC\u30B8\u30E7\u30F3\u3092\u524A\u9664\u3057\u307E\u3059\u304B\uFF1F \u3053\u306E\u64CD\u4F5C\u306F\u5143\u306B\u623B\u305B\u307E\u305B\u3093\u3002\u73FE\u5728\u306E\u8A08\u753B\u306F\u5909\u308F\u308A\u307E\u305B\u3093\u3002\n\n\u300C{name}\u300D\uFF08{createdAt}\uFF09",
     compareCheck: "\u300C{name}\u300D\u3092\u6BD4\u8F03\u3059\u308B",
     renameTitle: "\u30AF\u30EA\u30C3\u30AF\u3057\u3066\u30D0\u30FC\u30B8\u30E7\u30F3\u540D\u3092\u5909\u66F4",
     restoreTitle: "\u3053\u306E\u30D0\u30FC\u30B8\u30E7\u30F3\u306E\u30BF\u30B9\u30AF\u30FB\u62C5\u5F53\u8005\u30FB\u30B9\u30D7\u30EA\u30F3\u30C8\u30FB\u30AB\u30EC\u30F3\u30C0\u30FC\u3068\u3001\u8A18\u9332\u3055\u308C\u3066\u3044\u308B\u5E73\u6E96\u5316\u8A2D\u5B9A\u3092\u5FA9\u5143\u3057\u307E\u3059",
@@ -5315,6 +5316,7 @@ var en_default = {
       finish: "Planned finish"
     },
     empty: "No saved versions",
+    confirmDelete: "Delete this saved version? This cannot be undone. Your current plan will stay unchanged.\n\n{name} ({createdAt})",
     compareCheck: 'Compare "{name}"',
     renameTitle: "Click to rename the version",
     restoreTitle: "Restore this version\u2019s tasks, resources, sprints, calendar, and saved leveling setting",
