@@ -287,6 +287,37 @@ test("linked JSON validates before replacement and never writes the local plan",
   expect(await page.evaluate(() => window.__writes)).toEqual([]);
 });
 
+test("a linked file read failure keeps the edit and lets the user select the same file again", async ({ page }) => {
+  await boot(page, fixture(), { linked: true });
+  const before = await readStored(page);
+  const select = async (button, name, project) => {
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: button, exact: true }).click();
+    await (await chooser).setFiles({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(project)) });
+  };
+  await select("Select JSON", "first.json", fixture());
+  const task = page.locator('[data-wbs-cell="design:name"]');
+  await task.fill("Keep this edit");
+  await page.evaluate(() => {
+    const read = File.prototype.text;
+    File.prototype.text = async function () {
+      File.prototype.text = read;
+      throw new DOMException("Simulated offline file", "NotReadableError");
+    };
+  });
+  const replacement = { ...fixture(), projectName: "Reconnected" };
+  await select("Select another JSON", "other.json", replacement);
+  await expect(page.getByText("Could not load the linked JSON: The linked file could not be read")).toBeVisible();
+  await expect(task).toHaveValue("Keep this edit");
+  await page.getByRole("combobox", { name: "Display language" }).selectOption("ja");
+  await expect(page.getByText("連携JSONを読み込めませんでした: 関連付けたファイルを読み込めません")).toBeVisible();
+  await select("JSONを選び直す", "other.json", replacement);
+  await expect(page.getByTestId("project-name")).toHaveText("Reconnected");
+  await expect(task).toHaveValue("Design");
+  expect(await readStored(page)).toEqual(before);
+  expect(await page.evaluate(() => window.__writes)).toEqual([]);
+});
+
 test("embedded HTML validates data and remains isolated from local storage", async ({ page }) => {
   const html = await readFile("project_scheduler.html", "utf8");
   const embedded = project => html.replace("</head>", `<script id="project-scheduler-embedded" type="application/json">${JSON.stringify(project).replace(/</g, "\\u003c")}</script></head>`);
@@ -370,6 +401,73 @@ test("a cleared calendar date survives save and reload with its raw version snap
   expect((await readStored(page)).project.calendarExceptions[0].date).toBe("2026-10-08");
 });
 
+test("incomplete calendar edits remain in the JSON backup and stop a broken HTML export", async ({ page }) => {
+  await boot(page);
+  await saved(page);
+  await page.getByRole("button", { name: /^Calendar/ }).click();
+  const date = page.locator('input[type="date"]');
+  await date.fill("");
+  await saved(page);
+  const json = await exportJSON(page);
+  expect(json.calendarExceptions[0].date).toBe("");
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("This JSON backup needs corrections before import");
+  await expect(alert).toContainText("calendarExceptions[0].date");
+  await expect(alert.getByRole("button", { name: /without version history/ })).toHaveCount(0);
+  const downloads = [];
+  page.on("download", file => downloads.push(file.suggestedFilename()));
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Export shareable HTML" }).click();
+  await expect(alert).toContainText("Could not create a shareable HTML file");
+  await page.getByRole("combobox", { name: "Display language" }).selectOption("ja");
+  await expect(alert).toContainText("共有用HTMLを作成できません");
+  await date.fill("2026-10-08");
+  await expect(page.getByTestId("save-status")).toHaveText("このブラウザに保存済み");
+  await expect(alert).toHaveCount(0);
+  expect(downloads).toEqual([]);
+});
+
+test("a draft in version history offers an explicit, reopenable current plan without changing the backup", async ({ page, context }) => {
+  await boot(page);
+  await saved(page);
+  await page.getByRole("button", { name: /^Calendar/ }).click();
+  await page.locator('input[type="date"]').fill("");
+  await page.getByRole("button", { name: /^Versions/ }).click();
+  await page.getByRole("textbox", { name: "Version name", exact: true }).fill("Draft");
+  await page.getByRole("button", { name: "Save current schedule", exact: true }).click();
+  await page.getByRole("button", { name: /^Calendar/ }).click();
+  await page.locator('input[type="date"]').fill("2026-10-08");
+  await saved(page);
+  const before = await readStored(page);
+  const backup = await exportJSON(page);
+  expect(backup.versions).toHaveLength(2);
+  expect(backup.versions[0].rawCalendarExceptions[0].date).toBe("");
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("versions[0].rawCalendarExceptions[0].date");
+  async function currentOnly(format) {
+    const event = page.waitForEvent("download");
+    await alert.getByRole("button", { name: "Export " + format + " without version history" }).click();
+    const file = await event;
+    expect(file.suggestedFilename()).toContain("-current_");
+    return readFile(await file.path(), "utf8");
+  }
+  const current = JSON.parse(await currentOnly("JSON"));
+  expect(stripped(current)).toEqual({ ...stripped(backup), versions: [] });
+  await upload(page, current);
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Export shareable HTML" }).click();
+  const html = await currentOnly("HTML");
+  const viewer = await context.newPage();
+  await viewer.route("**/current-only.html", route => route.fulfill({ contentType: "text/html", body: html }));
+  await viewer.goto("/current-only.html");
+  await expect(viewer.locator('[data-wbs-cell="design:name"]')).toHaveValue("Design");
+  await expect(viewer.getByRole("alert")).toHaveCount(0);
+  await viewer.close();
+  expect(await readStored(page)).toEqual(before);
+  expect(stripped(await exportJSON(page))).toEqual(stripped(backup));
+});
+
 async function openLocalTabs(page, context) {
   await page.addInitScript(data => {
     if (localStorage.getItem("pm_project") !== null) return;
@@ -385,6 +483,41 @@ async function openLocalTabs(page, context) {
   await saved(other);
   return other;
 }
+
+test("a failed history write keeps the prior plan intact while the imported copy can be backed up and retried", async ({ page, context }) => {
+  const other = await openLocalTabs(page, context);
+  const before = await readStored(page);
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (this === localStorage && key === "pm_versions") {
+        Storage.prototype.setItem = set;
+        throw new DOMException("Simulated full storage", "QuotaExceededError");
+      }
+      return set.call(this, key, value);
+    };
+  });
+  await upload(page, {
+    ...fixture(), projectName: "Imported plan",
+    versions: [{ id: "new", name: "Imported baseline", createdAt: 2, tasks: [] }],
+  });
+  await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.getByTestId("save-status")).toHaveText("Could not save");
+  expect(await readStored(other)).toEqual(before);
+  expect(await leaveBlocked(page)).toBe(true);
+  const backup = await exportJSON(page, true);
+  expect(backup.projectName).toBe("Imported plan");
+  expect(backup.versions.map(v => v.name)).toEqual(["Imported baseline", "Existing baseline"]);
+  await saved(other);
+  await page.getByRole("button", { name: "Retry saving" }).click();
+  await saved(page);
+  await expect(other.getByTestId("save-status")).toContainText("Browser data changed elsewhere");
+  await page.reload();
+  await saved(page);
+  const restored = await readStored(page);
+  expect(restored.project.projectName).toBe(backup.projectName);
+  expect(restored.versions).toEqual(backup.versions);
+});
 
 test("a stale tab keeps its edits available for backup without replacing another tab's plan or history", async ({ page, context }, testInfo) => {
   const other = await openLocalTabs(page, context);

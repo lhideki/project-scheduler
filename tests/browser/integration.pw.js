@@ -78,6 +78,75 @@ test("linked reload clears same-ID dependency drafts without saving into the loc
   expect(errors).toEqual([]);
 });
 
+// File handles are really stored in IndexedDB. Reopen them in a disposable
+// regular profile, since incognito Chromium cannot reliably restore OPFS handles.
+const linkedTest = test.extend({
+  linkedPage: async ({ playwright, launchOptions, baseURL }, use) => {
+    const context = await playwright.chromium.launchPersistentContext("", { ...launchOptions, baseURL, locale: "en-US" });
+    try {
+      const page = context.pages()[0] || await context.newPage();
+      const errors = [];
+      page.on("pageerror", error => errors.push(error.message));
+      await use(page);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  },
+});
+
+async function chooseReplacement(page) {
+  await page.addInitScript(({ local, first, next }) => {
+    if (!localStorage.pm_project) localStorage.pm_project = JSON.stringify(local);
+    window.__requests = [];
+    const picks = [["first.json", first], ["next.json", next], ["invalid.json", {}]];
+    window.showOpenFilePicker = async () => {
+      const [name, data] = picks.shift();
+      const directory = await navigator.storage.getDirectory();
+      const handle = await directory.getFileHandle(name, { create: true });
+      const stream = await handle.createWritable();
+      await stream.write(JSON.stringify(data));
+      await stream.close();
+      if (name === "next.json") {
+        handle.queryPermission = async () => "prompt";
+        handle.requestPermission = async () => {
+          window.__requests.push(handle.name);
+          return window.__deny ? "denied" : "granted";
+        };
+      }
+      return [handle];
+    };
+  }, { local: fixture("Local"), first: fixture("First link"), next: fixture("New link") });
+  await page.goto("/project_scheduler.html?schedule=permission-retry");
+  await page.getByRole("button", { name: "Select JSON", exact: true }).click();
+  await expect(page.getByTestId("project-name")).toHaveText("First link");
+  await page.getByRole("button", { name: "Select another JSON" }).click();
+  await expect(page.getByText("Allow read access to next.json.")).toBeVisible();
+  await expect(page.getByTestId("project-name")).toHaveText("First link");
+}
+
+linkedTest("Allow access opens and remembers the newly selected linked JSON", async ({ linkedPage: page }) => {
+  await chooseReplacement(page);
+  await page.getByRole("button", { name: "Allow access" }).click();
+  await expect(page.getByTestId("project-name")).toHaveText("New link");
+  expect(await page.evaluate(() => window.__requests)).toEqual(["next.json"]);
+  await page.reload();
+  await expect(page.getByTestId("project-name")).toHaveText("New link");
+  expect(await page.evaluate(() => JSON.parse(localStorage.pm_project).projectName)).toBe("Local");
+});
+
+linkedTest("denied permissions and invalid replacements preserve the last valid association", async ({ linkedPage: page }) => {
+  await chooseReplacement(page);
+  await page.evaluate(() => { window.__deny = true; });
+  await page.getByRole("button", { name: "Allow access" }).click();
+  expect(await page.evaluate(() => window.__requests)).toEqual(["next.json"]);
+  await page.getByRole("button", { name: "Select another JSON" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByTestId("project-name")).toHaveText("First link");
+  await page.reload();
+  await expect(page.getByTestId("project-name")).toHaveText("First link");
+});
+
 async function startSlowImport(page, current) {
   await page.addInitScript(data => {
     const { versions, ...project } = data;

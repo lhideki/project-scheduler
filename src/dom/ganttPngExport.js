@@ -113,6 +113,7 @@ export async function copyVisibleGanttAsPng({ container, bgSvg, barsSvg, headerM
       return measureContext.measureText(text).width;
     },
   });
+  if (!layout.rows.length) throw pngExportError("gantt-no-rows");
   const viewW = chartViewW + layout.width;
   const viewH = layout.height;
 
