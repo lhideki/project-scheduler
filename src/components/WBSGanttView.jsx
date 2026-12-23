@@ -1160,8 +1160,10 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
         <IconBtn icon={ZoomIn} label={tr("gantt.toolbar.zoomIn")} iconOnly onClick={() => setDayWidth(w => stepDayWidth(w, +1))} small disabled={dayWidth >= MAX_DAY_WIDTH} />
       </div>
 
-      {/* Keep two task rows (including their baselines) and the quick-add row below the sticky header. */}
-      <div className="flex flex-1" style={{ minHeight: GANTT_HEADER_H + 2 * rowStride + ROW_H }}>
+      {/* When narrow toolbars wrap, keep two task rows and the quick-add row below the sticky header.
+          Wide layouts retain the viewport-sized pane used for visible-area PNG export. */}
+      <div className="flex flex-1 min-h-0 max-lg:min-h-(--wbs-min-height)"
+        style={{ "--wbs-min-height": (GANTT_HEADER_H + 2 * rowStride + ROW_H) + "px" }}>
         {/* 左：WBS テーブル */}
         <div
           ref={leftRef}
