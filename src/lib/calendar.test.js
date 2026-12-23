@@ -231,6 +231,41 @@ describe("makeCalendar: holidayMap の収録範囲外の年", () => {
     expect(holidayMap.has("2032-01-12")).toBe(false);
   });
 
+  it("祝日自体と休日・稼働日の上書きを区別し、参照用の一覧から稼働日を除く", () => {
+    const map = buildHolidayMap(2030, 2030);
+    const original = new Map(map);
+    const cal = makeCalendar(map, [
+      { date: "2027-01-01", type: "workday" },
+      { date: "2027-01-04", type: "holiday", name: "休業" },
+      { date: "2027-01-11", type: "holiday", name: "独自名" },
+      { date: "2038-01-01", type: "workday" },
+    ]);
+    expect(cal.nationalHolidayName("2038-01-01")).toBe("元日");
+    expect(cal.holidayName("2038-01-01")).toBeNull();
+    expect(cal.nationalHolidayName("2027-01-04")).toBeUndefined();
+    expect(cal.holidayName("2027-01-11")).toBe("独自名");
+    const upcoming = cal.upcomingNationalHolidays("2026-12-22", 12);
+    expect(upcoming).toHaveLength(12);
+    expect(upcoming[0]).toEqual(["2027-01-11", "成人の日"]);
+    expect(upcoming.every(([iso]) => !cal.isWorkdayStr(iso))).toBe(true);
+    expect(map).toEqual(original);
+  });
+
+  it("当日を含め、収録年と補完した年の境目でも日付順に祝日を返す", () => {
+    const cal = makeCalendar(new Map([["2027-12-31", "年末"], ["2027-12-30", "特別日"]]));
+    expect(cal.upcomingNationalHolidays("2027-12-30", 3)).toEqual([
+      ["2027-12-30", "特別日"], ["2027-12-31", "年末"], ["2028-01-01", "元日"],
+    ]);
+    expect(cal.upcomingNationalHolidays("2027-01-01", 1)).toEqual([["2027-12-30", "特別日"]]);
+    expect(cal.upcomingNationalHolidays("2026-12-01", 1)).toEqual([["2027-12-30", "特別日"]]);
+  });
+
+  it("祝日が無効なら例外があっても補完しない", () => {
+    const cal = makeCalendar(new Map(), [{ date: "2027-01-01", type: "holiday" }]);
+    expect(cal.nationalHolidayName("2027-01-01")).toBeUndefined();
+    expect(cal.upcomingNationalHolidays("2027-01-01", 12)).toEqual([]);
+  });
+
   it("空の holidayMap（祝日を使わない呼び出し）では補わない", () => {
     const cal = makeCalendar(new Map());
     expect(cal.isWorkdayStr("2032-01-12")).toBe(true);

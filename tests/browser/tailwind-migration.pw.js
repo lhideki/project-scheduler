@@ -62,6 +62,12 @@ function projectFixture() {
   };
 }
 
+// Compare the four common actions on a plan where the v3 toolbar fits.
+// history-export.pw.js covers the new actions and the wrapped toolbar in both languages.
+function standardExportMenu(project) {
+  return { ...project, projectName: "Q4", versions: [] };
+}
+
 const scenarios = [
   {
     name: "wbs-gantt",
@@ -72,6 +78,7 @@ const scenarios = [
   },
   {
     name: "export-menu",
+    prepareProject: standardExportMenu,
     async open(page) {
       await page.getByRole("button", { name: "Export", exact: true }).click();
       await expect(page.getByRole("menuitem")).toHaveCount(4);
@@ -169,6 +176,7 @@ const scenarios = [
   },
   {
     name: "japanese-export-menu",
+    prepareProject: standardExportMenu,
     async open(page) {
       await page.getByRole("combobox", { name: "Display language", exact: true }).selectOption("ja");
       await page.getByRole("button", { name: "書き出し", exact: true }).click();
@@ -212,7 +220,7 @@ async function boot(context, html, errors, blockedRequests, project) {
   await page.clock.setFixedTime(new Date(NOW));
   await page.goto("http://tailwind-parity.test/project_scheduler.html");
   await expect(page.getByTestId("save-status")).toHaveText("Saved in this browser");
-  await expect(page.getByTestId("project-name")).toHaveText("October release plan");
+  await expect(page.getByTestId("project-name")).toHaveText(project.projectName);
   await page.evaluate(() => document.fonts.ready);
   return page;
 }

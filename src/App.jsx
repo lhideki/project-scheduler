@@ -769,6 +769,7 @@ export default function App() {
   // Do not expose editable seed data while an asynchronous host is still restoring
   // the stored project: a late read must never overwrite edits or an import.
   if (!loaded) return <div className="h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-500" role="status">{t("save.loading")}</div>;
+  const historyDescription = versions.length ? t("header.includedVersions", { count: versions.length }) : undefined;
 
   return (
     <div className="flex flex-col bg-slate-50 text-slate-800 ps-app-root" style={{ fontFamily: "ui-sans-serif, system-ui, sans-serif" }}>
@@ -796,8 +797,12 @@ export default function App() {
         <IconBtn icon={Upload} label={t("header.import")} onClick={triggerImport} small />
         <ExportMenu
           items={[
-            { icon: Download, label: t("header.exportJson"), onClick: () => exportProject("json") },
-            { icon: Share2, label: t("header.exportSharedHtml"), onClick: () => exportProject("html") },
+            { icon: Download, label: t("header.exportJson"), description: historyDescription, onClick: () => exportProject("json") },
+            { icon: Share2, label: t("header.exportSharedHtml"), description: historyDescription, onClick: () => exportProject("html") },
+            ...(versions.length ? [
+              { icon: Download, label: t("header.jsonWithoutHistory"), onClick: () => exportProject("json", { currentOnly: true }) },
+              { icon: Share2, label: t("header.htmlWithoutHistory"), onClick: () => exportProject("html", { currentOnly: true }) },
+            ] : []),
             { icon: Copy, label: t("header.copyMermaid"), onClick: copyMermaidGantt },
             ...(tab === "gantt"
               ? [{ icon: ImageIcon, label: t("header.copyPng"), onClick: copyGanttPng }]

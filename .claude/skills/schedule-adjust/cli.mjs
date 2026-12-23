@@ -122,18 +122,27 @@ function makeCalendar(holidayMap, exceptions = []) {
     if (y > maxYear) maxYear = y;
   }
   const extraYearHolidays = /* @__PURE__ */ new Map();
-  function nationalHolidayName(iso) {
-    const name = holidayMap.get(iso);
-    if (name !== void 0 || holidayMap.size === 0) return name;
-    const y = Number(iso.slice(0, 4));
-    if (y >= minYear && y <= maxYear) return void 0;
+  function holidayMapForYear(y) {
+    if (holidayMap.size === 0 || y >= minYear && y <= maxYear) return holidayMap;
     let yearMap = extraYearHolidays.get(y);
     if (!yearMap) {
       yearMap = /* @__PURE__ */ new Map();
       for (const [date, n] of buildHolidayMap(y, y)) if (date.startsWith(`${y}-`)) yearMap.set(date, n);
       extraYearHolidays.set(y, yearMap);
     }
-    return yearMap.get(iso);
+    return yearMap;
+  }
+  function nationalHolidayName(iso) {
+    return holidayMapForYear(Number(iso.slice(0, 4))).get(iso);
+  }
+  function upcomingNationalHolidays(from, limit) {
+    if (holidayMap.size === 0) return [];
+    const result = [];
+    for (let y = Number(from.slice(0, 4)); y <= 9999 && result.length < limit; y++) {
+      const entries = [...holidayMapForYear(y)].filter(([date]) => date.startsWith(`${y}-`) && date >= from && !forcedWorkdays.has(date)).sort(([a], [b]) => a.localeCompare(b));
+      result.push(...entries.slice(0, limit - result.length));
+    }
+    return result;
   }
   function isWorkday(d) {
     const iso = toISO(d);
@@ -206,7 +215,7 @@ function makeCalendar(holidayMap, exceptions = []) {
     }
     return cnt;
   }
-  return { isWorkday, isWorkdayStr, snapForward, snapBackward, shift, endFromStart, startFromEnd, workdaysBetween, holidayName, holidayMap, exceptions: normalizedExceptions };
+  return { isWorkday, isWorkdayStr, snapForward, snapBackward, shift, endFromStart, startFromEnd, workdaysBetween, holidayName, nationalHolidayName, upcomingNationalHolidays, holidayMap, exceptions: normalizedExceptions };
 }
 function weekKey(dateStr) {
   const d = parseISO(dateStr);
@@ -4299,6 +4308,9 @@ var ja_default = {
     export: "\u66F8\u304D\u51FA\u3057",
     exportJson: "JSON\u66F8\u304D\u51FA\u3057",
     exportSharedHtml: "\u5171\u6709\u7528HTML\u66F8\u304D\u51FA\u3057",
+    includedVersions: "\u4FDD\u5B58\u3057\u305F\u5C65\u6B74{count}\u4EF6\u3092\u542B\u3080",
+    jsonWithoutHistory: "\u5C65\u6B74\u306A\u3057\u3067JSON\u3092\u66F8\u304D\u51FA\u3059",
+    htmlWithoutHistory: "\u5C65\u6B74\u306A\u3057\u3067HTML\u3092\u66F8\u304D\u51FA\u3059",
     copyMermaid: "Mermaid\u30B3\u30D4\u30FC",
     copyPng: "PNG\u3068\u3057\u3066\u30B3\u30D4\u30FC\uFF08\u8868\u793A\u7BC4\u56F2\uFF09",
     leveling: "\u30EA\u30BD\u30FC\u30B9\u5E73\u6E96\u5316\u3092\u6709\u52B9\u306B\u3059\u308B",
@@ -4914,6 +4926,9 @@ var en_default = {
     export: "Export",
     exportJson: "Export JSON",
     exportSharedHtml: "Export shareable HTML",
+    includedVersions: "{count, plural, one {Includes # saved version} other {Includes # saved versions}}",
+    jsonWithoutHistory: "JSON without history",
+    htmlWithoutHistory: "HTML without history",
     copyMermaid: "Copy as Mermaid",
     copyPng: "Copy as PNG (visible area)",
     leveling: "Enable resource leveling",
