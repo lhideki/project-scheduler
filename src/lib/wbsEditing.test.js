@@ -302,6 +302,19 @@ describe("WBSクリップボード変換（多言語）", () => {
 });
 
 describe("atomic dependency paste", () => {
+  it("自分自身を含む先行関係を一部だけ適用せず、TSVでも行を保護する", () => {
+    const target = task({ id: "p2" });
+    for (const text of ["2FS", "1FS, 2SS+1", "2FS, 1FS", "2FS, 99FS"]) {
+      expect(taskCellPatch(target, "predecessors", text, context))
+        .toEqual({ ok: false, patch: {}, error: "self-reference" });
+      expect(taskRowPatch(target, "変更\t2027-04-01\t3\tr2\ts1\t80\t" + text, context))
+        .toEqual({ patch: {}, errors: ["predecessors"], error: "self-reference" });
+    }
+    expect(taskCellPatch(target, "predecessors", "", context).patch).toEqual({ predecessors: [] });
+    expect(taskCellPatch(target, "predecessors", "1SS-1", context).patch)
+      .toEqual({ predecessors: [{ id: "p1", type: "SS", lag: -1 }] });
+  });
+
   it("rejects mixed valid/unknown or malformed tokens without a partial patch", () => {
     for (const text of ["1FS, 99FS", "1FS, abc", "1FS,"]) {
       expect(taskCellPatch(task(), "predecessors", text, context)).toEqual({ ok: false, patch: {} });

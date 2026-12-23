@@ -438,3 +438,46 @@ test("same-name resources and sprints keep their copied IDs and sprint floor whe
     JSON.parse(localStorage.getItem("pm_project")).tasks.find(t => t.id === "d").sprintIds
   )).toEqual(["s2"]);
 });
+
+test("external TSV cannot silently drop a self reference and replace the rest of the row", async ({ page }, testInfo) => {
+  const tasks = plan();
+  tasks[3].predecessors = [fsA];
+  await load(page, tasks);
+  await expectSavedDeps(page, [fsA]);
+  for (const deps of ["4FS, 2SS", "4FS"]) {
+    const tsv = "Changed\t2027-04-01\t1\t\t\t0\t" + deps;
+    expect(await pasteStructuredRow(cell(page, "d", "name"), { "text/plain": tsv })).toBe(true);
+    await expect(cell(page, "d", "name")).toHaveValue("Task d");
+    await expect(dependency(page)).toHaveValue("1FS");
+    await expect(page.getByText(/The copied references/)).toBeVisible();
+    await expect(button(page, "Undo")).toBeDisabled();
+    await expectSavedDeps(page, [fsA]);
+  }
+  await testInfo.attach("external-tsv-self", { body: await page.screenshot(), contentType: "image/png" });
+  await button(page, "Run auto-scheduling").click();
+  await expect(cell(page, "d", "startDate")).toHaveValue("2027-04-12");
+});
+
+test("the dependency draft survives a rejected TSV but a valid row can still replace it", async ({ page }) => {
+  const tasks = plan();
+  tasks[3].predecessors = [fsA];
+  await load(page, tasks, {
+    resources: ["r1", "r2"].map(id => ({ id, name: "Team", weeklyCapacity: 5, monthlyCapacity: 20 })),
+  });
+  await invalidDraft(page, "2SS, bad");
+  const paste = (assignee, deps) => pasteStructuredRow(dependency(page), {
+    "text/plain": ["Changed", "2027-04-01", "1", assignee, "", "0", deps].join("\t"),
+  });
+  for (const [assignee, deps] of [["Team", "2SS"], ["r2", "4FS, 2SS"]]) {
+    expect(await paste(assignee, deps)).toBe(true);
+    await expect(dependency(page)).toHaveValue("2SS, bad");
+    await expect(dependency(page)).toHaveAttribute("aria-invalid", "true");
+    await expect(button(page, "Undo")).toBeDisabled();
+    await expectSavedDeps(page, [fsA]);
+  }
+  expect(await paste("r2", "2SS")).toBe(true);
+  await expect(dependency(page)).toHaveValue("2SS");
+  await expect(dependency(page)).not.toHaveAttribute("aria-invalid");
+  await expectSavedDeps(page, [{ id: "b", type: "SS", lag: 0 }]);
+  await expect(cell(page, "d", "name")).toHaveValue("Changed");
+});
