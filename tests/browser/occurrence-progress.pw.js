@@ -164,6 +164,19 @@ test("progress edits affect only their original occurrence, commit once, and sur
   expect((await series(page)).progress).toBe(0);
 });
 
+test("an almost finished occurrence retains its fraction and can still be completed", async ({ page }) => {
+  await boot(page);
+  await openDetail(page);
+  await editProgress(page, DATES[1], 99.6);
+  await expect(row(page, DATES[1]).getByRole("button", { name: "Mark complete" })).toBeVisible();
+  await closeDetail(page);
+  await page.reload();
+  await openDetail(page);
+  await expect(progress(page, DATES[1])).toHaveValue("99.6");
+  await row(page, DATES[1]).getByRole("button", { name: "Mark complete" }).click();
+  await expect.poll(async () => (await overrides(page))[DATES[1]]?.progress).toBe(100);
+});
+
 test("invalid and canceled progress drafts never persist or create Undo entries", async ({ page }) => {
   await boot(page);
   await openDetail(page);

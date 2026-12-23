@@ -1102,6 +1102,20 @@ function buildVersionSnapshot(data, schedule, name) {
 function hasFullVersionSnapshot(version) {
   return !!version && ["rawTasks", "rawResources", "rawSprints"].every((key) => Array.isArray(version[key]));
 }
+function previewVersionImport(current, incoming) {
+  const byId = new Map(incoming.map((version) => [version.id, version]));
+  let kept = 0, replaced = 0, losingRestore = 0;
+  for (const version of current) {
+    const replacement = byId.get(version.id);
+    if (!replacement) {
+      kept++;
+      continue;
+    }
+    replaced++;
+    if (hasFullVersionSnapshot(version) && !hasFullVersionSnapshot(replacement)) losingRestore++;
+  }
+  return { kept, replaced, losingRestore };
+}
 
 // src/lib/sprints.js
 function detectSprintConflicts(tasks, sprints, schedule) {
@@ -4398,6 +4412,7 @@ var ja_default = {
     defaultLabel: "\u5B9F\u884C\u3059\u308B",
     restoreVersion: "\u73FE\u5728\u306E\u5185\u5BB9\u3092\u7834\u68C4\u3057\u3001\u30D0\u30FC\u30B8\u30E7\u30F3\u300C{name}\u300D\uFF08{createdAt}\uFF09\u306E\u72B6\u614B\u306B\u623B\u3057\u307E\u3059\u3002\u30BF\u30B9\u30AF\u306E Undo/Redo \u5C65\u6B74\u3082\u6D88\u53BB\u3057\u307E\u3059\u3002\u3088\u308D\u3057\u3044\u3067\u3059\u304B\uFF1F",
     restoreVersionLegacyLeveling: "\u3053\u306E\u53E4\u3044\u30D0\u30FC\u30B8\u30E7\u30F3\u306B\u306F\u30EA\u30BD\u30FC\u30B9\u5E73\u6E96\u5316\u306E\u6761\u4EF6\u304C\u8A18\u9332\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002\u73FE\u5728\u306E\u8A2D\u5B9A\u3092\u7DAD\u6301\u3059\u308B\u305F\u3081\u3001\u518D\u8A08\u7B97\u5F8C\u306E\u65E5\u7A0B\u306F\u4FDD\u5B58\u6E08\u307F\u306E\u6BD4\u8F03\u8868\u793A\u3068\u7570\u306A\u308B\u5834\u5408\u304C\u3042\u308A\u307E\u3059\u3002",
+    restoreVersionLegacyCalendar: "\u3053\u306E\u30D0\u30FC\u30B8\u30E7\u30F3\u306B\u306F\u30AB\u30EC\u30F3\u30C0\u30FC\u306E\u4F8B\u5916\u304C\u8A18\u9332\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002\u5FA9\u5143\u3059\u308B\u3068\u3001\u73FE\u5728\u306E\u4F11\u65E5\u30FB\u7A3C\u50CD\u65E5\u6307\u5B9A\u304C\u5168{count}\u4EF6\u6D88\u3048\u3001\u65E5\u7A0B\u304C\u5909\u308F\u308B\u5834\u5408\u304C\u3042\u308A\u307E\u3059\u3002\u6B8B\u3057\u3066\u304A\u304F\u306B\u306F\u3001\u30AD\u30E3\u30F3\u30BB\u30EB\u3057\u3066\u5148\u306BJSON\u3092\u66F8\u304D\u51FA\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
     restoreLabel: "\u5143\u306B\u623B\u3059",
     import: "\u73FE\u5728\u306E\u30BF\u30B9\u30AF\u30FB\u62C5\u5F53\u8005\u30FB\u30B9\u30D7\u30EA\u30F3\u30C8\u30FB\u30AB\u30EC\u30F3\u30C0\u30FC\u30FB\u5E73\u6E96\u5316\u8A2D\u5B9A\u30FB\u8A08\u753B\u540D\u3092\u7F6E\u304D\u63DB\u3048\u307E\u3059\u304B\uFF1F \u30BF\u30B9\u30AF\u306E\u300C\u5143\u306B\u623B\u3059\u300D\u300C\u3084\u308A\u76F4\u3057\u300D\u306E\u5C65\u6B74\u3082\u6D88\u53BB\u3055\u308C\u307E\u3059\u3002",
     importReplaced: "\u540C\u3058ID\u306E\u5C65\u6B74{count}\u4EF6\u306F\u3001\u30D5\u30A1\u30A4\u30EB\u5185\u306E\u5C65\u6B74\u3067\u7F6E\u304D\u63DB\u3048\u307E\u3059\u3002",
@@ -4521,6 +4536,7 @@ var ja_default = {
       nothingToPaste: "\u8CBC\u308A\u4ED8\u3051\u3067\u304D\u308B\u5024\u304C\u3042\u308A\u307E\u305B\u3093",
       referenceTextOnly: "\u30AF\u30EA\u30C3\u30D7\u30DC\u30FC\u30C9\u306B\u306F\u6587\u5B57\u5217\u3060\u3051\u3092\u30B3\u30D4\u30FC\u3057\u307E\u3057\u305F\u3002\u5143\u306E\u53C2\u7167\u3092\u4FDD\u3064\u306B\u306F\u300C\u8CBC\u308A\u4ED8\u3051\u300D\u30DC\u30BF\u30F3\u3092\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044\u3002",
       referenceUnavailable: "\u30B3\u30D4\u30FC\u3057\u305F\u53C2\u7167\u3092\u3053\u3053\u3067\u306F\u4F7F\u3048\u306A\u3044\u305F\u3081\u3001\u8CBC\u308A\u4ED8\u3051\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u30B3\u30D4\u30FC\u5143\u3068\u8CBC\u308A\u4ED8\u3051\u5148\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+      ambiguousReference: "\u62C5\u5F53\u8005\u307E\u305F\u306F\u30B9\u30D7\u30EA\u30F3\u30C8\u3092\u7279\u5B9A\u3067\u304D\u306A\u3044\u305F\u3081\u3001\u8CBC\u308A\u4ED8\u3051\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u91CD\u8907\u3057\u306A\u3044ID\u304B\u540D\u524D\u3092\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044\u3002",
       pastedPartially: "\u4E92\u63DB\u6027\u306E\u306A\u3044\u30BB\u30EB\u3092\u9664\u3044\u3066\u8CBC\u308A\u4ED8\u3051\u307E\u3057\u305F",
       rowPasted: "\u884C\u3092\u8CBC\u308A\u4ED8\u3051\u307E\u3057\u305F",
       cellPasted: "\u30BB\u30EB\u3092\u8CBC\u308A\u4ED8\u3051\u307E\u3057\u305F"
@@ -4544,6 +4560,7 @@ var ja_default = {
       newTask: "\u65B0\u898F",
       newTaskTitle: "\u57FA\u6E96\u30D0\u30FC\u30B8\u30E7\u30F3\u306B\u306F\u5B58\u5728\u3057\u306A\u3044\u30BF\u30B9\u30AF\u3067\u3059",
       baselineTitle: "\u57FA\u6E96: {name}",
+      assigneeIdOnly: "ID {id}\uFF08\u4FDD\u5B58\u6642\u306E\u540D\u524D\u306A\u3057\uFF09",
       notInBaseline: "\u6BD4\u8F03\u5BFE\u8C61\u306A\u3057",
       partial: "\u4E00\u81F4\u3057\u305F{count}\u56DE\u306E\u307F\u30FB{name}",
       partialTitle: "\u5171\u901A\u3059\u308B\u56DE\u3060\u3051\u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059\u3002\u73FE\u5728\u306E\u5404\u56DE\u306B\u30DD\u30A4\u30F3\u30BF\u30FC\u3092\u5408\u308F\u305B\u308B\u304B\u30D5\u30A9\u30FC\u30AB\u30B9\u3059\u308B\u3068\u3001\u7D42\u4E86\u65E5\u306E\u5DEE\u3092\u78BA\u8A8D\u3067\u304D\u307E\u3059\u3002",
@@ -5021,6 +5038,7 @@ var en_default = {
     defaultLabel: "Run",
     restoreVersion: 'Discard the current contents and restore version "{name}" ({createdAt})? Task Undo/Redo history will be cleared.',
     restoreVersionLegacyLeveling: "This older version did not record resource leveling. Your current setting will be kept, so the recalculated schedule may differ from the saved comparison.",
+    restoreVersionLegacyCalendar: "This version did not record calendar exceptions. Restoring it will clear all current holiday and workday overrides ({count} total). Dates may change. To keep a copy, cancel and export JSON first.",
     restoreLabel: "Restore",
     import: "Replace the current tasks, assignees, sprints, calendar, leveling setting and project name? Task Undo/Redo history will be cleared.",
     importReplaced: "The file replaces {count, plural, one {# saved version with a matching ID} other {# saved versions with matching IDs}}.",
@@ -5144,6 +5162,7 @@ var en_default = {
       nothingToPaste: "Nothing to paste",
       referenceTextOnly: "Only text was copied to the system clipboard. Use the Paste button to keep the original references.",
       referenceUnavailable: "The copied references can\u2019t be used here. Nothing was pasted. Check the source and destination.",
+      ambiguousReference: "More than one assignee or sprint matches. Nothing was pasted. Use a unique ID or name.",
       pastedPartially: "Pasted, skipping incompatible cells",
       rowPasted: "Pasted the row",
       cellPasted: "Pasted the cell"
@@ -5167,6 +5186,7 @@ var en_default = {
       newTask: "New",
       newTaskTitle: "This task does not exist in the baseline version",
       baselineTitle: "Baseline: {name}",
+      assigneeIdOnly: "ID {id} (no saved name)",
       notInBaseline: "No match in baseline",
       partial: "{count, plural, one {# matching occurrence} other {# matching occurrences}} \xB7 {name}",
       partialTitle: "Only matching occurrences are shown. Hover over or focus on each current occurrence to compare finish dates.",
@@ -6364,23 +6384,40 @@ function normalizeOrFail(raw, path) {
     fail(`\u4FDD\u5B58\u30D5\u30A9\u30FC\u30DE\u30C3\u30C8\u3092\u6B63\u898F\u5316\u3067\u304D\u307E\u305B\u3093: ${path}`, { detail: String(e && e.message || e) });
   }
 }
-function parseArgs(argv) {
+var commandOptions = /* @__PURE__ */ new Map([
+  ["validate", ["leveling"]],
+  ["recalc", ["leveling"]],
+  ["plan", ["leveling", "reschedule"]],
+  ["forecast", ["as-of"]],
+  ["explain", ["leveling", "task", "occurrence"]]
+]);
+function parseArgs(command, argv) {
   const positional = [];
   const opts = {};
+  const allowed = commandOptions.get(command);
+  if (!allowed) return { positional, opts };
+  const rescheduleUsage = "--reschedule \u306F\u5024\u3092\u53D6\u3089\u306A\u3044\u30AA\u30D7\u30B7\u30E7\u30F3\u3067\u3059\u3002\u958B\u59CB\u65E5\u3092\u7DAD\u6301\u3059\u308B\u5834\u5408\u306F\u6307\u5B9A\u3057\u306A\u3044\u3067\u304F\u3060\u3055\u3044\u3002";
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a.startsWith("--")) {
-      const key = a.slice(2);
-      const next = argv[i + 1];
-      if (next === void 0 || next.startsWith("--")) {
-        opts[key] = true;
-      } else {
-        opts[key] = next;
-        i++;
-      }
-    } else {
-      positional.push(a);
+    const arg = argv[i];
+    if (!arg.startsWith("--")) {
+      positional.push(arg);
+      continue;
     }
+    const equals = arg.indexOf("=");
+    const key = arg.slice(2, equals < 0 ? void 0 : equals);
+    if (!allowed.includes(key)) fail(`${command} \u3067\u4F7F\u7528\u3067\u304D\u306A\u3044\u30AA\u30D7\u30B7\u30E7\u30F3\u3067\u3059\uFF08--${key}\uFF09`);
+    if (Object.hasOwn(opts, key)) fail(`--${key} \u304C\u91CD\u8907\u3057\u3066\u3044\u307E\u3059\u3002`);
+    if (key === "reschedule") {
+      if (equals >= 0) fail(rescheduleUsage);
+      opts.reschedule = true;
+      continue;
+    }
+    const value = equals >= 0 ? arg.slice(equals + 1) : argv[++i];
+    if (!value || equals < 0 && value.startsWith("--")) fail(`--${key} \u306E\u5024\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\u3002`);
+    opts[key] = value;
+  }
+  if (positional.length > (command === "plan" ? 2 : 1)) {
+    fail(opts.reschedule ? rescheduleUsage : `${command} \u306B\u4F59\u5206\u306A\u5F15\u6570\u304C\u3042\u308A\u307E\u3059\u3002`);
   }
   return { positional, opts };
 }
@@ -6638,6 +6675,17 @@ function cmdPlan(positional, opts) {
     startDateChanges = applied.changed;
     rescheduleConverged = applied.converged;
   }
+  const { kept: omitted, losingRestore } = previewVersionImport(original.versions, edited.versions);
+  const versionHistoryLoss = omitted || losingRestore ? {
+    omitted,
+    losingRestore,
+    message: [
+      "\u63D0\u6848JSON\u3067\u5143\u30D5\u30A1\u30A4\u30EB\u3092\u7F6E\u304D\u63DB\u3048\u308B\u3068\u3001\u904E\u53BB\u306E\u5C65\u6B74\u306B\u5F71\u97FF\u304C\u3042\u308A\u307E\u3059\u3002",
+      omitted ? `\u5143\u306E\u5C65\u6B74\u306E\u3046\u3061${omitted}\u4EF6\u306F\u63D0\u6848\u306B\u542B\u307E\u308C\u307E\u305B\u3093\u3002` : "",
+      losingRestore ? `\u5FA9\u5143\u3067\u304D\u305F\u5C65\u6B74\u306E\u3046\u3061${losingRestore}\u4EF6\u306F\u6BD4\u8F03\u5C02\u7528\u306B\u306A\u308A\u307E\u3059\u3002` : "",
+      "\u5C65\u6B74\u3092\u6B8B\u3059\u306B\u306F\u3001\u5143\u30D5\u30A1\u30A4\u30EB\u3092\u5225\u306B\u4FDD\u7BA1\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
+    ].join("")
+  } : null;
   const snapshotName = `AI\u8ABF\u6574\u524D ${(/* @__PURE__ */ new Date()).toISOString().slice(0, 16).replace("T", " ")}`;
   const proposed = {
     ...edited,
@@ -6711,7 +6759,8 @@ function cmdPlan(positional, opts) {
       rescheduleConverged,
       newlyCritical,
       noLongerCritical,
-      snapshotName
+      snapshotName,
+      ...versionHistoryLoss ? { versionHistoryLoss } : {}
     },
     startDateChanges,
     scheduleChanges,
@@ -6837,7 +6886,7 @@ function cmdExplain(positional, opts) {
 }
 function main() {
   const [command, ...rest] = process.argv.slice(2);
-  const { positional, opts } = parseArgs(rest);
+  const { positional, opts } = parseArgs(command, rest);
   switch (command) {
     case "validate":
       return cmdValidate(positional, opts);
@@ -6861,6 +6910,8 @@ function main() {
         "  plan     <original.json> <edited.json> [--reschedule] [--leveling on|off|auto]",
         "  explain  <file> --task <taskId> [--occurrence YYYY-MM-DD] [--leveling on|off|auto]",
         "",
+        "--reschedule \u306F\u5024\u306A\u3057\u3067\u6307\u5B9A\u3057\u307E\u3059\u3002\u958B\u59CB\u65E5\u3092\u7DAD\u6301\u3059\u308B\u5834\u5408\u306F\u6307\u5B9A\u3092\u7701\u7565\u3057\u307E\u3059\u3002",
+        "--leveling off \u3068 --leveling=off \u306F\u540C\u3058\u6307\u5B9A\u3067\u3059\u3002",
         "\u51FA\u529B\u306F\u69CB\u9020\u5316JSON\u3002\u3053\u306ECLI\u306FJSON\u30D5\u30A1\u30A4\u30EB\u3092\u66F8\u304D\u63DB\u3048\u307E\u305B\u3093\u3002",
         ""
       ].join("\n"));

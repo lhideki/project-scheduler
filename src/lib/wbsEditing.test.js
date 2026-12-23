@@ -21,6 +21,43 @@ function task(overrides = {}) {
 }
 
 describe("WBSクリップボード変換", () => {
+  it("同名や別の ID と同じ名前があっても、先頭の担当者やスプリントで代用しない", () => {
+    for (const reversed of [false, true]) {
+      const items = [{ id: "a", name: "Team" }, { id: "b", name: "Team" }, { id: "c", name: "a" }];
+      if (reversed) items.reverse();
+      const refs = { resources: items, sprints: items };
+      for (const column of ["assignee", "sprint"]) {
+        for (const token of ["Team", "a"]) {
+          expect(taskCellPatch(task(), column, token, refs)).toEqual({ ok: false, patch: {}, error: "ambiguous-reference" });
+        }
+      }
+      expect(taskCellPatch(task(), "assignee", "b", refs).patch).toEqual({ assigneeId: "b" });
+      expect(taskCellPatch(task(), "sprint", "b, c", refs).patch).toEqual({ sprintIds: ["b", "c"] });
+      expect(taskCellPatch(task(), "sprint", "b, Team", refs)).toMatchObject({ ok: false, error: "ambiguous-reference" });
+    }
+  });
+
+  it("区切り記号を含む単一のスプリントを他の複数のスプリントに分割しない", () => {
+    const refs = { sprints: [
+      { id: "x", name: "A, B" }, { id: "a", name: "A" }, { id: "b", name: "B" },
+      { id: "c", name: "C" }, { id: "A;C", name: "Group" }, { id: "aa", name: "AA" },
+    ] };
+    for (const text of ["A, B", "C、A, B", "A;C", "A, B; C"]) {
+      expect(taskCellPatch(task(), "sprint", text, refs)).toEqual({ ok: false, patch: {}, error: "ambiguous-reference" });
+    }
+    expect(taskCellPatch(task(), "sprint", "x", refs).patch).toEqual({ sprintIds: ["x"] });
+    expect(taskCellPatch(task(), "sprint", "a, b", refs).patch).toEqual({ sprintIds: ["a", "b"] });
+    expect(taskCellPatch(task(), "sprint", "AA, B", refs).patch).toEqual({ sprintIds: ["aa", "b"] });
+    expect(taskCellPatch(task(), "sprint", "; 、,", refs).ok).toBe(false);
+    expect(taskCellPatch(task(), "sprint", "", refs).patch).toEqual({ sprintIds: [] });
+  });
+
+  it("参照を一意に決定できないTSVは他の列も置換しない", () => {
+    const refs = { ...context, sprints: [{ id: "x", name: "Sprint" }, { id: "y", name: "Sprint" }] };
+    expect(taskRowPatch(task(), "変更\t2027-04-01\t3\tr2\tSprint\t80", refs))
+      .toEqual({ patch: {}, errors: ["sprint"], error: "ambiguous-reference" });
+  });
+
   it("セル値を表示用テキストへ変換する", () => {
     const t = task();
     expect(taskCellText(t, "assignee", context)).toBe("佐藤");
@@ -45,6 +82,14 @@ describe("WBSクリップボード変換", () => {
     expect(taskCellPatch(t, "predecessors", "2SS-1", context)).toEqual({ ok: true, patch: { predecessors: [{ id: "p2", type: "SS", lag: -1 }] } });
   });
 
+  it("単独の % は進捗を消さず、明示的な空欄と 0% は従来どおり 0 にする", () => {
+    const t = task();
+    expect(taskCellPatch(t, "progress", " % ", context)).toEqual({ ok: false, patch: {} });
+    for (const text of ["", "0%"]) {
+      expect(taskCellPatch(t, "progress", text, context)).toEqual({ ok: true, patch: { progress: 0 } });
+    }
+  });
+
   it("不正な値とグループの編集不可セルを拒否する", () => {
     const t = task();
     expect(taskCellPatch(t, "startDate", "2026-02-30", context).ok).toBe(false);
@@ -52,6 +97,12 @@ describe("WBSクリップボード変換", () => {
     expect(taskCellPatch(t, "assignee", "不明", context).ok).toBe(false);
     expect(taskCellPatch(t, "progress", "101", context).ok).toBe(false);
     expect(taskCellPatch(t, "duration", "2", { ...context, hasChildren: true }).ok).toBe(false);
+  });
+
+  it.each([0.4, 8.96, 70.4, 99.6])("進捗 %s%% をセル・TSV の貼り付けで丸めない", progress => {
+    const t = task({ progress });
+    expect(taskCellPatch(t, "progress", progress + "%", context).patch).toEqual({ progress });
+    expect(taskRowPatch(t, taskRowText(t, context), context).patch.progress).toBe(progress);
   });
 
   it("マイルストーン固有の値を扱う", () => {

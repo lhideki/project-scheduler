@@ -599,9 +599,14 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   function payloadFromPasteEvent(e) {
     const custom = e.clipboardData?.getData(WBS_CLIPBOARD_TYPE);
     if (custom) {
-      try { return JSON.parse(custom); } catch (err) { /* text/plainへフォールバック */ }
+      try {
+        const payload = JSON.parse(custom);
+        if (payload?.kind === "row" || (payload?.kind === "cell" && typeof payload.text === "string")) return payload;
+      } catch { /* text/plainへフォールバック */ }
     }
-    const text = e.clipboardData?.getData("text/plain") ?? "";
+    // getData returns "" for both missing text (e.g. a screenshot) and an explicitly empty cell.
+    if (!Array.from(e.clipboardData?.types || []).includes("text/plain")) return null;
+    const text = e.clipboardData.getData("text/plain");
     if (clipboard?.text === text && !clipboard.reference) return clipboard;
     return { kind: "text", text };
   }
@@ -623,6 +628,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   function dependencyPasteText(e, target) {
     // 外部テキストや入力欄の部分コピーは、同じ文字列でもブラウザ標準の編集に任せる。
     const payload = payloadFromPasteEvent(e);
+    if (!payload) return null;
     // DepInput が行貼り付けで下書きをクリアする前に、失われた参照を拒否する。
     if (payload?.kind === "row") {
       return resolveCopiedRow(payload, target, clipboardContextFor(target.id)) ? undefined : null;
@@ -672,12 +678,16 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
       patch = parsed.patch;
       error = parsed.error;
     }
+    if (error === "ambiguous-reference") {
+      onNotify?.(tr("wbs.toast.ambiguousReference")); return true;
+    }
     if (error === "protected-recurrence") {
       onNotify?.(tr("recurrence.cannotPaste")); return true;
     }
     if (!Object.keys(patch).length) {
+      // Native number inputs would otherwise insert the rejected value and fire onChange.
       onNotify?.(tr("wbs.toast.nothingToPaste"));
-      return false;
+      return true;
     }
     if (isRecurringTask(target) && ((Object.hasOwn(patch, "startDate") && patch.startDate !== target.startDate) || patch.milestone)) {
       onNotify?.(tr("recurrence.cannotPaste")); return true;
@@ -691,7 +701,13 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   function handleClipboardPaste(e) {
     const selection = currentClipboardSelection();
     if (!selection) return;
-    if (applyClipboardPayload(payloadFromPasteEvent(e), selection)) e.preventDefault();
+    const payload = payloadFromPasteEvent(e);
+    if (!payload) {
+      e.preventDefault();
+      onNotify?.(tr("wbs.toast.nothingToPaste"));
+      return;
+    }
+    if (applyClipboardPayload(payload, selection)) e.preventDefault();
   }
   async function copySelection() {
     const payload = makeClipboardPayload(currentClipboardSelection());
@@ -1160,7 +1176,10 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
         <IconBtn icon={ZoomIn} label={tr("gantt.toolbar.zoomIn")} iconOnly onClick={() => setDayWidth(w => stepDayWidth(w, +1))} small disabled={dayWidth >= MAX_DAY_WIDTH} />
       </div>
 
-      <div className="flex flex-1 min-h-0">
+      {/* When narrow toolbars wrap, keep two task rows and the quick-add row below the sticky header.
+          Wide layouts retain the viewport-sized pane used for visible-area PNG export. */}
+      <div className="flex flex-1 min-h-0 max-lg:min-h-(--wbs-min-height)"
+        style={{ "--wbs-min-height": (GANTT_HEADER_H + 2 * rowStride + ROW_H) + "px" }}>
         {/* 左：WBS テーブル */}
         <div
           ref={leftRef}
@@ -1203,6 +1222,10 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
             const isDragging = rowDrag && rowDrag.dragId === t.id;
             const match = comparison?.rows.get(t.id);
             const baselineRow = match?.partial ? null : match?.saved;
+            const savedAssigneeId = !baselineRow?.hasChildren && baselineRow?.assigneeId;
+            const savedAssignee = savedAssigneeId
+              ? comparison.resourcesById.get(savedAssigneeId)?.name || tr("wbs.compare.assigneeIdOnly", { id: savedAssigneeId })
+              : "";
             const diffDays = match?.diffDays;
             return (
               <React.Fragment key={t.id}>
@@ -1396,9 +1419,9 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                         className="rounded-sm focus:ring-2 focus:ring-indigo-300" />
                     ) : (
                       <div className="flex items-center gap-0.5">
-                        <input type="number" min={0} max={100} step={5} value={t.progress || 0}
+                        <input type="number" min={0} max={100} step="any" value={t.progress || 0}
                           title={tr("wbs.row.progressTitle")}
-                          onChange={e => editTask(t.id, "progress", { progress: Math.max(0, Math.min(100, Math.round(parseFloat(e.target.value || "0")))) })}
+                          onChange={e => editTask(t.id, "progress", { progress: Math.max(0, Math.min(100, parseFloat(e.target.value || "0"))) })}
                           ref={cellRefCallback(t.id, "progress")} {...cellInputProps(t.id, "progress")}
                           onKeyDown={e => handleGridCellKeyDown(e, t.id, "progress")}
                           className="bg-transparent outline-hidden w-full rounded-sm font-mono text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300" />
@@ -1454,9 +1477,8 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     )}
                     {diffDays === 0 && <span className="font-sans text-slate-300 shrink-0" title={tr("wbs.compare.same")}>±0</span>}
                   </div>
-                  <div style={{ width: colWidths.assignee }} className="px-1 text-slate-400 truncate">
-                    {baselineRow && !baselineRow.hasChildren && baselineRow.assigneeId
-                      ? (resourceNameById.get(baselineRow.assigneeId) || "") : ""}
+                  <div style={{ width: colWidths.assignee }} className="px-1 text-slate-400 truncate" title={savedAssignee || undefined}>
+                    {savedAssignee}
                   </div>
                   <div style={{ width: colWidths.sprint }} />
                   <div style={{ width: colWidths.progress }} className="px-1 font-mono text-slate-400">
