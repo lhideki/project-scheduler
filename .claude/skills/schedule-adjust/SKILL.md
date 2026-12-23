@@ -124,6 +124,9 @@ node <CLI> explain  <file> --task <taskId> [--leveling on|off|auto]
     `newlyCritical`/`noLongerCritical`、`snapshotName`、`rescheduleConverged`（`--reschedule` 時のみ。
     `false` なら書き戻した開始日と平準化後の表示の一致を確認できていないので、その旨をレポートに書き、
     `proposed` で `plan --reschedule` をもう一度実行する）
+  - `summary.versionHistoryLoss` … 提案JSONで元ファイルを置き換えると過去の履歴が失われる場合だけ付く。
+    `omitted` は提案に含まれない履歴の件数、`losingRestore` は同じIDで比較専用になる履歴の件数。
+    ブラウザーでの読み込みでは、提案に含まれない履歴がそのブラウザー内に残る場合がある。
   - `scheduleChanges[]` … タスクごとの before→after（`schedStart`/`schedFinish`/`critical`/`shiftWorkdays`）
   - `startDateChanges[]` … `--reschedule` 時の `startDate` 書き戻し一覧
   - `sprintConflicts` / `levelWarnings` / `dependencyIssues` … before/after

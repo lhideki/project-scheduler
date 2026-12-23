@@ -766,6 +766,35 @@ describe("read-only CLI reports", () => {
     },
   );
 
+  it.each([
+    ["unchanged", 0, 0],
+    ["empty", 2, 0],
+    ["comparison", 0, 1],
+    ["both", 1, 1],
+  ])("reports history at risk on file replacement without changing the proposal (%s)", (kind, omitted, losingRestore) => {
+    const original = project();
+    const full = { ...buildVersionSnapshot(original, new Map(), "Full"), id: "v1" };
+    const second = { ...full, id: "v2", name: "Second" };
+    original.versions = [full, second];
+    const comparison = {
+      id: full.id, createdAt: full.createdAt, name: full.name, tasks: full.tasks, hasWbsInfo: true, hasFullSnapshot: false,
+    };
+    const versions = {
+      unchanged: [second, { ...full, name: "New title" }],
+      empty: [],
+      comparison: [comparison, second],
+      both: [comparison],
+    }[kind];
+    const edited = { ...original, versions };
+    const report = run("plan", [original, edited]);
+    expect(report.blocked).toBe(false);
+    if (kind === "unchanged") expect(report.summary).not.toHaveProperty("versionHistoryLoss");
+    else expect(report.summary.versionHistoryLoss).toEqual({ omitted, losingRestore, message: expect.stringContaining("元ファイル") });
+    expect(report.proposed.versions[0].rawTasks).toEqual(original.tasks);
+    expect(report.proposed.versions.slice(1)).toEqual(JSON.parse(JSON.stringify(versions)));
+    expect(report.proposed).not.toHaveProperty("versionHistoryLoss");
+  });
+
   it.each(["off", "on"])("recalc and explain show effective status and finite counts with leveling %s", leveling => {
     const data = project();
     data.tasks[0].occurrenceOverrides["2026-10-20"].skipped = true;
