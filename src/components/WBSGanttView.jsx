@@ -36,6 +36,14 @@ import { useI18n } from "./I18nProvider.jsx";
    8. WBS + ガントチャート ビュー
    ========================================================================================= */
 
+// 既定の列幅では、非表示のスピンボタンが確保する領域で4文字目から欠ける。
+// 長い値の閲覧時だけその領域を使い、フォーカス時にはブラウザの数値操作を戻す。
+function numberCellClass(value) {
+  const base = "bg-transparent outline-hidden w-full rounded-sm font-mono text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300";
+  if (String(value ?? "").length <= 3) return base;
+  return base + " not-focus:[appearance:textfield] [&:not(:focus)::-webkit-inner-spin-button]:appearance-none";
+}
+
 const EMPTY_ISSUES_BY_TASK = new Map();
 // 依存関係の矛盾があるガントバーの枠線色（error: 循環参照・存在しない先行、warning: 日程の矛盾）。
 // 塗り色（通常/クリティカル/マイルストーン）は変えず、破線の枠線で区別する。
@@ -1342,7 +1350,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                       onChange={e => editTask(t.id, "duration", { duration: effortHundredths(Number(e.target.value)) / 100 })}
                       ref={cellRefCallback(t.id, "duration")} {...cellInputProps(t.id, "duration")}
                       onKeyDown={e => handleGridCellKeyDown(e, t.id, "duration")}
-                      className="bg-transparent outline-hidden w-full rounded-sm font-mono text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300" />
+                      className={numberCellClass(t.duration)} />
                   )}
                 </div>
                 <div style={{ width: colWidths.finish }} className="px-1 font-mono text-[11px] text-slate-500">{fmtDateCompact(sched?.schedFinish)}</div>
@@ -1401,7 +1409,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                           onChange={e => editTask(t.id, "progress", { progress: Math.max(0, Math.min(100, Math.round(parseFloat(e.target.value || "0")))) })}
                           ref={cellRefCallback(t.id, "progress")} {...cellInputProps(t.id, "progress")}
                           onKeyDown={e => handleGridCellKeyDown(e, t.id, "progress")}
-                          className="bg-transparent outline-hidden w-full rounded-sm font-mono text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300" />
+                          className={numberCellClass(t.progress)} />
                         <span className="text-[10px] text-slate-400 shrink-0">%</span>
                       </div>
                     )
