@@ -189,6 +189,22 @@ describe("toMermaidId", () => {
 });
 
 describe("generateMermaidGantt", () => {
+  it("1日のタスクと月をまたぐ作業の最終日を含め、マイルストーンは0日のままにする", () => {
+    const tasks = ["One", "Across", "Gate"].map((name, order) => ({
+      id: name, name, parentId: null, order, milestone: name === "Gate",
+    }));
+    const schedule = new Map([
+      ["One", { schedStart: "2027-03-31", schedFinish: "2027-03-31" }],
+      ["Across", { schedStart: "2027-03-31", schedFinish: "2027-04-01" }],
+      ["Gate", { schedStart: "2027-04-01", schedFinish: "2027-04-01" }],
+    ]);
+    const lines = generateMermaidGantt(tasks, schedule).split("\n").map(line => line.trim());
+    expect(lines.filter(line => line === "inclusiveEndDates")).toHaveLength(1);
+    expect(lines.indexOf("inclusiveEndDates")).toBeLessThan(lines.indexOf("One :t1, 2027-03-31, 2027-03-31"));
+    expect(lines).toContain("Across :t2, 2027-03-31, 2027-04-01");
+    expect(lines).toContain("Gate :milestone, t3, 2027-04-01, 0d");
+  });
+
   it("グループはsection、リーフはタスク行として出力する", () => {
     const tasks = [
       { id: "g1", name: "要件定義", parentId: null, order: 0 },
@@ -238,6 +254,7 @@ it("exports individual recurring dates to Mermaid without excluding fixed weeken
     { occurrenceDate: "2026-10-18", schedStart: "2026-10-20", schedFinish: "2026-10-21" },
   ] }]]);
   const output = generateMermaidGantt(tasks, schedule);
+  expect(output).toContain("    inclusiveEndDates\n");
   expect(output).toContain("Review [2026-10-11]");
   expect(output).toContain("Review [2026-10-18]");
   expect(output).toContain("2026-10-20, 2026-10-21");
