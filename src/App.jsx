@@ -27,7 +27,7 @@ import { buildVersionSnapshot, hasFullVersionSnapshot, previewVersionImport, res
 import { createTaskHistory, taskHistoryReducer, canUndoTasks, canRedoTasks } from "./lib/history.js";
 import { createProjectStorage } from "./storage.js";
 import { createAutoSaver, getAutoSaveStatus } from "./lib/autoSave.js";
-import { normalizeStoredProject } from "./lib/storedProject.js";
+import { normalizeStoredProject, restoreStoredProject } from "./lib/storedProject.js";
 import { getLinkedProjectKey } from "./lib/linkedProject.js";
 import { readEmbeddedProject, buildSharedHtml } from "./dom/embeddedProjectDom.js";
 import {
@@ -424,26 +424,22 @@ export default function App() {
       } else {
         const [projectRead, versionsRead] = await projectStorage.read();
         const retry = projectStorage.takeReload();
-        try {
-          if (projectRead.status === "failed" || versionsRead.status === "failed") throw new Error("storage_read_failed");
-          const project = projectRead.status === "loaded" ? projectRead.value : seed;
-          const savedVersions = versionsRead.status === "loaded" ? versionsRead.value : [];
-          let restored = normalizeStoredProject(project, savedVersions, seed.resources);
-          if (retry) {
-            try {
-              restored = normalizeStoredProject(retry.project, retry.versions, seed.resources);
-              // The retry is an unsaved edit, including for leave warnings and
-              // file-tab notifications. The regular queue must still save it.
-              startupSaveRef.current = null;
-              initialSnapshotRef.current = null;
-            } catch { /* Keep the validated plan if the staged edit is invalid. */ }
-          }
-          applyProject(restored);
-        } catch (error) {
-          // Preserve unreadable/invalid stored data until the user explicitly chooses to replace it.
+        const { data, recovery, issues } = restoreStoredProject(projectRead, versionsRead, seed);
+        let restored = data;
+        if (recovery) {
+          // Only an explicit, confirmed retry can replace the original pair.
           setRestoreBlocked(true);
-          setImportResult({ kind: "restore", issues: error.issues || [] });
+          setImportResult({ kind: "restore", recovery, issues });
+        } else if (retry) {
+          try {
+            restored = normalizeStoredProject(retry.project, retry.versions, seed.resources);
+            // The retry is an unsaved edit, including for leave warnings and
+            // file-tab notifications. The regular queue must still save it.
+            startupSaveRef.current = null;
+            initialSnapshotRef.current = null;
+          } catch { /* Keep the validated plan if the staged edit is invalid. */ }
         }
+        applyProject(restored);
       }
       setLoaded(true);
     })();
@@ -551,6 +547,7 @@ export default function App() {
   function retrySave() {
     const retry = () => {
       setRestoreBlocked(false);
+      setImportResult(prev => prev?.kind === "restore" ? null : prev);
       autoSaverRef.current.update(saveSnapshot, { immediate: true });
     };
     if (restoreBlocked) requestConfirm(t("save.replaceUnreadable"), retry, t("save.retry"));
@@ -962,6 +959,7 @@ export default function App() {
             <strong className="flex-1">{t(`importResult.${importResult.kind}`)}</strong>
             <button type="button" onClick={() => setImportResult(null)} aria-label={t("common.close")}><X size={14} /></button>
           </div>
+          {importResult.recovery && <p className="mt-1">{t(`importResult.${importResult.recovery}`)}</p>}
           {importResult.kind !== "warnings" && <p className="mt-1">{t(importResult.kind === "restore" ? "importResult.restoreHelp" : "importResult.unchanged")}</p>}
           <ProjectIssueList issues={importResult.issues} />
         </section>

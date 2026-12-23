@@ -255,6 +255,61 @@ test("a valid empty import merges versions and restores every setting after relo
   await screenshot(page, testInfo, "05-empty-project-restored.png");
 });
 
+test("missing plan keeps the saved versions available for recovery without saving the sample", async ({ page }, testInfo) => {
+  const { tasks, resources, sprints, calendarExceptions, levelingOn, versions } = fixture();
+  const history = JSON.stringify([{ ...versions[0], rawTasks: tasks, rawResources: resources,
+    rawSprints: sprints, rawCalendarExceptions: calendarExceptions, rawLevelingOn: levelingOn }]);
+  await page.addInitScript(raw => {
+    if (!localStorage.getItem("pm_versions")) localStorage.setItem("pm_versions", raw);
+  }, history);
+  await page.goto("/project_scheduler.html");
+  await expect(page.getByTestId("save-status")).toContainText("automatic saving paused");
+  await expect(page.getByRole("alert")).toContainText("Only the version history");
+  expect(await leaveBlocked(page)).toBe(false);
+  const backup = await exportJSON(page, true);
+  expect(backup.tasks).toEqual([]);
+  expect(backup.resources).toEqual([]);
+  expect(backup.versions[0].rawTasks).toEqual(tasks);
+  await page.getByRole("button", { name: /^Versions/ }).click();
+  await screenshot(page, testInfo, "recover-history.png");
+  await page.getByRole("button", { name: /^Restore this version/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Restore", exact: true }).click();
+  expect(await leaveBlocked(page)).toBe(true);
+  expect(await exportJSON(page, true)).toMatchObject({ tasks, resources, sprints, calendarExceptions, levelingOn });
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  const retry = page.getByRole("button", { name: "Retry saving", exact: true });
+  await retry.click();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(await page.evaluate(() => [localStorage.getItem("pm_project"), localStorage.getItem("pm_versions")])).toEqual([null, history]);
+  await retry.click();
+  await dialog.getByRole("button", { name: "Retry saving", exact: true }).click();
+  await saved(page);
+  await expect(page.getByRole("alert", { name: "Saved data could not be restored" })).toHaveCount(0);
+  await page.reload();
+  await saved(page);
+  expect((await readStored(page)).project).toMatchObject({ tasks, resources, sprints, calendarExceptions, levelingOn });
+});
+
+test("corrupt history keeps the plan available for backup and respects a newer save on retry", async ({ page }, testInfo) => {
+  const { versions, ...plan } = fixture();
+  await page.addInitScript(project => {
+    localStorage.setItem("pm_project", JSON.stringify(project));
+    localStorage.setItem("pm_versions", "{broken");
+  }, plan);
+  await page.goto("/project_scheduler.html");
+  await expect(page.getByTestId("save-status")).toContainText("automatic saving paused");
+  await expect(page.getByRole("alert")).toContainText("Only the current plan");
+  expect(await exportJSON(page, true)).toMatchObject({ ...stripped(plan), versions: [] });
+  await screenshot(page, testInfo, "recover-plan.png");
+  expect(await page.evaluate(() => localStorage.getItem("pm_versions"))).toBe("{broken");
+  await page.getByRole("button", { name: "Retry saving", exact: true }).click();
+  await page.evaluate(value => localStorage.setItem("pm_versions", JSON.stringify(value)), versions);
+  await page.getByRole("dialog").getByRole("button", { name: "Retry saving", exact: true }).click();
+  await expect(page.getByTestId("save-status")).toContainText("changed elsewhere");
+  expect(await readStored(page)).toEqual({ project: plan, versions });
+});
+
 test("unreadable stored data is preserved until an explicit retry confirmation", async ({ page }) => {
   await boot(page, fixture(), { corrupt: true });
   await expect(page.getByTestId("save-status")).toContainText("automatic saving paused");

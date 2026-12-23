@@ -27,6 +27,11 @@ export async function storageGet(key) {
   return result.status === "loaded" ? result.value : null;
 }
 // 起動時は「データなし」と「読めなかった」を区別し、読めない保存データを上書きしない。
+function parseStoredValue(value) {
+  if (value === null) return { status: "missing" };
+  try { return { status: "loaded", value: JSON.parse(value) }; }
+  catch { return { status: "failed" }; }
+}
 export async function storageRead(key) {
   try {
     const r = await window.storage.get(key, false);
@@ -119,7 +124,9 @@ export function createProjectStorage() {
       if (!local) return Promise.all(projectKeys.map(storageRead));
       try {
         previous = await withLock(current);
-        return previous.map(value => value === null ? { status: "missing" } : { status: "loaded", value: JSON.parse(value) });
+        // Parse separately. One corrupt string must not hide the other or
+        // change the raw pair used for conflict detection on explicit retry.
+        return previous.map(parseStoredValue);
       } catch {
         return projectKeys.map(() => ({ status: "failed" }));
       }

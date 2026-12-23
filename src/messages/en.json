@@ -473,6 +473,9 @@
     "warnings": "Imported with issues to review",
     "restore": "Saved data could not be restored",
     "unchanged": "The current plan and version history have not changed. Correct the fields below and select the file again.",
+    "planOnly": "Only the current plan could be recovered. Its JSON backup will not include the unreadable version history.",
+    "historyOnly": "Only the version history could be recovered. The plan is empty. Back up the history as JSON or open Versions to check for a restorable snapshot.",
+    "noData": "No saved plan or versions could be recovered. The empty plan on screen is not a backup of the saved data.",
     "restoreHelp": "The saved browser data has not been overwritten. Automatic saving is paused to protect it."
   },
   "projectValidation": {

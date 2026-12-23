@@ -1,4 +1,4 @@
-import { normalizeImportedProject } from "./exportUtils.js";
+import { normalizeImportedProject, normalizeProjectVersions } from "./exportUtils.js";
 import { migrateSprintIds } from "./taskTree.js";
 
 /** ローカル保存の旧形式のみを現行検証へ渡す。tasks: [] は保存済み計画として扱う。 */
@@ -19,4 +19,26 @@ export function normalizeStoredProject(project, versions, fallbackResources = []
     candidate.tasks = candidate.tasks.map(task => task && typeof task === "object" ? migrateSprintIds([task])[0] : task);
   }
   return normalizeImportedProject(candidate, { allowEditingValues: true });
+}
+
+/** Recover each complete, valid collection. Never mix the sample with a saved
+ * history, infer a current plan from a version, or persist a partial recovery. */
+export function restoreStoredProject(projectRead, versionsRead, seed) {
+  const issues = [];
+  let versions = versionsRead.status === "missing" ? [] : null;
+  if (versionsRead.status === "loaded") {
+    try { versions = normalizeProjectVersions(versionsRead.value, { allowEditingValues: true }); }
+    catch (error) { issues.push(error.issues || []); }
+  }
+
+  const fresh = projectRead.status === "missing" && versions?.length === 0;
+  let project = null;
+  if (projectRead.status === "loaded" || fresh) {
+    try { project = normalizeStoredProject(fresh ? seed : projectRead.value, [], seed.resources); }
+    catch (error) { issues.push(error.issues || []); }
+  }
+
+  const recovery = project ? (versions ? null : "planOnly") : (versions?.length ? "historyOnly" : "noData");
+  const data = project || normalizeStoredProject({ tasks: [] }, []);
+  return { data: { ...data, versions: versions || [] }, recovery, issues: issues.flat() };
 }
