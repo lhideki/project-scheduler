@@ -126,7 +126,7 @@ When you open the HTML file directly, browser storage can vary between tabs and 
 
 The status below the header shows **Unsaved changes**, **Saved in this browser**, or **Could not save**. A saved status means both the latest plan and version history were written successfully. If a write fails, your edits stay on screen: use **Back up as JSON** before closing, or **Retry saving**. A newly added version is initially kept on screen and uses the same save status. Linked JSON and shared HTML explicitly show that automatic saving is off.
 
-Saved projects with no tasks are restored together with their resources, sprints, calendar overrides, and leveling setting. If saved data cannot be read or validated, automatic saving pauses instead of overwriting it; retrying asks before replacing it with the current screen contents.
+Saved projects with no tasks are restored together with their resources, sprints, calendar overrides, and leveling setting. If saved data cannot be read or validated, automatic saving pauses. The app shows whichever part it could validate, so you can back it up as JSON. If only version history remains, the current plan starts empty. Open **Versions** to check for a restorable snapshot. Confirm **Retry saving** only when you are ready to replace both saved items with what is on screen.
 
 JSON imports validate the complete plan and version snapshots before asking to replace the current plan. Syntax errors and invalid fields are shown separately, with field paths to help correct the JSON. Failed or cancelled imports leave the current plan and history unchanged. See [Import validation and compatibility](docs/import-validation.md).
 

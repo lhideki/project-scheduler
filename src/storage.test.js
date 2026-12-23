@@ -63,6 +63,18 @@ describe("native project storage across tabs", () => {
   }
   const edit = { project: { tasks: [{ id: "new" }] }, versions: [{ id: "new version" }] };
 
+  it.each([0, 1])("parses the other key even when key %i is malformed and protects both originals", async i => {
+    const { store, items, set } = await openStore();
+    const key = ["pm_project", "pm_versions"][i];
+    items.set(key, "{broken");
+    const pair = await store.read();
+    expect(pair[i]).toEqual({ status: "failed" });
+    expect(pair[1 - i]).toEqual({ status: "loaded", value: i ? { tasks: [] } : [] });
+    items.set(key, "newer raw data");
+    expect(await store.write(edit)).toBe("conflict");
+    expect(set).not.toHaveBeenCalled();
+  });
+
   it("keeps reads, both writes and a quota rollback inside the same exclusive lock", async () => {
     const { store, items, set } = await openStore();
     const before = new Map(items);

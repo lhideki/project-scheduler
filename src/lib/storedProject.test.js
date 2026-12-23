@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeStoredProject } from "./storedProject.js";
+import { normalizeStoredProject, restoreStoredProject } from "./storedProject.js";
 import { makeCalendar } from "./calendar.js";
 
 describe("stored projects", () => {
@@ -52,5 +52,45 @@ describe("stored projects", () => {
   it("does not silently replace malformed saved fields with defaults", () => {
     expect(() => normalizeStoredProject({ tasks: [null], resources: [] }, [])).toThrow("invalid_project_json");
     expect(() => normalizeStoredProject({ tasks: [], resources: "wrong" }, [])).toThrow("invalid_project_json");
+  });
+});
+
+describe("recovering a stored plan and its versions", () => {
+  const loaded = value => ({ status: "loaded", value });
+  const missing = { status: "missing" };
+  const failed = { status: "failed" };
+  const seed = { tasks: [{ id: "example", name: "Sample", parentId: null, order: 0 }], resources: [] };
+  const project = { tasks: [], projectName: "Empty" };
+  const versions = [{ id: "v", name: "Snapshot", createdAt: 1, tasks: [] }];
+
+  it.each([missing, loaded([])])("keeps the sample only for a fresh start with %j", history => {
+    const result = restoreStoredProject(missing, history, seed);
+    expect(result.recovery).toBeNull();
+    expect(result.data.tasks).toEqual(seed.tasks);
+  });
+
+  it("accepts an empty legacy plan with no history key", () => {
+    expect(restoreStoredProject(loaded(project), missing, seed)).toMatchObject({
+      data: { ...project, versions: [] }, recovery: null,
+    });
+  });
+
+  it.each([missing, failed, loaded(null), loaded({ tasks: [null] })])("keeps history without borrowing sample data for %j", plan => {
+    const result = restoreStoredProject(plan, loaded(versions), seed);
+    expect(result.recovery).toBe("historyOnly");
+    expect(result.data).toMatchObject({ tasks: [], resources: [], sprints: [], versions });
+  });
+
+  it.each([failed, loaded(null), loaded([{ ...versions[0], tasks: [null] }])])("keeps the plan when history is invalid: %j", history => {
+    expect(restoreStoredProject(loaded(project), history, seed)).toMatchObject({
+      data: { ...project, versions: [] }, recovery: "planOnly",
+    });
+  });
+
+  it("preserves diagnostics for both invalid collections without showing the sample", () => {
+    const result = restoreStoredProject(loaded({ tasks: [null] }), loaded([null]), seed);
+    expect(result.recovery).toBe("noData");
+    expect(result.issues.map(issue => issue.path)).toEqual(expect.arrayContaining(["tasks[0]", "versions[0]"]));
+    expect(result.data).toMatchObject({ tasks: [], versions: [], resources: [] });
   });
 });
