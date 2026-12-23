@@ -231,8 +231,8 @@ export default function App() {
   const revealTaskSeqRef = useRef(0);
   // window.confirm はアーティファクトのサンドボックス化された iframe 内では許可されず
   // 常に false を返す（＝何も起きない）ことがあるため、自前の確認モーダルを使う。
-  function requestConfirm(message, onConfirm, confirmLabel = t("confirm.defaultLabel"), danger = true) {
-    setConfirmState({ message, onConfirm, confirmLabel, danger });
+  function requestConfirm(message, onConfirm, confirmLabel = t("confirm.defaultLabel"), danger = true, { replacesProject = false } = {}) {
+    setConfirmState({ message, onConfirm, confirmLabel, danger, replacesProject });
   }
 
   // 開始日が未入力のタスクしかない場合の起点。通常は「今日」だが、共有用HTML（embedded）では
@@ -694,7 +694,8 @@ export default function App() {
         showToast(t("toast.versionRestored", { name: v.name }));
       },
       t("confirm.restoreLabel"),
-      clearsCalendar
+      clearsCalendar,
+      { replacesProject: true }
     );
   }
 
@@ -786,7 +787,7 @@ export default function App() {
       } catch (err) {
         setImportResult({ kind: "invalid", issues: err.issues || [] });
       }
-    }, t("confirm.importLabel"), losingRestore > 0);
+    }, t("confirm.importLabel"), losingRestore > 0, { replacesProject: true });
   }
 
   const criticalCount = useMemo(() => { let c = 0; schedule.forEach(v => { if (v.critical && !v.isSummary) c++; }); return c; }, [schedule]);
@@ -830,8 +831,11 @@ export default function App() {
   if (!loaded) return <div className="h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-500" role="status">{t("save.loading")}</div>;
   const historyDescription = versions.length ? t("header.includedVersions", { count: versions.length }) : undefined;
 
+  // 計画を置き換える確認中は、背面のWBSやタブ列の幅でモバイルの
+  // レイアウト領域が広がり、確定・キャンセルが画面外に出るのを防ぐ。
+  const planDialogClass = confirmState?.replacesProject ? " max-lg:overflow-hidden" : "";
   return (
-    <div className="flex flex-col bg-slate-50 text-slate-800 ps-app-root" onChange={onDraftInput} style={{ fontFamily: "ui-sans-serif, system-ui, sans-serif" }}>
+    <div className={"flex flex-col bg-slate-50 text-slate-800 ps-app-root" + planDialogClass} onChange={onDraftInput} style={{ fontFamily: "ui-sans-serif, system-ui, sans-serif" }}>
       <style>{`.ps-app-root { height: 100vh; height: 100dvh; width: 100%; }`}</style>
       <div className="flex items-center gap-3 px-4 py-2.5 bg-white border-b border-slate-200 flex-wrap">
         <div className="flex items-center gap-2 min-w-0 max-w-full">
