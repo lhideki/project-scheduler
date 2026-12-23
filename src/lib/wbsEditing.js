@@ -196,11 +196,13 @@ export function taskRowPatch(task, text, context) {
 /** アプリ内の行コピーでは型を保ったまま貼り付け、ID・階層・行順などの構造情報は変更しない。 */
 export function copiedTaskRowPatch(source, target, targetHasChildren, sourceHasChildren = false) {
   if (typeof source?.name !== "string") return null;
-  if (source.predecessors != null && (!Array.isArray(source.predecessors) || source.predecessors.some(dep => !dep?.id))) return null;
+  // 先行タスクを一部だけ落とすと別の依存関係で日程が保存される。参照セルと同じく行全体を拒否する。
+  if (source.predecessors != null && (!Array.isArray(source.predecessors) ||
+    source.predecessors.some(dep => !dep?.id || dep.id === target.id))) return null;
   if (source.sprintIds != null && !Array.isArray(source.sprintIds)) return null;
   const patch = {
     name: source.name || "",
-    predecessors: (source.predecessors || []).filter(dep => dep.id !== target.id).map(dep => ({ ...dep })),
+    predecessors: (source.predecessors || []).map(dep => ({ ...dep })),
   };
   if (targetHasChildren || sourceHasChildren) return patch;
 
