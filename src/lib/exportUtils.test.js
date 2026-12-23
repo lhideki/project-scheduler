@@ -202,6 +202,20 @@ describe("generateMermaidGantt", () => {
     expect(out).toContain("ヒアリング :crit, active, t1_1, 2024-01-09, 2024-01-11");
   });
 
+  it.each([
+    ["Title change", "#84;itle change"], ["section UI", "#115;ection UI"],
+    ["Ganttチャート", "#71;anttチャート"], ["Click review", "#67;lick review"],
+    ["2027-04-01 delivery", "#50;027-04-01 delivery"], ["5% gate", "#53;% gate"],
+    ["%% review", "#37;% review"], ["Issue #68; review", "Issue #35;68; review"],
+    ["Title case #68; review", "#84;itle case #35;68; review"],
+    ["GanttChart", "GanttChart"], ["100% complete", "100% complete"], ["Issue #68", "Issue #68"],
+  ])("タスク名 %s をディレクティブやコメント、文字参照として解釈させない", (name, label) => {
+    const tasks = [{ id: "a", name, parentId: null, order: 0 }];
+    const schedule = new Map([["a", { schedStart: "2027-04-01", schedFinish: "2027-04-02" }]]);
+    expect(generateMermaidGantt(tasks, schedule).split("\n").at(-1))
+      .toBe(`    ${label} :t1, 2027-04-01, 2027-04-02`);
+  });
+
   it("スケジュール未確定（schedStart/schedFinish無し）のタスクは出力から除外する", () => {
     const tasks = [{ id: "t1", name: "未確定", parentId: null, order: 0 }];
     const schedule = new Map();
