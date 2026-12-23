@@ -106,6 +106,7 @@
     "defaultLabel": "Run",
     "restoreVersion": "Discard the current contents and restore version \"{name}\" ({createdAt})? Task Undo/Redo history will be cleared.",
     "restoreVersionLegacyLeveling": "This older version did not record resource leveling. Your current setting will be kept, so the recalculated schedule may differ from the saved comparison.",
+    "restoreVersionLegacyCalendar": "This version did not record calendar exceptions. Restoring it will clear all current holiday and workday overrides ({count} total). Dates may change. To keep a copy, cancel and export JSON first.",
     "restoreLabel": "Restore",
     "import": "Replace the current tasks, assignees, sprints, calendar, leveling setting and project name? Task Undo/Redo history will be cleared.",
     "importReplaced": "The file replaces {count, plural, one {# saved version with a matching ID} other {# saved versions with matching IDs}}.",
