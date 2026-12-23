@@ -43,6 +43,16 @@ export const ALLOCATION_SEARCH_WORKDAYS = 2000;
 const toUnits = (days) => Math.round(days * ALLOCATION_UNITS_PER_DAY);
 
 /**
+ * 表示用。容量台帳の100万分の1人日や、JSON由来の小さな割当を0にしない。
+ * 稼働上限の比較で許容する1e-9人日未満の加減算誤差だけを整え、計算には使わない。
+ * @param {number} days
+ * @returns {number}
+ */
+export function displayAllocationDays(days) {
+  return Number(days.toFixed(9)) || days;
+}
+
+/**
  * 工数（人日、小数可）を開始日からの連続する稼働日へ配分する（稼働上限を考慮しない配置）。
  * 満日を1.0人日、端数が残る最終日のみ端数分を割り当てる（例: 2.5人日 → 1.0 / 1.0 / 0.5）。
  * 平準化OFF時の表示・担当者未設定のタスク・割当不成立時のフォールバックで使う。

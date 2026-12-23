@@ -5,7 +5,7 @@ import {
   Undo2, Redo2, Copy, ClipboardPaste, Repeat2,
 } from "lucide-react";
 import { toISO, parseISO, cal_addDaysISO, isWeekend, nonWorkdaySegments } from "../lib/calendar.js";
-import { idleSegments, consecutiveDateRuns, allocationProgressPoint, DAILY_CAPACITY } from "../lib/workAllocation.js";
+import { idleSegments, consecutiveDateRuns, allocationProgressPoint, displayAllocationDays, DAILY_CAPACITY } from "../lib/workAllocation.js";
 import { isRecurringTask, isISODate, MAX_RECURRENCE_SPAN_DAYS } from "../lib/recurrence.js";
 import { uid, buildFlatList, allDescendantIds } from "../lib/taskTree.js";
 import { compareVersion } from "../lib/versionComparison.js";
@@ -259,7 +259,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     const partial = allocation.alloc.filter(a => a.limitedBy);
     if (partial.length > 0) {
       const shown = partial.slice(0, 3)
-        .map(a => tr("gantt.tooltip.partialDay", { date: fmtMonthDay(a.date), load: String(Math.round(a.load * 100) / 100) }))
+        .map(a => tr("gantt.tooltip.partialDay", { date: fmtMonthDay(a.date), load: String(displayAllocationDays(a.load)) }))
         .join(tr("common.listSeparator"));
       lines.push(partial.length > 3
         ? tr("gantt.tooltip.partialMore", { days: shown, count: partial.length - 3 })
