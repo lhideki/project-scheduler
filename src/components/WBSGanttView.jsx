@@ -1160,7 +1160,8 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
         <IconBtn icon={ZoomIn} label={tr("gantt.toolbar.zoomIn")} iconOnly onClick={() => setDayWidth(w => stepDayWidth(w, +1))} small disabled={dayWidth >= MAX_DAY_WIDTH} />
       </div>
 
-      <div className="flex flex-1 min-h-0">
+      {/* Keep two task rows (including their baselines) and the quick-add row below the sticky header. */}
+      <div className="flex flex-1" style={{ minHeight: GANTT_HEADER_H + 2 * rowStride + ROW_H }}>
         {/* 左：WBS テーブル */}
         <div
           ref={leftRef}

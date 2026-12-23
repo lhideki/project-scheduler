@@ -1058,7 +1058,8 @@ export default function App() {
         <Tab icon={History} label={t("tabs.versions")} active={tab === "versions"} onClick={() => setTab("versions")} count={versions.length || null} />
       </div>
 
-      <div className="flex-1 min-h-0">
+      {/* If controls wrap past the viewport, scroll the page instead of collapsing the active view. */}
+      <div className="flex-1 min-h-48">
         {tab === "gantt" && (
           <WBSGanttView
             ref={ganttViewRef}
