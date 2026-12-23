@@ -5,7 +5,7 @@ import {
   Undo2, Redo2, Copy, ClipboardPaste, Repeat2,
 } from "lucide-react";
 import { toISO, parseISO, cal_addDaysISO, isWeekend, nonWorkdaySegments } from "../lib/calendar.js";
-import { idleSegments, consecutiveDateRuns, allocationProgressPoint, DAILY_CAPACITY } from "../lib/workAllocation.js";
+import { idleSegments, consecutiveDateRuns, allocationProgressPoint, displayAllocationDays, DAILY_CAPACITY } from "../lib/workAllocation.js";
 import { isRecurringTask, isISODate, MAX_RECURRENCE_SPAN_DAYS } from "../lib/recurrence.js";
 import { uid, buildFlatList, allDescendantIds } from "../lib/taskTree.js";
 import { compareVersion } from "../lib/versionComparison.js";
@@ -259,7 +259,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     const partial = allocation.alloc.filter(a => a.limitedBy);
     if (partial.length > 0) {
       const shown = partial.slice(0, 3)
-        .map(a => tr("gantt.tooltip.partialDay", { date: fmtMonthDay(a.date), load: String(Math.round(a.load * 100) / 100) }))
+        .map(a => tr("gantt.tooltip.partialDay", { date: fmtMonthDay(a.date), load: String(displayAllocationDays(a.load)) }))
         .join(tr("common.listSeparator"));
       lines.push(partial.length > 3
         ? tr("gantt.tooltip.partialMore", { days: shown, count: partial.length - 3 })
@@ -840,6 +840,18 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   // 常時表示の新規タスク行。ルート直下の末尾に追加し、入力欄はクリアして次の入力へ続けられる。
   const [newTaskName, setNewTaskName] = useState("");
   const newTaskInputRef = useRef(null);
+  // Keep the viewport and status date, but never carry editing targets across plans.
+  useLayoutEffect(() => {
+    activeSelectionRef.current = null;
+    pendingFocusIdRef.current = null;
+    composingRef.current = false;
+    setDetailId(null);
+    setDetailOccurrenceDate(null);
+    setNewTaskName("");
+    setRowDrag(null);
+    setLinkDrag(null);
+    hideBarTooltip();
+  }, [projectRevision]);
   function addQuickTask() {
     const name = newTaskName.trim();
     if (!name) return;
@@ -1160,7 +1172,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
         >
           {/* ペイン幅が列幅の合計より狭い場合でも列を縮めず、この内側ラッパーの幅（＝列幅の合計）を
               保ったまま、外側（leftRef）の横スクロールで見せる。 */}
-          <div style={{ width: wbsTotalWidth, minWidth: "100%" }}>
+          <div key={projectRevision} style={{ width: wbsTotalWidth, minWidth: "100%" }}>
           <div className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 flex text-[11px] font-medium text-slate-500" style={{ height: GANTT_HEADER_H }}>
             <div style={{ width: colWidths.grip }} className="relative flex items-end justify-center"><ColResizeHandle onResizeStart={e => startColResize(e, "grip")} onReset={e => { e.stopPropagation(); resetColWidth("grip"); }} /></div>
             <div style={{ width: colWidths.wbs }} className="relative px-2 py-2 flex items-end font-mono" title={tr("wbs.columns.wbsTitle")}>WBS<ColResizeHandle onResizeStart={e => startColResize(e, "wbs")} onReset={e => { e.stopPropagation(); resetColWidth("wbs"); }} /></div>
@@ -1562,7 +1574,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                 <GanttDeps flat={flat} schedule={schedule} xOf={xOf} dayWidth={dayWidth} rowStride={rowStride} showCritical={showCritical} />
               </svg>
               {/* バー */}
-              <svg ref={barsSvgRef} width={chartWidth} height={bodyHeight} style={{ position: "relative" }}>
+              <svg key={projectRevision} ref={barsSvgRef} width={chartWidth} height={bodyHeight} style={{ position: "relative" }}>
                 {linkDrag && (() => {
                   const rowIndex = Math.max(0, Math.min(flat.length - 1, Math.floor(linkDrag.y2 / rowStride)));
                   const targetTask = flat[rowIndex];

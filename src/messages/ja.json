@@ -16,6 +16,9 @@
     "export": "書き出し",
     "exportJson": "JSON書き出し",
     "exportSharedHtml": "共有用HTML書き出し",
+    "includedVersions": "保存した履歴{count}件を含む",
+    "jsonWithoutHistory": "履歴なしでJSONを書き出す",
+    "htmlWithoutHistory": "履歴なしでHTMLを書き出す",
     "copyMermaid": "Mermaidコピー",
     "copyPng": "PNGとしてコピー（表示範囲）",
     "leveling": "リソース平準化を有効にする",
@@ -104,7 +107,10 @@
     "restoreVersion": "現在の内容を破棄し、バージョン「{name}」（{createdAt}）の状態に戻します。タスクの Undo/Redo 履歴も消去します。よろしいですか？",
     "restoreVersionLegacyLeveling": "この古いバージョンにはリソース平準化の条件が記録されていません。現在の設定を維持するため、再計算後の日程は保存済みの比較表示と異なる場合があります。",
     "restoreLabel": "元に戻す",
-    "import": "現在のタスク・担当者を、読み込んだ内容で置き換えます。よろしいですか？",
+    "import": "現在のタスク・担当者・スプリント・カレンダー・平準化設定・計画名を置き換えますか？ タスクの「元に戻す」「やり直し」の履歴も消去されます。",
+    "importReplaced": "同じIDの履歴{count}件は、ファイル内の履歴で置き換えます。",
+    "importLosingRestore": "このうち{count}件は比較専用になり、復元できなくなります。復元用データを残すには、キャンセルして先に履歴付きのJSONを書き出してください。",
+    "importKept": "手元にだけある履歴{count}件は残り、今後の履歴付き書き出しにも含まれます。",
     "importLabel": "読み込む"
   },
   "mermaid": {
@@ -418,6 +424,7 @@
       "finish": "完了予定"
     },
     "empty": "保存されたバージョンはありません",
+    "confirmDelete": "このバージョンを削除しますか？ この操作は元に戻せません。現在の計画は変わりません。\n\n「{name}」（{createdAt}）",
     "compareCheck": "「{name}」を比較する",
     "renameTitle": "クリックしてバージョン名を変更",
     "restoreTitle": "このバージョンのタスク・担当者・スプリント・カレンダーと、記録されている平準化設定を復元します",

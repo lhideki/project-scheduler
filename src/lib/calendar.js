@@ -23,6 +23,8 @@
  * @property {(aStr: string, bStr: string) => number} workdaysBetween - 稼働日数の差（符号あり）
  * @property {(s: string) => (string|null)} holidayName - 表示用の休日名（休日名・祝日名。稼働日指定の日・休日でない日は null。
  *   名称を入力していない休日指定は空文字で、表示側が表示中の言語の「休日」に置き換える）
+ * @property {(s: string) => (string|undefined)} nationalHolidayName - 例外を適用する前の国民の祝日名（収録範囲外も補完）
+ * @property {(from: string, limit: number) => Array<[string, string]>} upcomingNationalHolidays - 指定日以降の国民の祝日（日付順、稼働日指定は除く）
  * @property {Map<string,string>} holidayMap - 日付(YYYY-MM-DD) -> 国民の祝日名（例外は含まない。makeCalendar に渡したマップそのもので、
  *   収録範囲外の年の祝日は含まない。稼働日判定・holidayName は範囲外の年の祝日もその場で計算して扱う）
  * @property {CalendarException[]} exceptions - 適用中のカレンダー例外（正規化済み）
@@ -161,18 +163,30 @@ export function makeCalendar(holidayMap, exceptions = []) {
     if (y > maxYear) maxYear = y;
   }
   const extraYearHolidays = new Map(); // year -> Map(date -> name)
-  function nationalHolidayName(iso) {
-    const name = holidayMap.get(iso);
-    if (name !== undefined || holidayMap.size === 0) return name;
-    const y = Number(iso.slice(0, 4));
-    if (y >= minYear && y <= maxYear) return undefined;
+  function holidayMapForYear(y) {
+    if (holidayMap.size === 0 || (y >= minYear && y <= maxYear)) return holidayMap;
     let yearMap = extraYearHolidays.get(y);
     if (!yearMap) {
       yearMap = new Map();
       for (const [date, n] of buildHolidayMap(y, y)) if (date.startsWith(`${y}-`)) yearMap.set(date, n);
       extraYearHolidays.set(y, yearMap);
     }
-    return yearMap.get(iso);
+    return yearMap;
+  }
+  function nationalHolidayName(iso) {
+    return holidayMapForYear(Number(iso.slice(0, 4))).get(iso);
+  }
+  function upcomingNationalHolidays(from, limit) {
+    if (holidayMap.size === 0) return [];
+    const result = [];
+    // 例外で候補がすべて稼働日になった年も飛ばし、必要な年まで順に補う。
+    for (let y = Number(from.slice(0, 4)); y <= 9999 && result.length < limit; y++) {
+      const entries = [...holidayMapForYear(y)]
+        .filter(([date]) => date.startsWith(`${y}-`) && date >= from && !forcedWorkdays.has(date))
+        .sort(([a], [b]) => a.localeCompare(b));
+      result.push(...entries.slice(0, limit - result.length));
+    }
+    return result;
   }
 
   function isWorkday(d) {
@@ -224,7 +238,7 @@ export function makeCalendar(holidayMap, exceptions = []) {
     while (d.getTime() !== b.getTime()) { d.setUTCDate(d.getUTCDate() + sign); if (isWorkday(d)) cnt += sign; }
     return cnt;
   }
-  return { isWorkday, isWorkdayStr, snapForward, snapBackward, shift, endFromStart, startFromEnd, workdaysBetween, holidayName, holidayMap, exceptions: normalizedExceptions };
+  return { isWorkday, isWorkdayStr, snapForward, snapBackward, shift, endFromStart, startFromEnd, workdaysBetween, holidayName, nationalHolidayName, upcomingNationalHolidays, holidayMap, exceptions: normalizedExceptions };
 }
 
 export function weekKey(dateStr) {

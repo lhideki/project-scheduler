@@ -163,6 +163,137 @@ linkedTest("an edit during linked selection keeps the current plan and the saved
   expect(await page.evaluate(() => JSON.parse(localStorage.pm_project).projectName)).toBe("Local");
 });
 
+async function startPendingReplacement(page, valid = true) {
+  await page.addInitScript(() => { window.showOpenFilePicker = undefined; });
+  await page.goto("/project_scheduler.html?schedule=confirm-target");
+  await expect(page.getByRole("button", { name: "Select JSON", exact: true })).toBeVisible();
+  async function link(name, ok = true) {
+    const data = fixture(name);
+    data.tasks[0].name = name + " task";
+    data.tasks[0].assigneeId = "r";
+    data.tasks.push({ ...data.tasks[0], id: "b", name: name + " other", order: 1 });
+    data.resources = [{ id: "r", name: name + " owner", weeklyCapacity: 5, monthlyCapacity: 20 }];
+    await page.locator('input[aria-label="Linked JSON file"]').setInputFiles({
+      name: name + ".json", mimeType: "application/json", buffer: Buffer.from(ok ? JSON.stringify(data) : "{"),
+    });
+  }
+  const project = page.getByTestId("project-name");
+  const task = page.locator('[data-wbs-cell="a:name"]');
+  await link("First");
+  await expect(project).toHaveText("First");
+  await pauseNextRead(page);
+  await link("Second", valid);
+  await page.waitForFunction(() => typeof window.__releaseRead === "function");
+  return { project, task };
+}
+
+for (const valid of [true, false]) {
+  test(`pending task deletion follows the original plan during a ${valid ? "successful" : "failed"} linked read`, async ({ page }, testInfo) => {
+    const { project, task } = await startPendingReplacement(page, valid);
+    await task.click();
+    const remove = page.getByRole("button", { name: "Delete", exact: true }).first();
+    await remove.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("First task");
+    await finishRead(page);
+    if (valid) {
+      await expect(project).toHaveText("Second");
+      await expect(dialog).toHaveCount(0);
+      await expect(task).toHaveValue("Second task");
+      await testInfo.attach("new-plan-without-old-action", { body: await page.screenshot(), contentType: "image/png" });
+      await task.click();
+      await remove.click();
+      await expect(dialog).toContainText("Second task");
+    } else {
+      await expect(page.getByRole("alert").filter({ hasText: "valid JSON" })).toBeVisible();
+      await expect(project).toHaveText("First");
+      await expect(dialog).toContainText("First task");
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(task).toHaveValue(valid ? "Second task" : "First task");
+    expect(await page.evaluate(() => [localStorage.pm_project, localStorage.pm_versions])).toEqual([undefined, undefined]);
+  });
+}
+
+for (const field of ["WBS", "details", "assignee"]) {
+  test(`a linked replacement cannot send keystrokes to a same-ID ${field} field`, async ({ page }) => {
+    const { project, task } = await startPendingReplacement(page);
+    const dialog = page.getByRole("dialog");
+    let input = task;
+    if (field === "details") {
+      await task.click();
+      await page.getByRole("button", { name: "Details", exact: true }).click();
+      input = dialog.locator("input").first();
+    } else if (field === "assignee") {
+      await page.getByRole("button", { name: "Resources", exact: true }).click();
+      input = page.getByRole("row").last().getByRole("textbox");
+    }
+    const suffix = field === "assignee" ? " owner" : " task";
+    await expect(input).toHaveValue("First" + suffix);
+    await input.focus();
+    await finishRead(page);
+    await expect(project).toHaveText("Second");
+    await expect(dialog).toHaveCount(0);
+    const current = field === "assignee" ? input : task;
+    await expect(current).not.toBeFocused();
+    await page.keyboard.type("old");
+    await expect(current).toHaveValue("Second" + suffix);
+  });
+}
+
+test("a drag started on the old plan cannot reorder the replacement", async ({ page }) => {
+  const { project } = await startPendingReplacement(page);
+  const rowA = page.locator('[data-wbs-row-id="a"]');
+  const rowB = page.locator('[data-wbs-row-id="b"]');
+  const handle = rowB.locator("../..").getByTitle("Drag to reorder");
+  async function startDrag() {
+    await handle.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await handle.boundingBox();
+    const target = await rowA.boundingBox();
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2, target.y, { steps: 5 });
+  }
+  await startDrag();
+  await finishRead(page);
+  await expect(project).toHaveText("Second");
+  await page.mouse.up();
+  await expect(rowA).toHaveText("1");
+  await expect(rowB).toHaveText("2");
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
+  await startDrag();
+  await page.mouse.up();
+  await expect(rowA).toHaveText("2");
+  await expect(rowB).toHaveText("1");
+});
+
+test("an unfinished dependency edit stays with the current plan when a linked read finishes", async ({ page }) => {
+  const { project } = await startPendingReplacement(page);
+  await dependency(page).fill("99FS");
+  await finishRead(page);
+  await expect(page.getByText(/Kept your edits/)).toBeVisible();
+  await expect(project).toHaveText("First");
+  await expect(dependency(page)).toHaveValue("99FS");
+  await dependency(page).press("Tab");
+  await expect(dependency(page)).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
+});
+
+test("an uncommitted new task name cancels the pending linked read without moving the draft", async ({ page }) => {
+  const { project, task } = await startPendingReplacement(page);
+  const input = page.getByPlaceholder("Type a new task and press Enter");
+  await input.fill("Still editing");
+  await finishRead(page);
+  await expect(page.getByText(/Kept your edits/)).toBeVisible();
+  await expect(project).toHaveText("First");
+  await expect(task).toHaveValue("First task");
+  await expect(input).toHaveValue("Still editing");
+  await input.press("Enter");
+  await expect(page.locator('input[value="Still editing"]')).toHaveCount(1);
+  expect(await page.evaluate(() => [localStorage.pm_project, localStorage.pm_versions])).toEqual([undefined, undefined]);
+});
+
 for (const latest of ["linked", "import"]) {
   test(`a slow JSON read cannot replace a newer ${latest} selection or reopen its prompt`, async ({ page }) => {
     await page.addInitScript(() => { window.showOpenFilePicker = undefined; });
@@ -351,6 +482,7 @@ test("a slow JSON read preserves version additions, renames and deletions made b
   await page.getByRole("button", { name: /^Versions/ }).click();
   await page.locator('input[value="Keep version"]').fill("Renamed while reading");
   await page.getByRole("row").filter({ has: page.locator('input[value="Remove version"]') }).getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("dialog", { name: /Remove version/ }).getByRole("button", { name: "Delete", exact: true }).click();
   await page.getByRole("textbox", { name: "Version name", exact: true }).fill("Added while reading");
   await page.getByRole("button", { name: "Save current schedule", exact: true }).click();
   await expect(page.getByTestId("save-status")).toHaveText("Saved in this browser");

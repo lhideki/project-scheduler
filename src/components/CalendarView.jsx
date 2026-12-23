@@ -11,19 +11,9 @@ import { useI18n } from "./I18nProvider.jsx";
    ========================================================================================= */
 export function CalendarView({ calendarExceptions, setCalendarExceptions, cal, requestConfirm }) {
   const { t, fmtDate, fmtWeekday } = useI18n();
-  // 今日以降の「日本の祝日」（振替休日・国民の休日を含む自動計算分）を参考表示する。
-  // スケジューラが実際に非稼働日として扱う祝日は cal.holidayMap（makeCalendar が保持、
-  // projectStart 起点 -1〜+6 年）なので、それをそのまま参照する。別途祝日マップを作ると
-  // 編集表の「元々祝日です」ヒント（cal.holidayMap 基準）と食い違うため。
-  // 稼働日指定（type: "workday"）で上書きした日は非表示にする。
-  const upcomingHolidays = useMemo(() => {
-    const today = toISO(new Date());
-    const forcedWorkdays = new Set(cal.exceptions.filter(e => e.type === "workday").map(e => e.date));
-    return [...cal.holidayMap.entries()]
-      .filter(([date]) => date >= today && !forcedWorkdays.has(date))
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .slice(0, 12);
-  }, [cal]);
+  // 予定の基準年が今日から離れていても、稼働日判定と同じ祝日を表示する。
+  const today = toISO(new Date());
+  const upcomingHolidays = useMemo(() => cal.upcomingNationalHolidays(today, 12), [cal, today]);
 
   return (
     <div className="h-full overflow-auto p-4">
