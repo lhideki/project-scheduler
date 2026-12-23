@@ -164,6 +164,19 @@ describe("行コピーの内容と参照", () => {
     expect(Object.keys(taskRowSnapshot(source, { ...context, hasChildren: true })).sort()).toEqual(["name", "predecessors"]);
   });
 
+  it("貼り付け先が行の先行タスクに含まれる場合は他の列や有効な参照だけを適用しない", () => {
+    const target = task({ id: "p2" });
+    const self = { id: "p2", type: "FS", lag: 0 };
+    const valid = { id: "p1", type: "SS", lag: 1 };
+    for (const predecessors of [[self], [valid, self]]) {
+      const row = taskRowSnapshot(task({ predecessors }), context);
+      expect(copiedTaskRowPatch(row, target, false)).toBeNull();
+      expect(copiedTaskRowPatch(row, target, true)).toBeNull();
+      expect(copiedTaskRowPatch(row, task({ id: "other" }), false).predecessors).toEqual(predecessors);
+    }
+    expect(copiedTaskRowPatch(task({ predecessors: [] }), target, false).predecessors).toEqual([]);
+  });
+
   it("壊れた行データでは空の名前や割り当てで上書きしない", () => {
     for (const source of [null, {}, task({ predecessors: [null] }), task({ sprintIds: "s1" })]) {
       expect(copiedTaskRowPatch(source, task(), false)).toBeNull();
