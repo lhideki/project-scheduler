@@ -233,6 +233,22 @@ function cal_addDaysISO(iso, n) {
   return toISO(d);
 }
 
+// src/lib/effortPrecision.js
+function decimalRatio(value) {
+  const [coefficient, exponent = "0"] = String(value).split("e");
+  const [whole, fraction = ""] = coefficient.split(".");
+  const digits = BigInt(whole + fraction);
+  const places = fraction.length - Number(exponent);
+  if (places < 0) return { units: digits * 10n ** BigInt(-places), scale: 1n };
+  return { units: digits, scale: 10n ** BigInt(places) };
+}
+function effortHundredths(days) {
+  if (!Number.isFinite(days)) return NaN;
+  if (days <= 0) return 0;
+  const { units, scale } = decimalRatio(days);
+  return Number((units * 100n + scale / 2n) / scale);
+}
+
 // src/lib/workAllocation.js
 var ALLOCATION_UNITS_PER_DAY = 1e6;
 var DAILY_CAPACITY = 1;
@@ -767,6 +783,28 @@ function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
   rollupSummaries(tasks, result);
   return { result, projectEnd };
 }
+function summaryProgress(values) {
+  if (!values.length) return 0;
+  const mean = values.reduce((sum2, value) => sum2 + value, 0) / values.length;
+  const whole = Math.round(mean);
+  if (whole > 0 && whole < 100) return whole;
+  if (values.every((value) => value === values[0])) return values[0];
+  let sum = 0n, scale = 1n;
+  for (const value of values) {
+    const part = decimalRatio(value);
+    if (part.scale > scale) {
+      sum *= part.scale / scale;
+      scale = part.scale;
+    }
+    sum += part.units * (scale / part.scale);
+  }
+  const divisor = BigInt(values.length) * scale;
+  const finer = Number((sum * 100n + divisor / 2n) / divisor) / 100;
+  if (finer > 0 && finer < 100) return finer;
+  if (mean >= 100) return values.find((value) => value < 100);
+  if (mean <= 0) return values.find((value) => value > 0);
+  return mean;
+}
 function rollupSummaries(tasks, result) {
   tasks = expandRecurringTasks(tasks);
   const { summaryIds, childrenById } = indexScheduleTree(tasks);
@@ -776,19 +814,17 @@ function rollupSummaries(tasks, result) {
     const children = childrenById.get(id) || [];
     const task = byId.get(id);
     const recurring = isRecurringSummaryTask(task);
-    let min = null, max = null, anyCritical = false, progressSum = 0, progressCount = 0;
+    let min = null, max = null, anyCritical = false;
+    const progressValues = [];
     children.forEach((c) => {
       const r2 = summaryIds.has(c.id) ? rollup(c.id) : result.get(c.id);
       if (!r2) return;
       if (min === null || r2.schedStart < min) min = r2.schedStart;
       if (max === null || r2.schedFinish > max) max = r2.schedFinish;
       if (r2.critical) anyCritical = true;
-      if (typeof r2.progress === "number" && !(recurring && c.skipped)) {
-        progressSum += r2.progress;
-        progressCount++;
-      }
+      if (typeof r2.progress === "number" && !(recurring && c.skipped)) progressValues.push(r2.progress);
     });
-    const progress = progressCount ? Math.round(progressSum / progressCount) : 0;
+    const progress = summaryProgress(progressValues);
     const r = { ES: min, EF: max, LS: min, LF: max, float: 0, critical: anyCritical, governed: false, schedStart: min, schedFinish: max, isSummary: true, progress };
     if (recurring) {
       r.occurrences = children.filter((t) => isOccurrenceTask(t)).map((t) => ({ ...t, ...result.get(t.id) }));
@@ -6261,22 +6297,6 @@ function normalizeImportedProject(data, options = {}) {
   };
 }
 var DEFAULT_MERMAID_LABELS = MESSAGES[DEFAULT_LOCALE].mermaid;
-
-// src/lib/effortPrecision.js
-function decimalRatio(value) {
-  const [coefficient, exponent = "0"] = String(value).split("e");
-  const [whole, fraction = ""] = coefficient.split(".");
-  const digits = BigInt(whole + fraction);
-  const places = fraction.length - Number(exponent);
-  if (places < 0) return { units: digits * 10n ** BigInt(-places), scale: 1n };
-  return { units: digits, scale: 10n ** BigInt(places) };
-}
-function effortHundredths(days) {
-  if (!Number.isFinite(days)) return NaN;
-  if (days <= 0) return 0;
-  const { units, scale } = decimalRatio(days);
-  return Number((units * 100n + scale / 2n) / scale);
-}
 
 // src/lib/effortForecast.js
 function forecastHundredths(elapsedWorkdays, progress) {
