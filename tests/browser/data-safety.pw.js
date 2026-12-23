@@ -564,6 +564,58 @@ async function openLocalTabs(page, context) {
   return other;
 }
 
+test("reloading a queued edit with a large history keeps the new and previous snapshots", async ({ page, context }, testInfo) => {
+  const seed = await page.addInitScript(data => {
+    const { versions, ...project } = data;
+    const history = Array.from({ length: 48 }, (_, i) => ({
+      ...versions[0], id: "v" + i, createdAt: 100 + i, hasFullSnapshot: true,
+      rawTasks: [{ ...project.tasks[0], notes: "x".repeat(65536) }],
+      rawResources: project.resources, rawSprints: project.sprints,
+    }));
+    localStorage.pm_project = JSON.stringify(project);
+    localStorage.pm_versions = JSON.stringify(history);
+  }, fixture());
+  await page.goto("/project_scheduler.html");
+  // Never recreate the fixture during reload, even if storage is empty.
+  await seed.dispose();
+  await saved(page);
+  const other = await context.newPage();
+  await other.goto("/project_scheduler.html");
+  await saved(other);
+  const history = (skip = 0) => page.evaluate(skip => {
+    const versions = JSON.parse(localStorage.pm_versions);
+    return [versions.length, versions.slice(skip).every((v, i) => v.id === "v" + i && v.rawTasks[0].notes === "x".repeat(65536))];
+  }, skip);
+  expect(await history()).toEqual([48, true]);
+  page.on("dialog", dialog => dialog.accept());
+  await other.evaluate(() => new Promise((ready, reject) => {
+    navigator.locks.request("project-scheduler:pm_project:pm_versions", () => new Promise(release => {
+      window.__releaseSave = release;
+      ready();
+    })).catch(reject);
+  }));
+  try {
+    await page.bringToFront();
+    await page.locator('[data-wbs-cell="design:name"]').fill("Keep this edit");
+    await page.getByRole("button", { name: "Save version", exact: true }).click();
+    await expect(page.getByTestId("save-status")).toContainText("Unsaved");
+    await page.reload({ waitUntil: "commit" });
+  } finally {
+    await other.evaluate(() => window.__releaseSave());
+  }
+  await saved(page);
+  await expect(page.locator('[data-wbs-cell="design:name"]')).toHaveValue("Keep this edit");
+  expect(await history(1)).toEqual([49, true]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.pm_versions)[0].rawTasks[0].name)).toBe("Keep this edit");
+  expect(await page.evaluate(() => sessionStorage.getItem("pm_reload_pending_v1"))).toBeNull();
+  const fresh = await context.newPage();
+  await fresh.goto("/project_scheduler.html");
+  await saved(fresh);
+  await expect(fresh.locator('[data-wbs-cell="design:name"]')).toHaveValue("Keep this edit");
+  expect(await fresh.evaluate(() => JSON.parse(localStorage.pm_versions).length)).toBe(49);
+  await screenshot(page, testInfo, "queued-edit-large-history.png");
+});
+
 test("leaving the document during a queued save does not stage a reload copy", async ({ page, context }) => {
   const other = await openLocalTabs(page, context);
   page.on("dialog", dialog => dialog.accept());

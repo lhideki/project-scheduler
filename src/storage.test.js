@@ -458,6 +458,70 @@ describe("native project storage across tabs", () => {
     }
   );
 
+  it.each(["pm_project", "pm_versions"])("can omit a duplicate %s on quota failure without waiving the raw comparison", async key => {
+    const { store, set, items } = await openStore();
+    const session = mockReload();
+    const unchanged = key === "pm_project" ? pending.project : pending.versions;
+    items.set(key, JSON.stringify(unchanged));
+    await store.read();
+    const { createProjectStorage } = await import("./storage.js");
+    for (const winner of [null, "pm_project", "pm_versions"]) {
+      const next = createProjectStorage();
+      const before = new Map(items);
+      window.navigator.locks.request.mockRejectedValueOnce(new Error("unloaded"));
+      const queued = store.write(pending);
+      session.setItem.mockImplementationOnce(() => { throw new DOMException("quota", "QuotaExceededError"); });
+      store.stageReload(pending);
+      expect(await queued).toBe("failed");
+      const raw = session.getItem("pm_reload_pending_v1");
+      expect(raw).not.toBeNull();
+      expect(raw.length).toBeLessThan(session.setItem.mock.calls.at(-2)[1].length);
+      if (winner) items.set(winner, "different raw value");
+      await next.read();
+      expect(next.takeReload()).toEqual(winner ? undefined : pending);
+      expect(session.getItem("pm_reload_pending_v1")).toBeNull();
+      if (winner) items.set(winner, before.get(winner));
+    }
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it.each(["unchanged", "modified", "superseded", "still full"])("checks the original history when a version was added and the base is %s", async condition => {
+    const { store, items, set } = await openStore();
+    const session = mockReload();
+    const prior = [{ id: "old", name: "Existing snapshot" }];
+    items.set("pm_versions", JSON.stringify(prior));
+    await store.read();
+    const snapshot = { ...pending, versions: [...pending.versions, ...prior] };
+    if (condition === "modified") snapshot.versions[1] = { ...prior[0], name: "Renamed" };
+    window.navigator.locks.request.mockRejectedValueOnce(new Error("unloaded"));
+    const quota = () => { throw new DOMException("quota", "QuotaExceededError"); };
+    session.setItem.mockImplementationOnce(quota);
+    if (condition === "still full") session.setItem.mockImplementationOnce(quota);
+    const queued = store.write(snapshot);
+    store.stageReload(snapshot);
+    expect(await queued).toBe("failed");
+    expect(session.setItem).toHaveBeenCalledTimes(condition === "modified" ? 1 : 2);
+    if (condition === "superseded") items.set("pm_versions", JSON.stringify(prior, null, 2));
+    const { createProjectStorage } = await import("./storage.js");
+    const next = createProjectStorage();
+    await next.read();
+    expect(next.takeReload()).toEqual(condition === "unchanged" ? snapshot : undefined);
+    expect(session.getItem("pm_reload_pending_v1")).toBeNull();
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("does not skip changed data to fit a full session store", async () => {
+    const { store } = await openStore();
+    const session = mockReload();
+    window.navigator.locks.request.mockRejectedValueOnce(new Error("unloaded"));
+    session.setItem.mockImplementationOnce(() => { throw new DOMException("quota", "QuotaExceededError"); });
+    const queued = store.write(pending);
+    store.stageReload(pending);
+    expect(await queued).toBe("failed");
+    expect(session.setItem).toHaveBeenCalledOnce();
+    expect(store.takeReload()).toBeUndefined();
+  });
+
   it("a blocked session store does not affect locked writes or turn a failed save into a success", async () => {
     const { store, set } = await openStore();
     const session = mockReload();
