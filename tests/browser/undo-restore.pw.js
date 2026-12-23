@@ -386,6 +386,41 @@ test("legacy snapshot keeps current leveling with a warning and comparison-only 
   await expect(page.getByRole("row").filter({ has: page.locator('input[value="Compare only"]') }).getByRole("button", { name: /cannot be restored/ })).toBeDisabled();
 });
 
+test("restoring a legacy calendar warns before removing exceptions and permits cancellation", async ({ page }, testInfo) => {
+  const initial = fixture();
+  initial.calendarExceptions.push({ date: "2026-10-10", type: "workday", name: "Work Saturday" });
+  const raw = { tasks: [], createdAt: 1, rawTasks: initial.tasks, rawResources: initial.resources, rawSprints: initial.sprints };
+  initial.versions = [
+    { ...raw, id: "old", name: "Old" },
+    { ...raw, id: "empty", name: "Recorded empty", rawCalendarExceptions: [], rawLevelingOn: false },
+  ];
+  await boot(page, initial);
+  await page.getByRole("button", { name: /^Versions/ }).click();
+  const dialog = page.getByRole("dialog");
+  async function open(name) {
+    const row = page.getByRole("row").filter({ has: page.locator(`input[value="${name}"]`) });
+    await row.getByRole("button", { name: /^Restore/ }).click();
+    await expect(dialog).toBeVisible();
+  }
+  const cancel = () => dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await open("Recorded empty");
+  await expect(dialog).not.toContainText("did not record calendar exceptions");
+  await cancel();
+  await open("Old");
+  await expect(dialog).toContainText("clear all current holiday and workday overrides (2 total)");
+  await expect(dialog).toContainText("did not record resource leveling");
+  await evidence(page, testInfo, "legacy-calendar-warning.png");
+  await cancel();
+  expect((await exportJSON(page)).calendarExceptions).toEqual(initial.calendarExceptions);
+
+  await restore(page, "Old");
+  expect((await stored(page)).calendarExceptions).toEqual([]);
+  await open("Old");
+  await expect(dialog).not.toContainText("did not record calendar exceptions");
+  await expect(dialog).toContainText("did not record resource leveling");
+  await cancel();
+});
+
 test("numeric and dependency cells commit on Enter without no-op history", async ({ page }) => {
   await boot(page);
   await cell(page, "design", "duration").fill("12");

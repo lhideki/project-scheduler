@@ -87,23 +87,41 @@ function normalizeOrFail(raw, path) {
    引数パース（依存を持たない最小実装）
    ------------------------------------------------------------------------------------------- */
 
-function parseArgs(argv) {
+const commandOptions = new Map([
+  ["validate", ["leveling"]],
+  ["recalc", ["leveling"]],
+  ["plan", ["leveling", "reschedule"]],
+  ["forecast", ["as-of"]],
+  ["explain", ["leveling", "task", "occurrence"]],
+]);
+
+function parseArgs(command, argv) {
   const positional = [];
   const opts = {};
+  const allowed = commandOptions.get(command);
+  if (!allowed) return { positional, opts }; // help and unknown commands are handled by main
+  const rescheduleUsage = "--reschedule は値を取らないオプションです。開始日を維持する場合は指定しないでください。";
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a.startsWith("--")) {
-      const key = a.slice(2);
-      const next = argv[i + 1];
-      if (next === undefined || next.startsWith("--")) {
-        opts[key] = true;
-      } else {
-        opts[key] = next;
-        i++;
-      }
-    } else {
-      positional.push(a);
+    const arg = argv[i];
+    if (!arg.startsWith("--")) {
+      positional.push(arg);
+      continue;
     }
+    const equals = arg.indexOf("=");
+    const key = arg.slice(2, equals < 0 ? undefined : equals);
+    if (!allowed.includes(key)) fail(`${command} で使用できないオプションです（--${key}）`);
+    if (Object.hasOwn(opts, key)) fail(`--${key} が重複しています。`);
+    if (key === "reschedule") {
+      if (equals >= 0) fail(rescheduleUsage);
+      opts.reschedule = true;
+      continue;
+    }
+    const value = equals >= 0 ? arg.slice(equals + 1) : argv[++i];
+    if (!value || (equals < 0 && value.startsWith("--"))) fail(`--${key} の値を指定してください。`);
+    opts[key] = value;
+  }
+  if (positional.length > (command === "plan" ? 2 : 1)) {
+    fail(opts.reschedule ? rescheduleUsage : `${command} に余分な引数があります。`);
   }
   return { positional, opts };
 }
@@ -665,7 +683,7 @@ function cmdExplain(positional, opts) {
 
 function main() {
   const [command, ...rest] = process.argv.slice(2);
-  const { positional, opts } = parseArgs(rest);
+  const { positional, opts } = parseArgs(command, rest);
 
   switch (command) {
     case "validate": return cmdValidate(positional, opts);
@@ -685,6 +703,8 @@ function main() {
         "  plan     <original.json> <edited.json> [--reschedule] [--leveling on|off|auto]",
         "  explain  <file> --task <taskId> [--occurrence YYYY-MM-DD] [--leveling on|off|auto]",
         "",
+        "--reschedule は値なしで指定します。開始日を維持する場合は指定を省略します。",
+        "--leveling off と --leveling=off は同じ指定です。",
         "出力は構造化JSON。このCLIはJSONファイルを書き換えません。",
         "",
       ].join("\n"));

@@ -106,6 +106,7 @@
     "defaultLabel": "Run",
     "restoreVersion": "Discard the current contents and restore version \"{name}\" ({createdAt})? Task Undo/Redo history will be cleared.",
     "restoreVersionLegacyLeveling": "This older version did not record resource leveling. Your current setting will be kept, so the recalculated schedule may differ from the saved comparison.",
+    "restoreVersionLegacyCalendar": "This version did not record calendar exceptions. Restoring it will clear all current holiday and workday overrides ({count} total). Dates may change. To keep a copy, cancel and export JSON first.",
     "restoreLabel": "Restore",
     "import": "Replace the current tasks, assignees, sprints, calendar, leveling setting and project name? Task Undo/Redo history will be cleared.",
     "importReplaced": "The file replaces {count, plural, one {# saved version with a matching ID} other {# saved versions with matching IDs}}.",
@@ -229,6 +230,7 @@
       "nothingToPaste": "Nothing to paste",
       "referenceTextOnly": "Only text was copied to the system clipboard. Use the Paste button to keep the original references.",
       "referenceUnavailable": "The copied references can’t be used here. Nothing was pasted. Check the source and destination.",
+      "ambiguousReference": "More than one assignee or sprint matches. Nothing was pasted. Use a unique ID or name.",
       "pastedPartially": "Pasted, skipping incompatible cells",
       "rowPasted": "Pasted the row",
       "cellPasted": "Pasted the cell"
@@ -252,6 +254,7 @@
       "newTask": "New",
       "newTaskTitle": "This task does not exist in the baseline version",
       "baselineTitle": "Baseline: {name}",
+      "assigneeIdOnly": "ID {id} (no saved name)",
       "notInBaseline": "No match in baseline",
       "partial": "{count, plural, one {# matching occurrence} other {# matching occurrences}} · {name}",
       "partialTitle": "Only matching occurrences are shown. Hover over or focus on each current occurrence to compare finish dates.",
