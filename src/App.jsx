@@ -423,11 +423,21 @@ export default function App() {
         }
       } else {
         const [projectRead, versionsRead] = await projectStorage.read();
+        const retry = projectStorage.takeReload();
         try {
           if (projectRead.status === "failed" || versionsRead.status === "failed") throw new Error("storage_read_failed");
           const project = projectRead.status === "loaded" ? projectRead.value : seed;
           const savedVersions = versionsRead.status === "loaded" ? versionsRead.value : [];
-          const restored = normalizeStoredProject(project, savedVersions, seed.resources);
+          let restored = normalizeStoredProject(project, savedVersions, seed.resources);
+          if (retry) {
+            try {
+              restored = normalizeStoredProject(retry.project, retry.versions, seed.resources);
+              // The retry is an unsaved edit, including for leave warnings and
+              // file-tab notifications. The regular queue must still save it.
+              startupSaveRef.current = null;
+              initialSnapshotRef.current = null;
+            } catch { /* Keep the validated plan if the staged edit is invalid. */ }
+          }
           applyProject(restored);
         } catch (error) {
           // Preserve unreadable/invalid stored data until the user explicitly chooses to replace it.
@@ -511,6 +521,13 @@ export default function App() {
     // unreadable data without the user's explicit retry confirmation.
     const saver = restoreBlocked ? null : autoSaverRef.current;
     function flush() { saver?.flushPending(); }
+    function onPageSwap(event) {
+      // Unlike pagehide, pageswap can distinguish a confirmed reload from a
+      // departure. Never stage a copy on a plain navigation or tab close.
+      if (event.isTrusted && event.activation?.navigationType === "reload" && saveStatus === "pending") {
+        projectStorage.stageReload(saveSnapshot);
+      }
+    }
     function onVisibilityChange() {
       if (document.visibilityState === "hidden") flush();
     }
@@ -521,13 +538,15 @@ export default function App() {
     }
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("pagehide", flush);
+    window.addEventListener("pageswap", onPageSwap);
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pagehide", flush);
+      window.removeEventListener("pageswap", onPageSwap);
       window.removeEventListener("beforeunload", onBeforeUnload);
     };
-  }, [loaded, autoSaveDisabled, restoreBlocked, saveStatus, saveSnapshot]);
+  }, [loaded, autoSaveDisabled, restoreBlocked, saveStatus, saveSnapshot, projectStorage]);
 
   function retrySave() {
     const retry = () => {

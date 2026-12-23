@@ -509,6 +509,80 @@ async function openLocalTabs(page, context) {
   return other;
 }
 
+test("leaving the document during a queued save does not stage a reload copy", async ({ page, context }) => {
+  const other = await openLocalTabs(page, context);
+  page.on("dialog", dialog => dialog.accept());
+  await page.addInitScript(() => {
+    window.__hadRetry = !!sessionStorage.getItem("pm_reload_pending_v1");
+  });
+  await other.evaluate(() => new Promise((ready, reject) => {
+    navigator.locks.request("project-scheduler:pm_project:pm_versions", () => new Promise(release => {
+      window.__releaseSave = release;
+      ready();
+    })).catch(reject);
+  }));
+  try {
+    await page.locator('[data-wbs-cell="design:name"]').fill("Leaving");
+    await expect(page.getByTestId("save-status")).toContainText("Unsaved");
+    await page.goto("/project_scheduler.html?other", { waitUntil: "domcontentloaded" });
+    expect(await page.evaluate(() => window.__hadRetry)).toBe(false);
+  } finally {
+    await other.evaluate(() => window.__releaseSave());
+  }
+});
+
+for (const winner of ["pending edit", "other plan", "other history"]) {
+  test(`reload while waiting for the save lock preserves the ${winner}`, async ({ page, context }, testInfo) => {
+    const other = await openLocalTabs(page, context);
+    const before = await readStored(page);
+    const name = "project-scheduler:pm_project:pm_versions";
+    page.on("dialog", dialog => dialog.accept());
+    await other.evaluate(lock => new Promise((ready, reject) => {
+      navigator.locks.request(lock, () => new Promise(release => {
+        window.__releaseSave = release;
+        ready();
+      })).catch(reject);
+    }), name);
+    try {
+      // Queue a real competing write ahead of this tab's beforeunload save.
+      if (winner !== "pending edit") {
+        if (winner === "other history") {
+          await other.getByRole("button", { name: "Save version", exact: true }).click();
+        } else {
+          await other.locator('[data-wbs-cell="design:name"]').fill("Other plan");
+        }
+        expect(await leaveBlocked(other)).toBe(true);
+        await expect.poll(() => other.evaluate(async key =>
+          (await navigator.locks.query()).pending.some(item => item.name === key), name)).toBe(true);
+      }
+      await page.bringToFront();
+      await page.locator('[data-wbs-cell="design:name"]').fill("Reload edit");
+      await page.getByRole("button", { name: "Save version", exact: true }).click();
+      await expect(page.getByTestId("save-status")).toContainText("Unsaved");
+      await page.reload({ waitUntil: "commit" });
+      expect(await readStored(other)).toEqual(before);
+    } finally {
+      await other.evaluate(() => window.__releaseSave());
+    }
+    await saved(page);
+    const { project, versions } = await readStored(page);
+    const expectedName = winner === "pending edit" ? "Reload edit" : winner === "other plan" ? "Other plan" : "Design";
+    await expect(page.locator('[data-wbs-cell="design:name"]')).toHaveValue(expectedName);
+    expect(project.tasks[0].name).toBe(expectedName);
+    expect(versions).toHaveLength(winner === "other plan" ? 1 : 2);
+    if (versions.length === 2) expect(versions[0].rawTasks[0].name).toBe(expectedName);
+    expect(versions.at(-1).name).toBe("Existing baseline");
+    expect(await page.evaluate(() => sessionStorage.getItem("pm_reload_pending_v1"))).toBeNull();
+    if (winner === "pending edit") {
+      await expect(other.getByTestId("save-status")).toContainText("Browser data changed elsewhere");
+      await screenshot(page, testInfo, "recovered-after-reload.png");
+    }
+    await page.reload();
+    await saved(page);
+    expect(await readStored(page)).toEqual({ project, versions });
+  });
+}
+
 test("a failed history write keeps the prior plan intact while the imported copy can be backed up and retried", async ({ page, context }) => {
   const other = await openLocalTabs(page, context);
   const before = await readStored(page);

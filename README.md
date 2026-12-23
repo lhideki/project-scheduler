@@ -118,6 +118,8 @@ When opened in a regular browser, the app automatically saves changes to that br
 
 If you hide the tab or leave the page with unsaved edits, the app starts any pending save immediately. Your browser may ask before leaving if saving is still in progress or has failed. Stay on the page until you see **Saved in this browser** or back up the plan as JSON. Closing the browser forcibly can still interrupt saving.
 
+On supported browsers, if a save is waiting for a Web Lock when you confirm a reload, the app temporarily stages the previous and edited plan and history in the tab's `sessionStorage`. It retries on the same page in the same tab only if it can confirm within 30 seconds that neither saved item changed. The next normal plan load removes the temporary copy. Navigating away or closing the tab does not create a copy. Recovery requires the browser to identify a reload through `pageswap` and enough free session storage. Linked JSON and shared HTML are excluded.
+
 Private browsing or clearing site data may delete the saved plan. Export important plans to JSON regularly as a backup.
 
 Edit a browser-saved plan in one tab at a time. Where Web Locks are available, tabs running this version take turns reading and saving the plan and its history together. If the app detects that another tab has changed the saved plan or its version history, it pauses automatic saving in the older tab. Use **Back up as JSON** there before reloading, then check the saved plan. The app does not merge the two copies.

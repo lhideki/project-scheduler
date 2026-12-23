@@ -43,12 +43,14 @@ export async function storageSet(key, value) {
 // contents so a tab based on an earlier revision cannot overwrite either one.
 // Hosts can implement an unrelated asynchronous store. Keep their existing API.
 const projectKeys = ["pm_project", "pm_versions"];
+const reloadKey = "pm_reload_pending_v1";
 export function createProjectStorage() {
   const local = window.storage === browserStorage;
   // If even reading localStorage fails, a later retry may only initialize
   // empty keys. An existing plan must first be loaded by a fresh page.
   let previous = projectKeys.map(() => null);
   let conflict = false;
+  let waitingForWrite = false;
   let fileUpdates;
   const current = () => projectKeys.map(key => window.localStorage.getItem(key));
 
@@ -128,8 +130,43 @@ export function createProjectStorage() {
         return results.every(Boolean) ? "saved" : "failed";
       }
       try {
+        waitingForWrite = true;
         return await withLock(() => writePair(project, versions, edited));
       } catch { return "failed"; }
+      finally { waitingForWrite = false; }
+    },
+    // An unloading document can lose a queued lock request. Never bypass the
+    // lock. Only stage a retry for this tab's current history entry.
+    stageReload(edit) {
+      if (!local || conflict || !waitingForWrite) return;
+      try {
+        const entry = window.navigation?.currentEntry?.id;
+        if (!entry || !window.navigator?.locks?.request) return;
+        window.sessionStorage.setItem(reloadKey, JSON.stringify({ entry, at: Date.now(), previous, edit }));
+      } catch { /* Optional, limited by session storage availability and quota. */ }
+    },
+    takeReload() {
+      if (!local) return;
+      try {
+        const raw = window.sessionStorage.getItem(reloadKey);
+        if (raw === null) return;
+        window.sessionStorage.removeItem(reloadKey);
+        const { entry, at, previous: base, edit } = JSON.parse(raw);
+        const age = Date.now() - at;
+        if (!entry || entry !== window.navigation?.currentEntry?.id ||
+            window.performance?.getEntriesByType("navigation")[0]?.type !== "reload" ||
+            !Number.isFinite(at) || age < 0 || age > 30000 || !window.navigator?.locks?.request) return;
+        // Both strings were just read under the ordinary project lock. A newer
+        // save in either key wins, even when no storage event was delivered.
+        if (!Array.isArray(base) || base.length !== previous.length ||
+            previous.some((value, i) => value !== base[i])) return;
+        // This is our complete current snapshot, not a legacy plan. Do not
+        // silently fill missing fields from the sample plan or empty defaults.
+        const project = edit?.project;
+        if (typeof project?.projectName === "string" && typeof project.levelingOn === "boolean" &&
+            Array.isArray(project.tasks) && Array.isArray(project.resources) && Array.isArray(project.sprints) &&
+            Array.isArray(project.calendarExceptions) && Array.isArray(edit.versions)) return edit;
+      } catch { /* Always prefer the stored plan over an unusable retry. */ }
     },
     watch(onConflict) {
       if (!local) return;
