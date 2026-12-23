@@ -14,6 +14,16 @@ const occurrence = (origin, moved = origin, other = {}) => ({ occurrenceDate: da
 const series = (...occurrences) => ({ ...dates(day(6), day(9)), occurrences });
 
 describe("version comparison by task ID", () => {
+  it("uses unique resources from the selected version, including for legacy and ambiguous IDs", () => {
+    const resources = [{ id: "r1", name: "Original" }, { id: "r2", name: "A" }, { id: "r2", name: "B" }];
+    const before = structuredClone(resources);
+    const { resourcesById } = compareVersion({ ...saved, rawResources: resources }, schedule(original));
+    expect(resourcesById.get("r1")?.name).toBe("Original");
+    expect(resourcesById.get("r2")).toBeNull();
+    expect(compareVersion(saved, schedule(original)).resourcesById.size).toBe(0);
+    expect(resources).toEqual(before);
+  });
+
   it.each([
     ["prepend", [task("x", -1), ...original], ["x", "a", "b", "c"]],
     ["insert", [...original, task("x", 0.5)], ["a", "x", "b", "c"]],

@@ -367,7 +367,10 @@ export function generateMermaidGantt(tasks, schedule, labels = {}) {
   const untitled = labels.untitled ?? DEFAULT_MERMAID_LABELS.untitled;
   const skippedLabel = labels.skippedLabel ?? DEFAULT_MERMAID_LABELS.skippedLabel;
   const flatAll = buildFlatList(tasks, new Set());
-  const lines = ["gantt", `    title ${escapeMermaidText(title, untitled)}`, "    dateFormat YYYY-MM-DD", ...(tasks.some(t => t.recurrence) ? [] : ["    excludes weekends"])];
+  // schedFinish は作業の最終日。Mermaid の既定は終了日を含まないため、
+  // 明示日付のバーに最終日を含める。期間指定のマイルストーン（0d）はそのまま。
+  const lines = ["gantt", `    title ${escapeMermaidText(title, untitled)}`, "    dateFormat YYYY-MM-DD", "    inclusiveEndDates"];
+  if (!tasks.some(t => t.recurrence)) lines.push("    excludes weekends");
   const usedIds = new Set();
   flatAll.forEach(t => {
     if (t.hasChildren) {

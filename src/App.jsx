@@ -656,9 +656,12 @@ export default function App() {
       showToast(t("toast.versionRestoreUnsupported"));
       return;
     }
+    const clearsCalendar = !Array.isArray(v.rawCalendarExceptions) && calendarExceptions.length > 0;
+    const message = [t("confirm.restoreVersion", { name: v.name, createdAt: fmtDateTime(v.createdAt) })];
+    if (clearsCalendar) message.push(t("confirm.restoreVersionLegacyCalendar", { count: calendarExceptions.length }));
+    if (typeof v.rawLevelingOn !== "boolean") message.push(t("confirm.restoreVersionLegacyLeveling"));
     requestConfirm(
-      t("confirm.restoreVersion", { name: v.name, createdAt: fmtDateTime(v.createdAt) })
-        + (typeof v.rawLevelingOn === "boolean" ? "" : `\n\n${t("confirm.restoreVersionLegacyLeveling")}`),
+      message.join("\n\n"),
       () => {
         const restored = restoreVersionSnapshot(v, levelingOn);
         setWbsClipboard(null);
@@ -672,7 +675,7 @@ export default function App() {
         showToast(t("toast.versionRestored", { name: v.name }));
       },
       t("confirm.restoreLabel"),
-      false
+      clearsCalendar
     );
   }
 
@@ -1058,7 +1061,8 @@ export default function App() {
         <Tab icon={History} label={t("tabs.versions")} active={tab === "versions"} onClick={() => setTab("versions")} count={versions.length || null} />
       </div>
 
-      <div className="flex-1 min-h-0">
+      {/* On narrow screens wrapped controls can otherwise collapse the active view. */}
+      <div className="flex-1 min-h-0 max-lg:min-h-48">
         {tab === "gantt" && (
           <WBSGanttView
             ref={ganttViewRef}
