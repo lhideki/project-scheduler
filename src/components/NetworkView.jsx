@@ -3,6 +3,7 @@ import { LayoutGrid, Trash2, X } from "lucide-react";
 import { buildFlatList } from "../lib/taskTree.js";
 import { formatDepLabel, dependencyKey } from "../lib/deps.js";
 import { generateOccurrences } from "../lib/recurrence.js";
+import { createLabelReservation } from "../lib/networkLabels.js";
 import { startPointerDrag, svgPointFromRef } from "../dom/pointerDrag.js";
 import { DEP_TYPES } from "../constants.js";
 import { IconBtn } from "./IconBtn.jsx";
@@ -93,15 +94,22 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
       const midpoint = (positions[first.dep.id].y + positions[first.task.id].y + nodeH) / 2;
       return { key, bundle, midpoint };
     }).sort((a, b) => a.midpoint - b.midpoint || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-    const rightEdge = Math.max(0, ...Object.values(positions).map(p => p.x + nodeW));
-    const needsLane = bundle => bundle.length > 1 || bundle[0].dep.id === bundle[0].task.id;
-    const laneWidth = Math.max(36, ...groups.filter(g => needsLane(g.bundle)).flatMap(g => g.bundle.map(e => e.labelWidth)));
+    const nodes = Object.values(positions);
+    const reserve = createLabelReservation(nodes, nodeW, nodeH);
+    let rightEdge = Math.max(0, ...nodes.map(p => p.x + nodeW));
+    let laneWidth = 36;
+    for (const group of groups) {
+      const { bundle, midpoint } = group;
+      const { dep, task, labelWidth } = bundle[0];
+      const middleX = (positions[dep.id].x + nodeW + positions[task.id].x) / 2;
+      group.inLane = bundle.length > 1 || dep.id === task.id || !reserve(middleX, midpoint, labelWidth);
+      if (group.inLane) {
+        for (const edge of bundle) laneWidth = Math.max(laneWidth, edge.labelWidth);
+      } else rightEdge = Math.max(rightEdge, middleX + labelWidth / 2);
+    }
     const laneX = rightEdge + 30 + laneWidth / 2;
     let laneBottom = -8;
-    return groups.flatMap(({ bundle, midpoint }) => {
-      // A dependency between distinct occurrences can share one series node. It
-      // also needs an external label and loop, even when there is only one edge.
-      const parallel = needsLane(bundle);
+    return groups.flatMap(({ bundle, midpoint, inLane: parallel }) => {
       const selfOffset = bundle[0].dep.id === bundle[0].task.id ? 24 : 0;
       const top = parallel ? Math.max(18, midpoint - selfOffset - (bundle.length - 1) * 12, laneBottom + 26) : midpoint;
       if (parallel) laneBottom = top + (bundle.length - 1) * 24;
