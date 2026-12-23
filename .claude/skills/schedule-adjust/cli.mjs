@@ -1102,6 +1102,20 @@ function buildVersionSnapshot(data, schedule, name) {
 function hasFullVersionSnapshot(version) {
   return !!version && ["rawTasks", "rawResources", "rawSprints"].every((key) => Array.isArray(version[key]));
 }
+function previewVersionImport(current, incoming) {
+  const byId = new Map(incoming.map((version) => [version.id, version]));
+  let kept = 0, replaced = 0, losingRestore = 0;
+  for (const version of current) {
+    const replacement = byId.get(version.id);
+    if (!replacement) {
+      kept++;
+      continue;
+    }
+    replaced++;
+    if (hasFullVersionSnapshot(version) && !hasFullVersionSnapshot(replacement)) losingRestore++;
+  }
+  return { kept, replaced, losingRestore };
+}
 
 // src/lib/sprints.js
 function detectSprintConflicts(tasks, sprints, schedule) {
@@ -6661,6 +6675,17 @@ function cmdPlan(positional, opts) {
     startDateChanges = applied.changed;
     rescheduleConverged = applied.converged;
   }
+  const { kept: omitted, losingRestore } = previewVersionImport(original.versions, edited.versions);
+  const versionHistoryLoss = omitted || losingRestore ? {
+    omitted,
+    losingRestore,
+    message: [
+      "\u63D0\u6848JSON\u3067\u5143\u30D5\u30A1\u30A4\u30EB\u3092\u7F6E\u304D\u63DB\u3048\u308B\u3068\u3001\u904E\u53BB\u306E\u5C65\u6B74\u306B\u5F71\u97FF\u304C\u3042\u308A\u307E\u3059\u3002",
+      omitted ? `\u5143\u306E\u5C65\u6B74\u306E\u3046\u3061${omitted}\u4EF6\u306F\u63D0\u6848\u306B\u542B\u307E\u308C\u307E\u305B\u3093\u3002` : "",
+      losingRestore ? `\u5FA9\u5143\u3067\u304D\u305F\u5C65\u6B74\u306E\u3046\u3061${losingRestore}\u4EF6\u306F\u6BD4\u8F03\u5C02\u7528\u306B\u306A\u308A\u307E\u3059\u3002` : "",
+      "\u5C65\u6B74\u3092\u6B8B\u3059\u306B\u306F\u3001\u5143\u30D5\u30A1\u30A4\u30EB\u3092\u5225\u306B\u4FDD\u7BA1\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
+    ].join("")
+  } : null;
   const snapshotName = `AI\u8ABF\u6574\u524D ${(/* @__PURE__ */ new Date()).toISOString().slice(0, 16).replace("T", " ")}`;
   const proposed = {
     ...edited,
@@ -6734,7 +6759,8 @@ function cmdPlan(positional, opts) {
       rescheduleConverged,
       newlyCritical,
       noLongerCritical,
-      snapshotName
+      snapshotName,
+      ...versionHistoryLoss ? { versionHistoryLoss } : {}
     },
     startDateChanges,
     scheduleChanges,

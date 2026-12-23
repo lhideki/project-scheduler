@@ -27,7 +27,7 @@ import {
   idleSegments, forecastEffort, isISODate,
   detectSprintConflicts,
   detectDependencyIssues, SCHEDULE_DEPENDENCY_ISSUE_CODES,
-  normalizeImportedProject, buildVersionSnapshot,
+  normalizeImportedProject, buildVersionSnapshot, previewVersionImport,
   checkFieldShapes, analyzeIntegrity, findParentCycles, validateProjectData, projectDependencyIssue,
   buildFlatList, isGroupId, effectivePredecessors,
   createAppTranslator, formatProjectIssue, formatLevelWarning,
@@ -448,6 +448,20 @@ function cmdPlan(positional, opts) {
     rescheduleConverged = applied.converged;
   }
 
+  // A browser import retains local-only versions. Replacing a file with
+  // proposed does not. Report that difference without reattaching omitted history.
+  const { kept: omitted, losingRestore } = previewVersionImport(original.versions, edited.versions);
+  const versionHistoryLoss = omitted || losingRestore ? {
+    omitted,
+    losingRestore,
+    message: [
+      "提案JSONで元ファイルを置き換えると、過去の履歴に影響があります。",
+      omitted ? `元の履歴のうち${omitted}件は提案に含まれません。` : "",
+      losingRestore ? `復元できた履歴のうち${losingRestore}件は比較専用になります。` : "",
+      "履歴を残すには、元ファイルを別に保管してください。",
+    ].join(""),
+  } : null;
+
   // 提案JSON: versions 先頭に「調整前」スナップショットを追加
   const snapshotName = `AI調整前 ${new Date().toISOString().slice(0, 16).replace("T", " ")}`;
   const proposed = {
@@ -526,6 +540,7 @@ function cmdPlan(positional, opts) {
       newlyCritical,
       noLongerCritical,
       snapshotName,
+      ...(versionHistoryLoss ? { versionHistoryLoss } : {}),
     },
     startDateChanges,
     scheduleChanges,
