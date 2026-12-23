@@ -37,6 +37,21 @@ describe("WBSクリップボード変換", () => {
     }
   });
 
+  it("区切り記号を含む単一のスプリントを他の複数のスプリントに分割しない", () => {
+    const refs = { sprints: [
+      { id: "x", name: "A, B" }, { id: "a", name: "A" }, { id: "b", name: "B" },
+      { id: "c", name: "C" }, { id: "A;C", name: "Group" }, { id: "aa", name: "AA" },
+    ] };
+    for (const text of ["A, B", "C、A, B", "A;C", "A, B; C"]) {
+      expect(taskCellPatch(task(), "sprint", text, refs)).toEqual({ ok: false, patch: {}, error: "ambiguous-reference" });
+    }
+    expect(taskCellPatch(task(), "sprint", "x", refs).patch).toEqual({ sprintIds: ["x"] });
+    expect(taskCellPatch(task(), "sprint", "a, b", refs).patch).toEqual({ sprintIds: ["a", "b"] });
+    expect(taskCellPatch(task(), "sprint", "AA, B", refs).patch).toEqual({ sprintIds: ["aa", "b"] });
+    expect(taskCellPatch(task(), "sprint", "; 、,", refs).ok).toBe(false);
+    expect(taskCellPatch(task(), "sprint", "", refs).patch).toEqual({ sprintIds: [] });
+  });
+
   it("参照を一意に決定できないTSVは他の列も置換しない", () => {
     const refs = { ...context, sprints: [{ id: "x", name: "Sprint" }, { id: "y", name: "Sprint" }] };
     expect(taskRowPatch(task(), "変更\t2027-04-01\t3\tr2\tSprint\t80", refs))

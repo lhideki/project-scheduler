@@ -12,6 +12,9 @@ test("plain text cannot reassign a task by the first duplicate name or change it
       sprints: [
         { id: "s1", name: "Release", startDate: "2027-04-20", endDate: "2027-04-21", order: 0 },
         { id: "s2", name: "Release", startDate: "2027-04-08", endDate: "2027-04-09", order: 1 },
+        { id: "s3", name: "A, B", startDate: "2027-04-05", endDate: "2027-04-06", order: 2 },
+        { id: "s4", name: "A", startDate: "2027-04-12", endDate: "2027-04-13", order: 3 },
+        { id: "s5", name: "B", startDate: "2027-04-15", endDate: "2027-04-16", order: 4 },
       ],
       levelingOn: false, calendarExceptions: [],
     }));
@@ -35,6 +38,7 @@ test("plain text cannot reassign a task by the first duplicate name or change it
   for (const [column, text] of [
     ["assignee", "Alex"],
     ["sprint", "Release"],
+    ["sprint", "A, B"],
     ["name", "Changed\t2027-04-15\t3\tr1\tRelease\t80"],
   ]) {
     await paste(column, text);

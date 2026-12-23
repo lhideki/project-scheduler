@@ -116,6 +116,19 @@ function referenceMatches(items, token) {
   return items.filter(item => item.id === token || item.name === token);
 }
 
+const sprintTokens = text => text.split(/[,、;]/).map(token => token.trim()).filter(Boolean);
+
+// 「A, B」が一つの名前や ID でもある場合、「C, A, B」の一部でも勝手に分割しない。
+// 前後にも区切りを置き、「AA, B」のような部分一致を除く。
+function includesCompoundSprint(tokens, sprints) {
+  const list = "," + tokens.join(",") + ",";
+  return sprints.some(sprint => [sprint.id, sprint.name].some(value => {
+    if (!/[,、;]/.test(value)) return false;
+    const parts = sprintTokens(value);
+    return parts.length > 1 && list.includes("," + parts.join(",") + ",");
+  }));
+}
+
 /** クリップボード上の1セルを、対象タスクに適用できるpatchへ変換する。 */
 export function taskCellPatch(task, column, rawText, context) {
   const { resources = [], sprints = [], noToId = {}, hasChildren = false } = context;
@@ -152,11 +165,15 @@ export function taskCellPatch(task, column, rawText, context) {
     case "sprint": {
       if (hasChildren) return { ok: false, patch: {} };
       if (emptyMark(text)) return { ok: true, patch: { sprintIds: [] } };
-      const tokens = text.split(/\s*[,、;]\s*/).filter(Boolean);
+      const tokens = sprintTokens(text);
+      if (!tokens.length) return { ok: false, patch: {} };
       const matches = tokens.map(token => referenceMatches(sprints, token));
       if (matches.some(items => items.length > 1)) return { ok: false, patch: {}, error: "ambiguous-reference" };
       const resolved = matches.map(items => items[0]?.id);
       if (resolved.some(id => !id)) return { ok: false, patch: {} };
+      if (tokens.length > 1 && includesCompoundSprint(tokens, sprints)) {
+        return { ok: false, patch: {}, error: "ambiguous-reference" };
+      }
       return { ok: true, patch: { sprintIds: [...new Set(resolved)] } };
     }
     case "progress": {
