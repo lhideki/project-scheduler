@@ -184,6 +184,51 @@ linkedTest("reloading an edited linked JSON requires confirmation before accessi
   expect(await local()).toEqual(before);
 });
 
+linkedTest("switching a linked file with a new version waits before replacing the association", async ({ linkedPage: page }, testInfo) => {
+  await chooseReplacement(page);
+  await page.getByRole("button", { name: "Allow access" }).click();
+  const project = page.getByTestId("project-name");
+  await expect(project).toHaveText("New link");
+  await expect(page.getByRole("button", { name: "Reload latest" })).toBeVisible();
+  await page.evaluate(async data => {
+    const directory = await navigator.storage.getDirectory();
+    const handle = await directory.getFileHandle("third.json", { create: true });
+    const stream = await handle.createWritable();
+    await stream.write(JSON.stringify(data)); await stream.close();
+    window.showOpenFilePicker = async () => [handle];
+    const put = IDBObjectStore.prototype.put;
+    window.__linkWrites = [];
+    IDBObjectStore.prototype.put = function (file, key) {
+      if (this.name === "file-handles") window.__linkWrites.push(file.name);
+      return put.call(this, file, key);
+    };
+  }, fixture("Third link"));
+  const local = () => page.evaluate(() => [localStorage.pm_project, localStorage.pm_versions]);
+  const before = await local();
+  // The task itself is unchanged. Saving a new version is enough to lose work.
+  await page.getByRole("button", { name: "Save version", exact: true }).click();
+  const choose = page.getByRole("button", { name: "Select another JSON" });
+  await choose.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("third.json");
+  await expect(project).toHaveText("New link");
+  await testInfo.attach("confirm-linked-switch", { body: await page.screenshot(), contentType: "image/png" });
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(await page.evaluate(() => window.__linkWrites)).toEqual([]);
+  const reopened = await page.context().newPage();
+  await reopened.goto(page.url());
+  await expect(reopened.getByTestId("project-name")).toHaveText("New link");
+  await reopened.close();
+  await choose.click();
+  await dialog.getByRole("button", { name: "Switch JSON", exact: true }).click();
+  await expect(project).toHaveText("Third link");
+  await expect(page.getByRole("button", { name: "Reload latest" })).toBeVisible();
+  expect(await page.evaluate(() => window.__linkWrites)).toEqual(["third.json"]);
+  await page.reload();
+  await expect(project).toHaveText("Third link");
+  expect(await local()).toEqual(before);
+});
+
 linkedTest("an edit made after confirming linked reload still cancels a slow read", async ({ linkedPage: page }) => {
   await chooseReplacement(page);
   await page.getByRole("button", { name: "Allow access" }).click();
@@ -351,6 +396,33 @@ test("an uncommitted new task name cancels the pending linked read without movin
   expect(await page.evaluate(() => [localStorage.pm_project, localStorage.pm_versions])).toEqual([undefined, undefined]);
 });
 
+test("a newer file input invalidates a pending linked switch confirmation", async ({ page }) => {
+  await page.addInitScript(() => { window.showOpenFilePicker = undefined; });
+  await page.goto("/project_scheduler.html?schedule=overlap");
+  const link = name => page.locator('input[aria-label="Linked JSON file"]').setInputFiles({
+    name: name + ".json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fixture(name))),
+  });
+  await link("Original");
+  const project = page.getByTestId("project-name");
+  const task = page.locator('[data-wbs-cell="a:name"]');
+  await expect(project).toHaveText("Original");
+  await task.fill("Keep this edit");
+  await link("Selection");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Selection.json");
+  await pauseNextRead(page);
+  await upload(page, fixture("New import"));
+  await page.waitForFunction(() => !!window.__releaseRead);
+  await dialog.getByRole("button", { name: "Switch JSON", exact: true }).click();
+  await expect(project).toHaveText("Original");
+  await expect(task).toHaveValue("Keep this edit");
+  await finishRead(page);
+  await expect(dialog.getByRole("button", { name: "Import", exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(task).toHaveValue("Keep this edit");
+  expect(await page.evaluate(() => [localStorage.pm_project, localStorage.pm_versions])).toEqual([undefined, undefined]);
+});
+
 for (const latest of ["linked", "import"]) {
   test(`a slow JSON read cannot replace a newer ${latest} selection or reopen its prompt`, async ({ page }) => {
     await page.addInitScript(() => { window.showOpenFilePicker = undefined; });
@@ -376,6 +448,13 @@ for (const latest of ["linked", "import"]) {
     await expect(name).toHaveText("Later");
     await expect(page.getByRole("button", { name: "Select another JSON" })).toBeVisible();
     await link("Retried");
+    if (latest === "import") {
+      // The manually imported plan differs from the last linked file.
+      const switchDialog = page.getByRole("dialog");
+      await expect(switchDialog).toContainText("linked.json");
+      await expect(name).toHaveText("Later");
+      await switchDialog.getByRole("button", { name: "Switch JSON", exact: true }).click();
+    }
     await expect(name).toHaveText("Retried");
     expect(await page.evaluate(() => [localStorage.pm_project, localStorage.pm_versions])).toEqual([undefined, undefined]);
   });

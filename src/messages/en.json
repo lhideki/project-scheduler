@@ -62,6 +62,8 @@
     "saveFailed": "Could not save the link to {fileName}. Reopening this URL may load the previous file. Export any edits as JSON before selecting the file again.",
     "reload": "Reload latest",
     "confirmReload": "Reloading the linked JSON will replace the plan and version history you edited on screen. To keep your edits, cancel and choose Export JSON first. Reload now?",
+    "confirmReplace": "Switching to {fileName} will replace the plan and version history you edited on screen. To keep your edits, cancel and export JSON first. Switch files?",
+    "replace": "Switch JSON",
     "selectOther": "Select another JSON",
     "allowAccess": "Allow access",
     "reselect": "Select JSON again",
