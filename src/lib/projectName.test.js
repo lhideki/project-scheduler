@@ -90,9 +90,13 @@ describe("CLI project name preservation", () => {
     paths.forEach((path, index) => expect(readFileSync(path, "utf8")).toBe(texts[index]));
     return { status: result.status, report: JSON.parse(result.stdout) };
   }
-  it.each([[], ["--reschedule"]])("keeps the edited name in proposed output with %j", extra => {
+  it.each([
+    [[], "adjust"],
+    [["--reschedule"], "reschedule"],
+  ])("keeps the edited name in proposed output with %j", (extra, mode) => {
     const { status, report } = plan({ ...project(), projectName: ` ${specialName} ` }, extra);
     expect(status).toBe(0);
+    expect(report.conditions.mode).toBe(mode);
     expect(report.proposed.projectName).toBe(specialName);
     expect(report.proposed.tasks).toEqual([]);
     expect(report.proposed.versions[0]).not.toHaveProperty("projectName");
