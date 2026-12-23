@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useId, useMemo } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, Cell
@@ -14,6 +14,10 @@ import { useI18n } from "./I18nProvider.jsx";
    ========================================================================================= */
 export function ResourceView({ resources, setResources, removeResource, tasks, schedule, requestConfirm }) {
   const { t } = useI18n();
+  const id = useId();
+  // Keep the whole column open after focus moves to a limit. Collapsing
+  // on blur can move a different control under a tap before click fires.
+  const [editingNames, setEditingNames] = useState(false);
   const [selRes, setSelRes] = useState(resources[0]?.id || null);
   useEffect(() => { if (!resources.find(r => r.id === selRes)) setSelRes(resources[0]?.id || null); }, [resources]);
 
@@ -54,22 +58,28 @@ export function ResourceView({ resources, setResources, removeResource, tasks, s
           <h3 className="text-sm font-semibold text-slate-700">{t("resources.title")}</h3>
           <IconBtn icon={Plus} label={t("resources.add")} onClick={add} small />
         </div>
-        <div className="border border-slate-200 rounded-lg overflow-hidden">
+        <div className="border border-slate-200 rounded-lg overflow-x-auto">
           <table className="w-full text-xs">
             <thead className="bg-slate-50 text-slate-500">
               <tr>
-                <th className="text-left px-3 py-2 font-medium">{t("resources.columns.name")}</th>
-                <th className="text-left px-3 py-2 font-medium" title={t("resources.columns.capacityTitle")}>{t("resources.columns.weekly")}</th>
-                <th className="text-left px-3 py-2 font-medium" title={t("resources.columns.capacityTitle")}>{t("resources.columns.monthly")}</th>
+                <th id={id + "-name"} scope="col" className="text-left px-3 py-2 font-medium">{t("resources.columns.name")}</th>
+                <th id={id + "-weekly"} scope="col" className="text-left px-3 py-2 font-medium" title={t("resources.columns.capacityTitle")}>{t("resources.columns.weekly")}</th>
+                <th id={id + "-monthly"} scope="col" className="text-left px-3 py-2 font-medium" title={t("resources.columns.capacityTitle")}>{t("resources.columns.monthly")}</th>
                 <th className="w-10" />
               </tr>
             </thead>
             <tbody>
               {resources.map(r => (
                 <tr key={r.id} className="border-t border-slate-100">
-                  <td className="px-3 py-1.5"><input value={r.name} onChange={e => update(r.id, { name: e.target.value })} className="bg-transparent outline-hidden w-full" /></td>
-                  <td className="px-3 py-1.5"><input type="number" min={0} max={7} value={r.weeklyCapacity} onChange={e => update(r.id, { weeklyCapacity: parseFloat(e.target.value || "0") })} className="bg-transparent outline-hidden w-20 font-mono" /></td>
-                  <td className="px-3 py-1.5"><input type="number" min={0} value={r.monthlyCapacity} onChange={e => update(r.id, { monthlyCapacity: parseFloat(e.target.value || "0") })} className="bg-transparent outline-hidden w-20 font-mono" /></td>
+                  <td className="px-3 py-1.5">
+                    <label className="block -mx-3 -my-1.5 px-3 py-1.5">
+                      <input aria-labelledby={id + "-name"} title={r.name} value={r.name}
+                        onFocus={() => setEditingNames(true)} onChange={e => update(r.id, { name: e.target.value })}
+                        className={"bg-transparent outline-hidden w-full focus:ring-1 focus:ring-indigo-400" + (editingNames ? " min-w-40" : "")} />
+                    </label>
+                  </td>
+                  <td className="px-3 py-1.5"><input aria-labelledby={id + "-weekly"} type="number" min={0} max={7} step="any" value={r.weeklyCapacity} onChange={e => update(r.id, { weeklyCapacity: parseFloat(e.target.value || "0") })} className="bg-transparent outline-hidden w-20 font-mono focus:ring-1 focus:ring-indigo-400" /></td>
+                  <td className="px-3 py-1.5"><input aria-labelledby={id + "-monthly"} type="number" min={0} step="any" value={r.monthlyCapacity} onChange={e => update(r.id, { monthlyCapacity: parseFloat(e.target.value || "0") })} className="bg-transparent outline-hidden w-20 font-mono focus:ring-1 focus:ring-indigo-400" /></td>
                   <td className="px-1"><button onClick={() => remove(r.id)} title={t("common.delete")} aria-label={t("common.delete")} className="text-slate-300 hover:text-red-500"><Trash2 size={13} /></button></td>
                 </tr>
               ))}
