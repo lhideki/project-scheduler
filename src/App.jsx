@@ -309,7 +309,7 @@ export default function App() {
   function applyLinkedProject(data, fileInfo, persistent) {
     // Retain the immutable inputs already used by the editor, not a second
     // serialized copy or a write to the linked file.
-    linkedSourceRef.current = persistent ? data : null;
+    linkedSourceRef.current = data;
     applyProject(data);
     setLinkSave(null);
     setLinkedProjectState({
@@ -323,9 +323,9 @@ export default function App() {
 
   // File reads and permission requests cannot be interrupted reliably. Only
   // the current selection may update the screen or replace the stored handle.
-  function beginLinkedRead() {
-    ++importSequenceRef.current;
-    const request = { previous: pendingLinkRef.current?.previous ?? linkedProjectState };
+  function beginLinkedRead({ selecting = false } = {}) {
+    const sequence = ++importSequenceRef.current;
+    const request = { selecting, sequence, previous: pendingLinkRef.current?.previous ?? linkedProjectState };
     pendingLinkRef.current = request;
     setLinkedProjectState(prev => ({ ...prev, status: "loading", message: null }));
     return request;
@@ -343,7 +343,7 @@ export default function App() {
     return true;
   }
 
-  async function loadLinkedProjectFile(source, persistent, request) {
+  async function loadLinkedProjectFile(source, persistent, request, { remember = false } = {}) {
     let fileInfo;
     try {
       fileInfo = await readLinkedProjectFile(source);
@@ -357,10 +357,23 @@ export default function App() {
     if (!finishLinkedRead(request)) return false;
     try {
       const { data, issues } = prepareProjectImport(JSON.parse(fileInfo.text), [], { mergeVersions: false });
-      if (!persistent) linkedFileRef.current = null;
-      applyLinkedProject(data, fileInfo, persistent);
-      setImportResult(issues.length ? { kind: "warnings", issues } : null);
-      return true;
+      const apply = () => {
+        // Another file choice can arrive while the confirmation is open.
+        if (request.sequence !== importSequenceRef.current) return false;
+        if (!persistent) linkedFileRef.current = null;
+        applyLinkedProject(data, fileInfo, persistent);
+        setImportResult(issues.length ? { kind: "warnings", issues } : null);
+        return persistent ? keepLinkedHandle(source, remember) : true;
+      };
+      // File selection is not permission to discard edits. Validate first
+      // and leave the current association untouched until confirmation.
+      if (request.selecting && hasLinkedEdits()) {
+        setLinkedProjectState(request.previous);
+        requestConfirm(t("linked.confirmReplace", { fileName: fileInfo.name }), apply,
+          t("linked.replace"), true, { replacesProject: true });
+        return false;
+      }
+      return apply();
     } catch (err) {
       setImportResult({ kind: err instanceof SyntaxError ? "syntax" : "invalid", issues: err.issues || [] });
       setLinkedProjectState(prev => ({
@@ -390,7 +403,10 @@ export default function App() {
       }));
       return false;
     }
-    if (!await loadLinkedProjectFile(handle, true, request)) return false;
+    return loadLinkedProjectFile(handle, true, request, { remember });
+  }
+
+  async function keepLinkedHandle(handle, remember) {
     const selection = { handle };
     linkedFileRef.current = selection;
     // Validation precedes any write. Only the corresponding save may settle its notice.
@@ -584,7 +600,7 @@ export default function App() {
       triggerLinkedFileInput();
       return;
     }
-    const request = beginLinkedRead();
+    const request = beginLinkedRead({ selecting: true });
     try {
       const handle = await pickLinkedProjectFile();
       if (pendingLinkRef.current !== request) return;
@@ -600,6 +616,12 @@ export default function App() {
     }
   }
 
+  function hasLinkedEdits() {
+    const source = linkedSourceRef.current || initialProject;
+    return source.versions !== saveSnapshot.versions ||
+      Object.entries(saveSnapshot.project).some(([key, value]) => value !== source[key]);
+  }
+
   async function reloadLinkedProject() {
     const { handle, remember } = linkedFileRef.current || {};
     if (!handle) {
@@ -610,9 +632,7 @@ export default function App() {
       const loadedFromFile = await loadLinkedProjectHandle(handle, beginLinkedRead(), { requestPermission: true, remember });
       if (loadedFromFile) showToast(t("toast.linkedReloaded"));
     };
-    const source = linkedSourceRef.current;
-    if (source && (source.versions !== saveSnapshot.versions ||
-        Object.entries(saveSnapshot.project).some(([key, value]) => value !== source[key]))) {
+    if (hasLinkedEdits()) {
       requestConfirm(t("linked.confirmReload"), reload, t("linked.reload"), true, { replacesProject: true });
     } else {
       await reload();
@@ -623,7 +643,7 @@ export default function App() {
     const file = e.target.files && e.target.files[0];
     e.target.value = "";
     if (!file) return;
-    await loadLinkedProjectFile(file, false, beginLinkedRead());
+    await loadLinkedProjectFile(file, false, beginLinkedRead({ selecting: true }));
   }
 
   // 通常表示時（cpm useMemo）は手入力済みの開始日を固定の起点として扱い、依存関係による
@@ -1156,7 +1176,7 @@ export default function App() {
       {confirmState && (
         <ModalDialog labelledBy="confirmation-message" focusKey={confirmState} onClose={() => setConfirmState(null)}
           className="bg-white rounded-xl shadow-2xl w-full max-w-sm p-5">
-          <p id="confirmation-message" className="text-sm text-slate-700 mb-5 whitespace-pre-wrap max-h-[calc(100dvh-8rem)] overflow-y-auto">{confirmState.message}</p>
+          <p id="confirmation-message" className="text-sm text-slate-700 mb-5 whitespace-pre-wrap wrap-anywhere max-h-[calc(100dvh-8rem)] overflow-y-auto">{confirmState.message}</p>
           <div className="flex justify-end gap-2">
             <IconBtn label={t("common.cancel")} onClick={() => setConfirmState(null)} small />
             <IconBtn
