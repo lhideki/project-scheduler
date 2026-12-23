@@ -6364,23 +6364,40 @@ function normalizeOrFail(raw, path) {
     fail(`\u4FDD\u5B58\u30D5\u30A9\u30FC\u30DE\u30C3\u30C8\u3092\u6B63\u898F\u5316\u3067\u304D\u307E\u305B\u3093: ${path}`, { detail: String(e && e.message || e) });
   }
 }
-function parseArgs(argv) {
+var commandOptions = /* @__PURE__ */ new Map([
+  ["validate", ["leveling"]],
+  ["recalc", ["leveling"]],
+  ["plan", ["leveling", "reschedule"]],
+  ["forecast", ["as-of"]],
+  ["explain", ["leveling", "task", "occurrence"]]
+]);
+function parseArgs(command, argv) {
   const positional = [];
   const opts = {};
+  const allowed = commandOptions.get(command);
+  if (!allowed) return { positional, opts };
+  const rescheduleUsage = "--reschedule \u306F\u5024\u3092\u53D6\u3089\u306A\u3044\u30AA\u30D7\u30B7\u30E7\u30F3\u3067\u3059\u3002\u958B\u59CB\u65E5\u3092\u7DAD\u6301\u3059\u308B\u5834\u5408\u306F\u6307\u5B9A\u3057\u306A\u3044\u3067\u304F\u3060\u3055\u3044\u3002";
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a.startsWith("--")) {
-      const key = a.slice(2);
-      const next = argv[i + 1];
-      if (next === void 0 || next.startsWith("--")) {
-        opts[key] = true;
-      } else {
-        opts[key] = next;
-        i++;
-      }
-    } else {
-      positional.push(a);
+    const arg = argv[i];
+    if (!arg.startsWith("--")) {
+      positional.push(arg);
+      continue;
     }
+    const equals = arg.indexOf("=");
+    const key = arg.slice(2, equals < 0 ? void 0 : equals);
+    if (!allowed.includes(key)) fail(`${command} \u3067\u4F7F\u7528\u3067\u304D\u306A\u3044\u30AA\u30D7\u30B7\u30E7\u30F3\u3067\u3059\uFF08--${key}\uFF09`);
+    if (Object.hasOwn(opts, key)) fail(`--${key} \u304C\u91CD\u8907\u3057\u3066\u3044\u307E\u3059\u3002`);
+    if (key === "reschedule") {
+      if (equals >= 0) fail(rescheduleUsage);
+      opts.reschedule = true;
+      continue;
+    }
+    const value = equals >= 0 ? arg.slice(equals + 1) : argv[++i];
+    if (!value || equals < 0 && value.startsWith("--")) fail(`--${key} \u306E\u5024\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\u3002`);
+    opts[key] = value;
+  }
+  if (positional.length > (command === "plan" ? 2 : 1)) {
+    fail(opts.reschedule ? rescheduleUsage : `${command} \u306B\u4F59\u5206\u306A\u5F15\u6570\u304C\u3042\u308A\u307E\u3059\u3002`);
   }
   return { positional, opts };
 }
@@ -6837,7 +6854,7 @@ function cmdExplain(positional, opts) {
 }
 function main() {
   const [command, ...rest] = process.argv.slice(2);
-  const { positional, opts } = parseArgs(rest);
+  const { positional, opts } = parseArgs(command, rest);
   switch (command) {
     case "validate":
       return cmdValidate(positional, opts);
@@ -6861,6 +6878,8 @@ function main() {
         "  plan     <original.json> <edited.json> [--reschedule] [--leveling on|off|auto]",
         "  explain  <file> --task <taskId> [--occurrence YYYY-MM-DD] [--leveling on|off|auto]",
         "",
+        "--reschedule \u306F\u5024\u306A\u3057\u3067\u6307\u5B9A\u3057\u307E\u3059\u3002\u958B\u59CB\u65E5\u3092\u7DAD\u6301\u3059\u308B\u5834\u5408\u306F\u6307\u5B9A\u3092\u7701\u7565\u3057\u307E\u3059\u3002",
+        "--leveling off \u3068 --leveling=off \u306F\u540C\u3058\u6307\u5B9A\u3067\u3059\u3002",
         "\u51FA\u529B\u306F\u69CB\u9020\u5316JSON\u3002\u3053\u306ECLI\u306FJSON\u30D5\u30A1\u30A4\u30EB\u3092\u66F8\u304D\u63DB\u3048\u307E\u305B\u3093\u3002",
         ""
       ].join("\n"));
