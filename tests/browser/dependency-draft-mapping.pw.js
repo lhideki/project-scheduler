@@ -190,6 +190,34 @@ test("structured row copies omit private notes and retain the same predecessor a
   expect(dest).toMatchObject({ name: "Task c", notes: "Destination note" });
 });
 
+for (const method of ["toolbar", "keyboard"]) {
+  test(`pasting a row on its own predecessor keeps the whole destination via ${method}`, async ({ page, context }, testInfo) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const tasks = plan();
+    tasks[3].predecessors = [fsA];
+    tasks[2].predecessors = [{ id: "d", type: "FS", lag: 0 }];
+    await load(page, tasks);
+    const savedTask = () => page.evaluate(() => JSON.parse(localStorage.pm_project).tasks.find(t => t.id === "d"));
+    await expectSavedDeps(page, [fsA]);
+    const before = await savedTask();
+    await rowNumber(page, "c").click();
+    if (method === "toolbar") await button(page, "Copy").click();
+    else await page.keyboard.press("Control+c");
+    await rowNumber(page, "d").click();
+    if (method === "toolbar") await button(page, "Paste").click();
+    else await page.keyboard.press("Control+v");
+    await expect(page.getByText(/The copied references/)).toBeVisible();
+    await expect(cell(page, "d", "name")).toHaveValue("Task d");
+    await expect(dependency(page)).toHaveValue("1FS");
+    await expect(button(page, "Undo")).toBeDisabled();
+    expect(await savedTask()).toEqual(before);
+    await testInfo.attach("self-reference-" + method, { body: await page.screenshot(), contentType: "image/png" });
+    await button(page, "Run auto-scheduling").click();
+    await expect(cell(page, "d", "startDate")).toHaveValue("2027-04-12");
+    await expectSavedDeps(page, [fsA]);
+  });
+}
+
 test("a stale structured row leaves the whole target and dependency draft intact", async ({ page }) => {
   await load(page, plan());
   const copied = await copyStructuredRow(page, "c");
