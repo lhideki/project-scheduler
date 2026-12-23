@@ -22,7 +22,7 @@ export function OccurrenceProgressRow({ task, occurrence, selected, onSelect, on
     if (draft === null || skipped) return;
     const value = Number(draft);
     if (!draft.trim() || !Number.isFinite(value) || value < 0 || value > 100) { setInvalid(true); return; }
-    apply({ progress: Math.round(value) });
+    apply({ progress: value });
   }
   const buttonClass = "border border-slate-200 bg-white rounded-md px-2.5 py-1.5 text-[11px] whitespace-nowrap hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-indigo-400";
   return <div ref={rowRef} data-occurrence-row={date} data-selected={selected || undefined} data-skipped={skipped || undefined}
@@ -40,7 +40,7 @@ export function OccurrenceProgressRow({ task, occurrence, selected, onSelect, on
     </div>
     <div className="justify-self-end sm:justify-self-start">
       <div className="flex items-center gap-1">
-        <input type={skipped ? "text" : "number"} min={0} max={100} step={1} disabled={skipped}
+        <input type={skipped ? "text" : "number"} min={0} max={100} step="any" disabled={skipped}
           aria-label={t("recurrence.progressFor", { date })} aria-invalid={invalid || undefined}
           value={skipped ? "—" : draft ?? progress}
           onChange={e => { setDraft(e.target.value); setInvalid(false); }} onBlur={commit}

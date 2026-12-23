@@ -40,9 +40,11 @@ export function ResourceView({ resources, setResources, removeResource, tasks, s
     const weeks = Object.keys(usage).sort();
     // 上限値0・未設定は「上限なし」（平準化と同じ扱い）なので、超過判定をしない
     const cap = resources.find(r => r.id === selRes)?.weeklyCapacity || 0;
-    return weeks.map(w => ({ week: w.slice(5), days: usage[w], cap, over: cap > 0 && usage[w] > cap + 1e-9 }));
+    // 月日だけでは別の年の同じ月曜が同一カテゴリになる。省略は軸の表示に限る。
+    return weeks.map(w => ({ week: w, days: usage[w], cap, over: cap > 0 && usage[w] > cap + 1e-9 }));
   }, [selRes, tasks, schedule, resources]);
 
+  const spansYears = weeklyData.length > 1 && weeklyData[0].week.slice(0, 4) !== weeklyData[weeklyData.length - 1].week.slice(0, 4);
   const capVal = resources.find(r => r.id === selRes)?.weeklyCapacity || 0;
 
   return (
@@ -87,7 +89,7 @@ export function ResourceView({ resources, setResources, removeResource, tasks, s
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={weeklyData}>
               <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-              <XAxis dataKey="week" tick={{ fontSize: 10 }} />
+              <XAxis dataKey="week" tickFormatter={week => spansYears ? week : week.slice(5)} tick={{ fontSize: 10 }} />
               <YAxis tick={{ fontSize: 10 }} allowDecimals={false} />
               <Tooltip formatter={(v) => [t("resources.chart.value", { value: String(displayAllocationDays(v)) }), t("resources.chart.series")]} labelFormatter={l => t("resources.chart.week", { week: l })} />
               {capVal > 0 && <ReferenceLine y={capVal} stroke="#DC2626" strokeDasharray="4 3" label={{ value: t("resources.chart.limit"), position: "right", fontSize: 10, fill: "#DC2626" }} />}

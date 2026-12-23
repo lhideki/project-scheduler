@@ -334,7 +334,18 @@ const DEFAULT_MERMAID_LABELS = MESSAGES[DEFAULT_LOCALE].mermaid;
 
 /** Mermaid のタスク名として問題になる記号（コロン・カンマ・改行）を除去する。空なら untitled（既定は「（無題）」）にする。 */
 export function escapeMermaidText(str, untitled = DEFAULT_MERMAID_LABELS.untitled) {
-  return String(str ?? "").replace(/[:,\n]/g, " ").replace(/\s+/g, " ").trim() || untitled;
+  const text = String(str ?? "").replace(/[:,\n]/g, " ").replace(/\s+/g, " ").trim() || untitled;
+  // Mermaid decodes #68; as D, including in ticket numbers followed by a semicolon.
+  return text.replace(/#(?=\w+;)/g, "#35;");
+}
+
+// At the start of a task line, Mermaid's Gantt lexer also accepts directives,
+// standalone dates and comments (including labels such as "5% complete").
+// Encode just the leading character as a Mermaid entity, preserving the label.
+const ganttKeyword = /^(?:accTitle|accDescr|accDescription|axisFormat|call|click|dateFormat|excludes|gantt|href|includes|inclusiveEndDates|section|tickInterval|title|todayMarker|topAxis|weekday|weekend|\d{4}-\d{2}-\d{2})\b/i;
+function mermaidTaskLabel(name) {
+  if (!ganttKeyword.test(name) && !/^.?%/u.test(name)) return name;
+  return name.replace(/^./u, first => `#${first.codePointAt(0)};`);
 }
 
 /** Mermaid の task id として使える文字列に変換する（先頭は英字に揃える） */
@@ -356,7 +367,10 @@ export function generateMermaidGantt(tasks, schedule, labels = {}) {
   const untitled = labels.untitled ?? DEFAULT_MERMAID_LABELS.untitled;
   const skippedLabel = labels.skippedLabel ?? DEFAULT_MERMAID_LABELS.skippedLabel;
   const flatAll = buildFlatList(tasks, new Set());
-  const lines = ["gantt", `    title ${escapeMermaidText(title, untitled)}`, "    dateFormat YYYY-MM-DD", ...(tasks.some(t => t.recurrence) ? [] : ["    excludes weekends"])];
+  // schedFinish は作業の最終日。Mermaid の既定は終了日を含まないため、
+  // 明示日付のバーに最終日を含める。期間指定のマイルストーン（0d）はそのまま。
+  const lines = ["gantt", `    title ${escapeMermaidText(title, untitled)}`, "    dateFormat YYYY-MM-DD", "    inclusiveEndDates"];
+  if (!tasks.some(t => t.recurrence)) lines.push("    excludes weekends");
   const usedIds = new Set();
   flatAll.forEach(t => {
     if (t.hasChildren) {
@@ -382,7 +396,7 @@ export function generateMermaidGantt(tasks, schedule, labels = {}) {
       const tagStr = tags.length ? `${tags.join(", ")}, ` : "";
       const name = escapeMermaidText(`${t.name || untitled}${occurrence.occurrenceDate ? " [" + occurrence.occurrenceDate + "]" : ""}${occurrence.skipped ? " [" + skippedLabel + "]" : ""}`, untitled);
       const endField = t.milestone ? "0d" : occurrence.schedFinish;
-      lines.push(`    ${name} :${tagStr}${id}, ${occurrence.schedStart}, ${endField}`);
+      lines.push(`    ${mermaidTaskLabel(name)} :${tagStr}${id}, ${occurrence.schedStart}, ${endField}`);
     });
   });
   return lines.join("\n");
