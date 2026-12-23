@@ -184,7 +184,7 @@ export function taskCellPatch(task, column, rawText, context) {
       if (task.milestone && (NOT_DONE_TOKENS.includes(normalized) || normalized === "")) return { ok: true, patch: { progress: 0 } };
       const value = Number(text.replace(/%$/, ""));
       if (!Number.isFinite(value) || value < 0 || value > 100) return { ok: false, patch: {} };
-      return { ok: true, patch: { progress: Math.round(value) } };
+      return { ok: true, patch: { progress: value } };
     }
     case "predecessors": {
       if (emptyMark(text)) return { ok: true, patch: { predecessors: [] } };

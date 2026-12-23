@@ -7,7 +7,15 @@ import { PNG } from "pngjs";
 
 // Two full single-file app snapshots make traces unnecessarily large. Keep real
 // before/after/diff PNGs, computed reports and failure context instead.
-test.use({ trace: "off", actionTimeout: 10_000 });
+test.use({
+  trace: "off",
+  actionTimeout: 10_000,
+  // Incremental raster can give the same rounded button different edge pixels
+  // across Chromium contexts. Render whole tiles on both sides of the comparison.
+  launchOptions: async ({ launchOptions }, use) => {
+    await use({ ...launchOptions, args: [...(launchOptions.args || []), "--disable-partial-raster"] });
+  },
+});
 
 // Live rendering of immutable HTML references avoids OS/font-dependent golden
 // screenshots and cannot bless the candidate via --update-snapshots. The detail
