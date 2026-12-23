@@ -144,6 +144,63 @@ async function finishRead(page) {
   });
 }
 
+linkedTest("reloading an edited linked JSON requires confirmation before accessing the file", async ({ linkedPage: page }, testInfo) => {
+  await chooseReplacement(page);
+  await page.getByRole("button", { name: "Allow access" }).click();
+  await expect(page.getByTestId("project-name")).toHaveText("New link");
+  const local = () => page.evaluate(() => [localStorage.pm_project, localStorage.pm_versions]);
+  const before = await local();
+  const task = page.locator('[data-wbs-cell="a:name"]');
+  const reload = page.getByRole("button", { name: "Reload latest", exact: true });
+  const dialog = page.getByRole("dialog");
+  const confirm = dialog.getByRole("button", { name: "Reload latest", exact: true });
+  const requests = () => page.evaluate(() => window.__requests.length);
+
+  await task.fill("Screen edit");
+  await reload.click();
+  await expect(dialog).toContainText("Export JSON");
+  expect(await requests()).toBe(1);
+  await testInfo.attach("linked-reload-confirmation", { body: await page.screenshot(), contentType: "image/png" });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(task).toHaveValue("Screen edit");
+  expect(await requests()).toBe(1);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(task).toHaveValue("Design");
+
+  // Changing just the version list must also be protected.
+  await page.getByRole("button", { name: "Save version", exact: true }).click();
+  await reload.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: /^Versions/ })).toContainText("1");
+  await reload.click();
+  await confirm.click();
+  await expect.poll(requests).toBe(2);
+  await expect(page.getByRole("button", { name: /^Versions/ })).not.toContainText("1");
+  await reload.click();
+  await expect.poll(requests).toBe(3);
+  await expect(dialog).toHaveCount(0);
+  await expect(reload).toBeVisible();
+  expect(await local()).toEqual(before);
+});
+
+linkedTest("an edit made after confirming linked reload still cancels a slow read", async ({ linkedPage: page }) => {
+  await chooseReplacement(page);
+  await page.getByRole("button", { name: "Allow access" }).click();
+  await expect(page.getByTestId("project-name")).toHaveText("New link");
+  const task = page.locator('[data-wbs-cell="a:name"]');
+  await task.fill("Before reload");
+  await pauseNextRead(page);
+  await page.getByRole("button", { name: "Reload latest" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Reload latest" }).click();
+  await page.waitForFunction(() => !!window.__releaseRead);
+  await task.fill("While reading");
+  await finishRead(page);
+  await expect(task).toHaveValue("While reading");
+  await expect(page.getByText(/Kept your edits/)).toBeVisible();
+  await expect(page.getByText("Reloaded the linked JSON")).toHaveCount(0);
+});
+
 linkedTest("an edit during linked selection keeps the current plan and the saved file association", async ({ linkedPage: page }, testInfo) => {
   await chooseReplacement(page);
   await pauseNextRead(page);
