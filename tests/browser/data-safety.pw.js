@@ -638,6 +638,42 @@ for (const winner of ["pending edit", "other plan", "other history"]) {
   });
 }
 
+for (const historyFirst of [false, true]) {
+  test(`confirmed reload recovers both values after a failed ${historyFirst ? "plan" : "history"} write and failed rollback`, async ({ page, context }, testInfo) => {
+    const other = await openLocalTabs(page, context);
+    page.on("dialog", dialog => dialog.accept());
+    await page.evaluate(() => {
+      const set = Storage.prototype.setItem;
+      let writes = 0;
+      Storage.prototype.setItem = function (key, value) {
+        if (this === localStorage && (key === "pm_project" || key === "pm_versions") && ++writes > 1) {
+          throw new DOMException("Simulated write outage", "SecurityError");
+        }
+        return set.call(this, key, value);
+      };
+    });
+    const name = historyFirst ? "New" : "New baseline after import";
+    await upload(page, { ...fixture(), projectName: "New plan", versions: [
+      { ...fixture().versions[0], name, createdAt: 2 },
+    ] });
+    await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
+    await expect(page.getByTestId("save-status")).toHaveText("Could not save");
+    await expect(other.getByTestId("save-status")).toContainText("changed elsewhere");
+    expect((await readStored(page)).project.projectName).toBe(historyFirst ? "" : "New plan");
+    expect((await readStored(page)).versions[0].name).toBe(historyFirst ? name : "Existing baseline");
+    expect(await page.evaluate(() => sessionStorage.getItem("pm_reload_pending_v1"))).toBeNull();
+    const backup = await exportJSON(page, true);
+    expect(backup.versions[0].name).toBe(name);
+    await page.reload();
+    await saved(page);
+    expect(stripped(await exportJSON(page))).toEqual(stripped(backup));
+    expect((await readStored(page)).versions[0].name).toBe(name);
+    expect(await page.evaluate(() => sessionStorage.getItem("pm_reload_pending_v1"))).toBeNull();
+    await page.getByRole("button", { name: /^Versions/ }).click();
+    await screenshot(page, testInfo, `retried-${historyFirst ? "plan" : "history"}.png`);
+  });
+}
+
 test("a failed history write keeps the prior plan intact while the imported copy can be backed up and retried", async ({ page, context }) => {
   const other = await openLocalTabs(page, context);
   const before = await readStored(page);

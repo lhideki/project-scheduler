@@ -380,6 +380,42 @@ describe("native project storage across tabs", () => {
     versions: edit.versions,
   };
 
+  it.each(["pm_project", "pm_versions"])("stages a failed rollback of %s until a complete retry", async first => {
+    const { store, items, set } = await openStore();
+    const session = mockReload();
+    if (first === "pm_versions") {
+      items.set(first, JSON.stringify([{ id: "old", name: "x".repeat(200) }]));
+      await store.read();
+    }
+    set.mockImplementationOnce((key, value) => items.set(key, value))
+      .mockImplementationOnce(() => { throw new Error("second write"); })
+      .mockImplementationOnce(() => { throw new Error("rollback"); });
+    expect(await store.write(pending)).toBe("failed");
+    expect(set.mock.calls.map(([key]) => key)).toEqual([first, first === "pm_project" ? "pm_versions" : "pm_project", first]);
+    store.stageReload(pending);
+    expect(session.setItem).toHaveBeenCalledOnce();
+    const { createProjectStorage } = await import("./storage.js");
+    const next = createProjectStorage();
+    await next.read();
+    expect(next.takeReload()).toEqual(pending);
+    expect(next.takeReload()).toBeUndefined();
+    expect(await store.write(pending)).toBe("saved");
+    store.stageReload(pending);
+    expect(session.setItem).toHaveBeenCalledOnce();
+  });
+
+  it("does not stage a failed write when the original pair was restored", async () => {
+    const { store, set, items } = await openStore();
+    const session = mockReload();
+    const before = new Map(items);
+    set.mockImplementationOnce((key, value) => items.set(key, value))
+      .mockImplementationOnce(() => { throw new Error("second write"); });
+    expect(await store.write(pending)).toBe("failed");
+    expect(items).toEqual(before);
+    store.stageReload(pending);
+    expect(session.setItem).not.toHaveBeenCalled();
+  });
+
   it("stages only while waiting, consumes once and still checks for changes at the next write", async () => {
     const { store, set, items } = await openStore();
     const session = mockReload();
