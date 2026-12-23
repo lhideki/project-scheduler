@@ -707,6 +707,37 @@ describe("read-only CLI reports", () => {
     return JSON.parse(result.stdout);
   }
 
+  it("honors explicit leveling and only writes dates back with a bare reschedule flag", () => {
+    const plan = buildProjectExport([
+      { id: "a", name: "Design", order: 0, parentId: null, startDate: "2027-03-01", duration: 2 },
+      { id: "b", name: "Check", order: 1, parentId: null, startDate: "2027-03-10", duration: 1, predecessors: [{ id: "a", type: "FS", lag: 0 }] },
+    ], [], [], [], true);
+    for (const args of [["--leveling=off"], ["--leveling", "off"]]) {
+      const adjusted = run("plan", [plan, plan], args);
+      expect(adjusted.conditions).toMatchObject({ mode: "adjust", levelingSource: "override" });
+      expect(adjusted.proposed.levelingOn).toBe(false);
+      expect(adjusted.proposed.tasks[1].startDate).toBe("2027-03-10");
+      const scheduled = run("plan", [plan, plan], ["--reschedule", ...args]);
+      expect(scheduled.conditions.mode).toBe("reschedule");
+      expect(scheduled.proposed.tasks[1].startDate).toBe("2027-03-03");
+    }
+  });
+
+  it.each([
+    ["--reschedule", "false"], ["--reschedule", "off"], ["--reschedule=false"],
+    ["--reshedule"], ["--leveling=off", "--leveling", "on"], ["--leveling", "--reschedule"],
+    ["--reschedule", "--reschedule"], ["--leveling="], ["--task", "a"], ["extra.json"],
+  ].map(args => [args]))("refuses ambiguous plan arguments %j without a proposal", args => {
+    const report = run("plan", [project(), project()], args, 1);
+    expect(report).toMatchObject({ ok: false, error: expect.any(String) });
+    expect(report).not.toHaveProperty("proposed");
+  });
+
+  it.each(["recalc", "validate", "explain"])("rejects --reschedule outside plan (%s)", command => {
+    const args = command === "explain" ? ["--task", "a", "--reschedule"] : ["--reschedule"];
+    expect(run(command, [project()], args, 1).error).toContain("--reschedule");
+  });
+
   it.each(["off", "on"])("keeps actual starts and reports the sprint conflict after rescheduling with leveling %s", leveling => {
     const plan = buildProjectExport([
       { id: "a", name: "Build", order: 0, parentId: null, startDate: "2027-04-01", duration: 2, progress: 35, sprintIds: ["s"] },
@@ -765,6 +796,35 @@ describe("read-only CLI reports", () => {
       expect(run("forecast", [project()], args, 1)).toMatchObject({ ok: false });
     },
   );
+
+  it.each([
+    ["unchanged", 0, 0],
+    ["empty", 2, 0],
+    ["comparison", 0, 1],
+    ["both", 1, 1],
+  ])("reports history at risk on file replacement without changing the proposal (%s)", (kind, omitted, losingRestore) => {
+    const original = project();
+    const full = { ...buildVersionSnapshot(original, new Map(), "Full"), id: "v1" };
+    const second = { ...full, id: "v2", name: "Second" };
+    original.versions = [full, second];
+    const comparison = {
+      id: full.id, createdAt: full.createdAt, name: full.name, tasks: full.tasks, hasWbsInfo: true, hasFullSnapshot: false,
+    };
+    const versions = {
+      unchanged: [second, { ...full, name: "New title" }],
+      empty: [],
+      comparison: [comparison, second],
+      both: [comparison],
+    }[kind];
+    const edited = { ...original, versions };
+    const report = run("plan", [original, edited]);
+    expect(report.blocked).toBe(false);
+    if (kind === "unchanged") expect(report.summary).not.toHaveProperty("versionHistoryLoss");
+    else expect(report.summary.versionHistoryLoss).toEqual({ omitted, losingRestore, message: expect.stringContaining("元ファイル") });
+    expect(report.proposed.versions[0].rawTasks).toEqual(original.tasks);
+    expect(report.proposed.versions.slice(1)).toEqual(JSON.parse(JSON.stringify(versions)));
+    expect(report.proposed).not.toHaveProperty("versionHistoryLoss");
+  });
 
   it.each(["off", "on"])("recalc and explain show effective status and finite counts with leveling %s", leveling => {
     const data = project();
