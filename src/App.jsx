@@ -520,7 +520,7 @@ export default function App() {
     function onPageSwap(event) {
       // Unlike pagehide, pageswap can distinguish a confirmed reload from a
       // departure. Never stage a copy on a plain navigation or tab close.
-      if (event.isTrusted && event.activation?.navigationType === "reload" && saveStatus === "pending") {
+      if (event.isTrusted && event.activation?.navigationType === "reload" && !restoreBlocked) {
         projectStorage.stageReload(saveSnapshot);
       }
     }

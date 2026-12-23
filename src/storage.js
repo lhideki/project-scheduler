@@ -56,6 +56,7 @@ export function createProjectStorage() {
   let previous = projectKeys.map(() => null);
   let conflict = false;
   let waitingForWrite = false;
+  let partialWrite = false;
   let fileUpdates;
   const current = () => projectKeys.map(key => window.localStorage.getItem(key));
 
@@ -92,6 +93,7 @@ export function createProjectStorage() {
         written = { key, index: i, original: previous[i] };
         previous[i] = values[i];
       }
+      partialWrite = false;
       return "saved";
     } catch {
       // A failed second write would mix two revisions of the saved pair.
@@ -107,6 +109,8 @@ export function createProjectStorage() {
         } catch {
           // Storage can become inaccessible. Keep the partial state for
           // conflict detection, notification and a later explicit retry.
+          // A confirmed reload must not mistake that pair for a full save.
+          partialWrite = true;
         }
       }
       return "failed";
@@ -145,7 +149,7 @@ export function createProjectStorage() {
     // An unloading document can lose a queued lock request. Never bypass the
     // lock. Only stage a retry for this tab's current history entry.
     stageReload(edit) {
-      if (!local || conflict || !waitingForWrite) return;
+      if (!local || conflict || (!waitingForWrite && !partialWrite)) return;
       try {
         const entry = window.navigation?.currentEntry?.id;
         if (!entry || !window.navigator?.locks?.request) return;
