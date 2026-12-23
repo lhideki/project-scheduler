@@ -49,6 +49,9 @@ export async function storageSet(key, value) {
 // Hosts can implement an unrelated asynchronous store. Keep their existing API.
 const projectKeys = ["pm_project", "pm_versions"];
 const reloadKey = "pm_reload_pending_v1";
+// A live editor can still repair a failed rollback. Do not store another
+// copy of the plan or block that editor from taking the normal save lock.
+const incompleteLock = "project-scheduler:pm_project:pm_versions:incomplete";
 // Raw saved values are always strings or null. These numeric markers only
 // describe duplicate data in a quota-limited, same-tab retry. Older readers
 // reject the retry because neither marker can match a saved value.
@@ -62,13 +65,42 @@ export function createProjectStorage() {
   let conflict = false;
   let waitingForWrite = false;
   let partialWrite = false;
+  let releaseIncomplete;
   let fileUpdates;
   const current = () => projectKeys.map(key => window.localStorage.getItem(key));
+
+  function markIncomplete() {
+    partialWrite = true;
+    try {
+      const locks = window.navigator?.locks;
+      if (!locks?.query || releaseIncomplete) return;
+      const pending = new Promise(resolve => { releaseIncomplete = resolve; });
+      // Request the marker before leaving the save lock. A new reader can
+      // see the request even if this tab has not run its callback yet.
+      locks.request(incompleteLock, () => pending).catch(() => {});
+    } catch { /* Keep the local warning and the same-tab reload fallback. */ }
+  }
+
+  function clearIncomplete() {
+    partialWrite = false;
+    releaseIncomplete?.();
+    releaseIncomplete = undefined;
+  }
+
+  async function readPair() {
+    const locks = window.navigator?.locks;
+    if (locks?.query) {
+      const { held, pending } = await locks.query();
+      if ([...held, ...pending].some(lock => lock.name === incompleteLock)) return null;
+    }
+    return current();
+  }
 
   function changed() {
     if (!conflict) {
       const values = current();
       conflict = values.some((value, i) => value !== previous[i]);
+      if (conflict) clearIncomplete();
     }
     return conflict;
   }
@@ -98,7 +130,7 @@ export function createProjectStorage() {
         written = { key, index: i, original: previous[i] };
         previous[i] = values[i];
       }
-      partialWrite = false;
+      clearIncomplete();
       return "saved";
     } catch {
       // A failed second write would mix two revisions of the saved pair.
@@ -115,7 +147,7 @@ export function createProjectStorage() {
           // Storage can become inaccessible. Keep the partial state for
           // conflict detection, notification and a later explicit retry.
           // A confirmed reload must not mistake that pair for a full save.
-          partialWrite = true;
+          markIncomplete();
         }
       }
       return "failed";
@@ -130,10 +162,16 @@ export function createProjectStorage() {
 
   return {
     directFile: local && window.location?.protocol === "file:",
+    get incomplete() { return partialWrite; },
     async read() {
       if (!local) return Promise.all(projectKeys.map(storageRead));
       try {
-        previous = await withLock(current);
+        const pair = await withLock(readPair);
+        if (!pair) {
+          conflict = true;
+          return projectKeys.map(() => ({ status: "incomplete" }));
+        }
+        previous = pair;
         // Parse separately. One corrupt string must not hide the other or
         // change the raw pair used for conflict detection on explicit retry.
         return previous.map(parseStoredValue);
@@ -240,6 +278,7 @@ export function createProjectStorage() {
           fileUpdates.onmessage = event => {
             if (event.data !== "changed" || conflict) return;
             conflict = true;
+            clearIncomplete();
             onConflict();
           };
         }

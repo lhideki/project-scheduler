@@ -724,11 +724,30 @@ for (const historyFirst of [false, true]) {
     expect((await readStored(page)).project.projectName).toBe(historyFirst ? "" : "New plan");
     expect((await readStored(page)).versions[0].name).toBe(historyFirst ? name : "Existing baseline");
     expect(await page.evaluate(() => sessionStorage.getItem("pm_reload_pending_v1"))).toBeNull();
+    await expect(page.getByRole("alert")).toContainText("plan and version history may not match");
     const backup = await exportJSON(page, true);
     expect(backup.versions[0].name).toBe(name);
+
+    // A tab opened after both failures missed the storage events. The
+    // interrupted save must not become a new editable, apparently saved plan.
+    const mixed = await readStored(page);
+    const fresh = await context.newPage();
+    fresh.on("pageerror", error => browserErrors.get(page).push(error.message));
+    await fresh.setViewportSize({ width: 320, height: 640 });
+    await fresh.goto("/project_scheduler.html");
+    await expect(fresh.getByRole("alert")).toContainText("A save was interrupted");
+    await expect(fresh.locator("[data-wbs-cell]")).toHaveCount(0);
+    await expect(fresh.getByTestId("save-status")).toHaveCount(0);
+    expect(await readStored(fresh)).toEqual(mixed);
+    expect(await leaveBlocked(fresh)).toBe(false);
+    expect(await fresh.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await screenshot(fresh, testInfo, `paused-${historyFirst ? "plan" : "history"}.png`);
     await page.reload();
     await saved(page);
     expect(stripped(await exportJSON(page))).toEqual(stripped(backup));
+    await fresh.getByRole("button", { name: "Reload this page" }).click();
+    await saved(fresh);
+    expect(stripped(await exportJSON(fresh))).toEqual(stripped(backup));
     expect((await readStored(page)).versions[0].name).toBe(name);
     expect(await page.evaluate(() => sessionStorage.getItem("pm_reload_pending_v1"))).toBeNull();
     await page.getByRole("button", { name: /^Versions/ }).click();
@@ -757,6 +776,12 @@ test("a failed history write keeps the prior plan intact while the imported copy
   await expect(page.getByTestId("save-status")).toHaveText("Could not save");
   expect(await readStored(other)).toEqual(before);
   expect(await leaveBlocked(page)).toBe(true);
+  await expect(page.getByText("Your changes are still on this screen.", { exact: false })).toBeVisible();
+  const fresh = await context.newPage();
+  await fresh.goto("/project_scheduler.html");
+  await saved(fresh);
+  expect(await readStored(fresh)).toEqual(before);
+  await fresh.close();
   const backup = await exportJSON(page, true);
   expect(backup.projectName).toBe("Imported plan");
   expect(backup.versions.map(v => v.name)).toEqual(["Imported baseline", "Existing baseline"]);
