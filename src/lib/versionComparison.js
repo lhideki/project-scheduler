@@ -59,5 +59,8 @@ export function compareVersion(version, schedule) {
     if (match?.occurrences) match.occurrences.forEach(pair => include(pair.saved));
     else if (match) include(match.saved);
   }
-  return { rows, start, finish };
+  // Current resources can be renamed, deleted or reuse the same IDs. A
+  // comparison-only snapshot may have no record of the original names.
+  const resourcesById = uniqueBy(version.rawResources || [], "id");
+  return { rows, start, finish, resourcesById };
 }

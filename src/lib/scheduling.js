@@ -1,4 +1,5 @@
 import { toISO } from "./calendar.js";
+import { decimalRatio } from "./effortPrecision.js";
 import { expandRecurringTasks, isRecurringTask, isOccurrenceTask, isRecurringSummaryTask, occurrenceLoads } from "./recurrence.js";
 
 import { isGroupId, buildFlatList, effectivePredecessors } from "./taskTree.js";
@@ -330,6 +331,34 @@ export function runCPM(tasks, cal, projectStart, sprints, opts = {}) {
   return { result, projectEnd };
 }
 
+// 0%（未着手）と100%（完了）だけは、端数の四捨五入で作らない。
+function summaryProgress(values) {
+  if (!values.length) return 0;
+  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+  const whole = Math.round(mean);
+  if (whole > 0 && whole < 100) return whole;
+  if (values.every(value => value === values[0])) return values[0];
+
+  // 境界では小数2桁まで表示する。0.29 と 0 の平均も 0.27 と 0.02 の平均も
+  // 同じ 0.145 なので、十進数で足してから一度だけ丸める。
+  let sum = 0n, scale = 1n;
+  for (const value of values) {
+    const part = decimalRatio(value);
+    if (part.scale > scale) {
+      sum *= part.scale / scale;
+      scale = part.scale;
+    }
+    sum += part.units * (scale / part.scale);
+  }
+  const divisor = BigInt(values.length) * scale;
+  const finer = Number((sum * 100n + divisor / 2n) / divisor) / 100;
+  if (finer > 0 && finer < 100) return finer;
+  // さらに細かい進捗は平均値を保持する。浮動小数点の表現限界でも状態を守る。
+  if (mean >= 100) return values.find(value => value < 100);
+  if (mean <= 0) return values.find(value => value > 0);
+  return mean;
+}
+
 /** 各グループタスクのロールアップを result（taskId -> スケジュール結果）に書き込む。
  *  子の schedStart/schedFinish の範囲・critical有無・進捗率（子タスクの単純平均）を、
  *  リーフからグループへ再帰的に積み上げる。result にはリーフタスクの結果が事前に入っている必要があり、
@@ -348,16 +377,17 @@ export function rollupSummaries(tasks, result) {
     const children = childrenById.get(id) || [];
     const task = byId.get(id);
     const recurring = isRecurringSummaryTask(task);
-    let min = null, max = null, anyCritical = false, progressSum = 0, progressCount = 0;
+    let min = null, max = null, anyCritical = false;
+    const progressValues = [];
     children.forEach(c => {
       const r = summaryIds.has(c.id) ? rollup(c.id) : result.get(c.id);
       if (!r) return;
       if (min === null || r.schedStart < min) min = r.schedStart;
       if (max === null || r.schedFinish > max) max = r.schedFinish;
       if (r.critical) anyCritical = true;
-      if (typeof r.progress === "number" && !(recurring && c.skipped)) { progressSum += r.progress; progressCount++; }
+      if (typeof r.progress === "number" && !(recurring && c.skipped)) progressValues.push(r.progress);
     });
-    const progress = progressCount ? Math.round(progressSum / progressCount) : 0;
+    const progress = summaryProgress(progressValues);
     const r = { ES: min, EF: max, LS: min, LF: max, float: 0, critical: anyCritical, governed: false, schedStart: min, schedFinish: max, isSummary: true, progress };
     if (recurring) {
       r.occurrences = children.filter(t => isOccurrenceTask(t)).map(t => ({ ...t, ...result.get(t.id) }));

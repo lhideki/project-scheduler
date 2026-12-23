@@ -148,6 +148,33 @@ describe("runCPM", () => {
 });
 
 describe("rollupSummaries", () => {
+  it.each([
+    [[0.4], 0.4], [[99.6], 99.6], [[99, 100], 99.5], [[0, 0.4], 0.2],
+    [[0.1, 0.2], 0.15], [[0, 0, 1], 0.33], [[99.999, 100], 99.9995],
+    [[0.29, 0], 0.15], [[0.27, 0.02], 0.15], [[99.9, 99.99], 99.95],
+    [[100, 50, 0, 0], 38], [[100, 100, 0], 67], [[0, 0], 0], [[100, 100], 100],
+  ])("keeps the status of progress values %j through nested groups", (values, expected) => {
+    const tasks = [{ id: "root" }, { id: "group", parentId: "root" }];
+    const result = new Map();
+    values.forEach((progress, i) => {
+      const id = "v" + i;
+      tasks.push({ id, parentId: "group" });
+      result.set(id, { progress, schedStart: "2024-01-09", schedFinish: "2024-01-09" });
+    });
+    rollupSummaries(tasks, result);
+    for (const id of ["root", "group"]) expect(result.get(id).progress).toBe(expected);
+  });
+
+  it("does not promote a partial group even when its mean hits a floating-point boundary", () => {
+    const tasks = [{ id: "g" }, { id: "a", parentId: "g" }, { id: "b", parentId: "g" }];
+    for (const [a, b] of [[0, Number.MIN_VALUE], [99.99999999999999, 100]]) {
+      const result = new Map([["a", { progress: a }], ["b", { progress: b }]]);
+      const { progress } = rollupSummaries(tasks, result).get("g");
+      expect(progress).toBeGreaterThan(0);
+      expect(progress).toBeLessThan(100);
+    }
+  });
+
   it("グループの表示期間・critical・進捗を子タスクから積み上げる", () => {
     const tasks = [
       { id: "g", name: "G", parentId: null, order: 0 },
@@ -727,6 +754,19 @@ describe("fixed calendar recurring tasks", () => {
       expect(schedule.get("G").progress).toBe(70);
     }
     expect(tasks).toEqual(before);
+  });
+
+  it("excludes skipped dates before rounding in both display modes", () => {
+    const tasks = [recurring({ progress: 100, occurrenceOverrides: {
+      "2024-01-13": { progress: 99.6 }, "2024-01-20": { progress: 0, skipped: true },
+    } })];
+    const original = structuredClone(tasks);
+    const cpm = runCPM(tasks, cal, "2024-01-09", []);
+    for (const leveling of [false, true]) {
+      const { schedule } = buildDisplaySchedule(tasks, cpm.result, [resource], cal, [], { leveling });
+      expect(schedule.get("R")).toMatchObject({ progress: 99.6, schedStart: "2024-01-13", schedFinish: "2024-01-21" });
+    }
+    expect(tasks).toEqual(original);
   });
 
   it("uses 0 internally for all-skipped series with explicit counts, retaining boundaries", () => {
