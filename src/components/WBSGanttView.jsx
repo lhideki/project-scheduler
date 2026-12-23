@@ -599,9 +599,14 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   function payloadFromPasteEvent(e) {
     const custom = e.clipboardData?.getData(WBS_CLIPBOARD_TYPE);
     if (custom) {
-      try { return JSON.parse(custom); } catch (err) { /* text/plainへフォールバック */ }
+      try {
+        const payload = JSON.parse(custom);
+        if (payload?.kind === "row" || (payload?.kind === "cell" && typeof payload.text === "string")) return payload;
+      } catch { /* text/plainへフォールバック */ }
     }
-    const text = e.clipboardData?.getData("text/plain") ?? "";
+    // getData returns "" for both missing text (e.g. a screenshot) and an explicitly empty cell.
+    if (!Array.from(e.clipboardData?.types || []).includes("text/plain")) return null;
+    const text = e.clipboardData.getData("text/plain");
     if (clipboard?.text === text && !clipboard.reference) return clipboard;
     return { kind: "text", text };
   }
@@ -623,6 +628,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   function dependencyPasteText(e, target) {
     // 外部テキストや入力欄の部分コピーは、同じ文字列でもブラウザ標準の編集に任せる。
     const payload = payloadFromPasteEvent(e);
+    if (!payload) return null;
     // DepInput が行貼り付けで下書きをクリアする前に、失われた参照を拒否する。
     if (payload?.kind === "row") {
       return resolveCopiedRow(payload, target, clipboardContextFor(target.id)) ? undefined : null;
@@ -679,8 +685,9 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
       onNotify?.(tr("recurrence.cannotPaste")); return true;
     }
     if (!Object.keys(patch).length) {
+      // Native number inputs would otherwise insert the rejected value and fire onChange.
       onNotify?.(tr("wbs.toast.nothingToPaste"));
-      return false;
+      return true;
     }
     if (isRecurringTask(target) && ((Object.hasOwn(patch, "startDate") && patch.startDate !== target.startDate) || patch.milestone)) {
       onNotify?.(tr("recurrence.cannotPaste")); return true;
@@ -694,7 +701,13 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   function handleClipboardPaste(e) {
     const selection = currentClipboardSelection();
     if (!selection) return;
-    if (applyClipboardPayload(payloadFromPasteEvent(e), selection)) e.preventDefault();
+    const payload = payloadFromPasteEvent(e);
+    if (!payload) {
+      e.preventDefault();
+      onNotify?.(tr("wbs.toast.nothingToPaste"));
+      return;
+    }
+    if (applyClipboardPayload(payload, selection)) e.preventDefault();
   }
   async function copySelection() {
     const payload = makeClipboardPayload(currentClipboardSelection());
