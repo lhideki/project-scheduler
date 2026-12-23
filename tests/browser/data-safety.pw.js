@@ -983,3 +983,81 @@ test("a history-only update blocks a pending edit even if the storage event is m
   expect(await readStored(page)).toEqual(latest);
   expect((await exportJSON(page, true)).tasks[0].name).toBe("Stale name");
 });
+
+test("a pending replacement of unreadable data can be backed up after reload without applying it", async ({ page, context }, testInfo) => {
+  // Use the browser store. No host API or fixture reset on reload.
+  const setup = await page.addInitScript(versions => {
+    localStorage.pm_project = "{broken";
+    localStorage.pm_versions = JSON.stringify(versions);
+  }, fixture().versions);
+  await page.goto("/project_scheduler.html");
+  await setup.dispose();
+  const badge = page.getByTestId("save-status");
+  await expect(badge).toContainText("automatic saving paused");
+  const original = () => page.evaluate(() => [localStorage.pm_project, localStorage.pm_versions]);
+  const before = await original();
+  const other = await context.newPage();
+  await other.goto("/project_scheduler.html");
+  await expect(other.getByTestId("save-status")).toContainText("automatic saving paused");
+  await page.bringToFront();
+  await upload(page, { ...fixture(), projectName: "Replacement" });
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Import", exact: true }).click();
+  await page.locator('[data-wbs-cell="design:name"]').fill("Only in the pending replacement");
+  await page.getByRole("button", { name: "Save version", exact: true }).click();
+  const intended = await exportJSON(page, true);
+  expect(intended.versions[0].rawTasks[0].name).toBe("Only in the pending replacement");
+
+  const lock = "project-scheduler:pm_project:pm_versions";
+  await other.evaluate(name => new Promise((ready, reject) => {
+    navigator.locks.request(name, () => new Promise(release => {
+      window.__releaseSave = release;
+      ready();
+    })).catch(reject);
+  }), lock);
+  page.on("dialog", dialog => dialog.accept());
+  try {
+    await page.getByRole("button", { name: "Retry saving", exact: true }).click();
+    await dialog.getByRole("button", { name: "Retry saving", exact: true }).click();
+    await page.waitForFunction(async name => (await navigator.locks.query()).pending.some(l => l.name === name), lock);
+    await page.reload({ waitUntil: "commit" });
+  } finally {
+    await other.evaluate(() => window.__releaseSave());
+  }
+
+  await expect(badge).toContainText("automatic saving paused");
+  const notice = page.getByTestId("reload-backup");
+  await expect(notice).toContainText("could not be restored");
+  await page.setViewportSize({ width: 320, height: 640 });
+  const help = page.getByText("This backup contains only what is on screen.", { exact: false });
+  await expect(help).toBeVisible();
+  expect(await help.evaluate(el => el.clientWidth)).toBeGreaterThanOrEqual(180);
+  await expect(notice.getByRole("button", { name: "Download earlier edits as JSON" })).toBeInViewport();
+  expect(await page.evaluate(() => sessionStorage.getItem("pm_reload_pending_v1"))).toBeNull();
+  expect(await original()).toEqual(before);
+  expect(await exportJSON(page, true)).toMatchObject({ tasks: [], versions: fixture().versions });
+  await screenshot(page, testInfo, "interrupted-replacement.png");
+  const event = page.waitForEvent("download");
+  await notice.getByRole("button", { name: "Download earlier edits as JSON" }).click();
+  const copy = JSON.parse(await readFile(await (await event).path(), "utf8"));
+  expect(stripped(copy)).toEqual(stripped(intended));
+  expect(await original()).toEqual(before);
+});
+
+test("an invalid matching retry cannot bypass the restore warning or offer a broken download", async ({ page }) => {
+  await page.goto("/project_scheduler.html");
+  await saved(page);
+  await page.evaluate(({ versions, schemaVersion, exportedAt, ...plan }) => {
+    localStorage.pm_versions = "{broken";
+    sessionStorage.setItem("pm_reload_pending_v1", JSON.stringify({
+      entry: navigation.currentEntry.id, at: Date.now(),
+      previous: [localStorage.pm_project, localStorage.pm_versions],
+      edit: { project: { ...plan, projectName: "Invalid", tasks: [null] }, versions },
+    }));
+  }, fixture());
+  await page.reload();
+  await expect(page.getByTestId("save-status")).toContainText("automatic saving paused");
+  await expect(page.getByTestId("reload-backup")).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.pm_versions)).toBe("{broken");
+  expect(await page.evaluate(() => sessionStorage.getItem("pm_reload_pending_v1"))).toBeNull();
+});

@@ -463,6 +463,8 @@
     "incompleteRead": "Loading paused because the plan and version history may not match. In the original tab, back up as JSON and retry saving. Reload this page once the save succeeds.",
     "reload": "Reload this page",
     "reloadConflict": "The saved data changed, so your edits from before the reload were not applied. You can back up those edits and their history separately before leaving this page.",
+    "currentBackupHelp": "This backup contains only what is on screen. Download your earlier edits separately.",
+    "reloadUnrestored": "The saved data could not be restored. Your edits from before the reload were not applied. You can download them with their history as a separate JSON before leaving this page.",
     "backupPrevious": "Download earlier edits as JSON",
     "discardPrevious": "Closing this notice removes the option to back up your edits from before the reload. Close it?",
     "export": "Back up as JSON",
