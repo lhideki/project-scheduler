@@ -690,15 +690,73 @@ for (const winner of ["pending edit", "other plan", "other history"]) {
     if (versions.length === 2) expect(versions[0].rawTasks[0].name).toBe(expectedName);
     expect(versions.at(-1).name).toBe("Existing baseline");
     expect(await page.evaluate(() => sessionStorage.getItem("pm_reload_pending_v1"))).toBeNull();
+    const notice = page.getByTestId("reload-backup");
     if (winner === "pending edit") {
       await expect(other.getByTestId("save-status")).toContainText("Browser data changed elsewhere");
+      await expect(notice).toHaveCount(0);
       await screenshot(page, testInfo, "recovered-after-reload.png");
+    } else {
+      // The winning copy stays in the editor. Its ordinary export must
+      // remain independent of the interrupted tab's project AND history.
+      const current = await exportJSON(page);
+      expect(current.tasks[0].name).toBe(expectedName);
+      expect(current.versions).toEqual(versions);
+      await expect(notice).toContainText("your edits from before the reload were not applied");
+      const event = page.waitForEvent("download");
+      await notice.getByRole("button", { name: "Download earlier edits as JSON" }).click();
+      const file = await event;
+      expect(file.suggestedFilename()).toContain("-before-reload_");
+      const copy = JSON.parse(await readFile(await file.path(), "utf8"));
+      expect(copy.tasks[0].name).toBe("Reload edit");
+      expect(copy.versions).toHaveLength(2);
+      expect(copy.versions[0].rawTasks).toEqual(copy.tasks);
+      expect(copy.versions[1].name).toBe("Existing baseline");
+      expect(await readStored(page)).toEqual({ project, versions });
+      await screenshot(page, testInfo, "export-interrupted-edit.png");
+      if (winner === "other plan") {
+        const close = notice.getByRole("button", { name: "Close" });
+        await close.click();
+        await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+        await expect(notice).toBeVisible();
+        await close.click();
+        await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+        await expect(notice).toHaveCount(0);
+      }
     }
     await page.reload();
     await saved(page);
+    await expect(notice).toHaveCount(0);
     expect(await readStored(page)).toEqual({ project, versions });
   });
 }
+
+test("a cleared plan stays empty when edits from before reload can be backed up", async ({ page }) => {
+  await page.goto("/project_scheduler.html");
+  await saved(page);
+  // Model both keys disappearing before the same tab can collect its retry.
+  await page.evaluate(({ versions, schemaVersion, exportedAt, ...project }) => {
+    const previous = [localStorage.pm_project, localStorage.pm_versions];
+    sessionStorage.setItem("pm_reload_pending_v1", JSON.stringify({
+      entry: navigation.currentEntry.id, at: Date.now(), previous,
+      edit: { project: { projectName: "Interrupted", ...project }, versions },
+    }));
+    localStorage.removeItem("pm_project");
+    localStorage.removeItem("pm_versions");
+  }, fixture());
+  await page.reload();
+  const notice = page.getByTestId("reload-backup");
+  await expect(notice).toBeVisible();
+  await expect(page.getByTestId("save-status")).toContainText("Sample plan");
+  await page.waitForTimeout(1100);
+  expect(await readStored(page)).toEqual({ project: null, versions: null });
+  const event = page.waitForEvent("download");
+  await notice.getByRole("button", { name: "Download earlier edits as JSON" }).click();
+  const data = JSON.parse(await readFile(await (await event).path(), "utf8"));
+  expect(data.projectName).toBe("Interrupted");
+  expect(data.tasks[0].name).toBe("Design");
+  expect(data.versions[0].name).toBe("Existing baseline");
+  expect(await readStored(page)).toEqual({ project: null, versions: null });
+});
 
 for (const historyFirst of [false, true]) {
   test(`confirmed reload recovers both values after a failed ${historyFirst ? "plan" : "history"} write and failed rollback`, async ({ page, context }, testInfo) => {

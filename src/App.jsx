@@ -198,12 +198,13 @@ export default function App() {
   const [levelingOn, setLevelingOn] = useState(initialProject.levelingOn);
   const [loaded, setLoaded] = useState(false);
   const [incompleteRead, setIncompleteRead] = useState(false);
+  const [reloadBackup, setReloadBackup] = useState(null);
   const [toast, setToast] = useState(null);
   const toastId = useRef(0);
   const [saveState, setSaveState] = useState(null);
   const [projectStorage] = useState(createProjectStorage);
   const startupSaveRef = useRef();
-  const fileSampleRef = useRef(false);
+  const deferSampleRef = useRef(false);
   const [saveConflict, setSaveConflict] = useState(false);
   const [restoreBlocked, setRestoreBlocked] = useState(false);
   const [exportProblem, setExportProblem] = useState(null);
@@ -451,11 +452,20 @@ export default function App() {
           setIncompleteRead(true);
           return;
         }
-        const retry = projectStorage.takeReload();
+        let backup;
+        const retry = projectStorage.takeReload({
+          onConflict: ({ project, versions }) => {
+            // Validate this copy independently. Never apply it to the editor,
+            // merge its versions, or enqueue it for automatic saving.
+            const data = normalizeStoredProject(project, versions);
+            backup = { data, needsRepair: !!getExportProblem(data) };
+          },
+        });
+        if (backup) setReloadBackup(backup);
         const { data, recovery, issues } = restoreStoredProject(projectRead, versionsRead, seed);
-        // A file: renderer can see empty storage even when another tab has a
-        // real plan. Merely showing the sample must not create a saved pair.
-        fileSampleRef.current = projectStorage.directFile && !retry &&
+        // A file: tab may see empty storage. Another tab can also clear both
+        // keys during a pending reload. Do not repopulate them with the sample.
+        deferSampleRef.current = (projectStorage.directFile || !!backup) && !retry &&
           projectRead.status === "missing" && versionsRead.status === "missing";
         let restored = data;
         if (recovery) {
@@ -532,7 +542,7 @@ export default function App() {
     if (!loaded || autoSaveDisabled || restoreBlocked || saveConflict) return;
     // Only announce user edits to other tabs of the same local HTML.
     if (startupSaveRef.current === undefined) startupSaveRef.current = saveSnapshot;
-    if (fileSampleRef.current && startupSaveRef.current === saveSnapshot) {
+    if (deferSampleRef.current && startupSaveRef.current === saveSnapshot) {
       setSaveState({ status: "sample", snapshot: saveSnapshot });
       return;
     }
@@ -743,6 +753,11 @@ export default function App() {
       clearsCalendar,
       { replacesProject: true }
     );
+  }
+
+  function exportReloadBackup() {
+    const { data } = reloadBackup;
+    downloadJSON(buildExportFilename(data.projectName, "reload", data.exportedAt.slice(0, 10)), data);
   }
 
   function exportProject(kind, { currentOnly = false } = {}) {
@@ -998,6 +1013,24 @@ export default function App() {
           {!saveConflict && <button type="button" onClick={retrySave} className="px-2 py-1 rounded-sm bg-red-700 text-white flex items-center gap-1"><RefreshCw size={12} />{t("save.retry")}</button>}
         </>}
       </div>
+
+      {reloadBackup && (
+        <section role="alert" data-testid="reload-backup"
+          className="flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
+          <p className="flex-1 min-w-48">
+            {t("save.reloadConflict")}
+            {reloadBackup.needsRepair && <strong className="block">{t("exportProblem.json")}</strong>}
+          </p>
+          <button type="button" onClick={exportReloadBackup}
+            className="flex items-center gap-1 rounded-sm border border-amber-300 bg-white px-2 py-1">
+            <Download size={13} className="shrink-0" />{t("save.backupPrevious")}
+          </button>
+          <button type="button" aria-label={t("common.close")} className="p-1"
+            onClick={() => requestConfirm(t("save.discardPrevious"), () => setReloadBackup(null), t("common.close"))}>
+            <X size={15} />
+          </button>
+        </section>
+      )}
 
       {exportProblem && (
         <section role="alert" aria-label={t(`exportProblem.${exportProblem.kind}`)}

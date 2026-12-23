@@ -496,7 +496,7 @@ describe("native project storage across tabs", () => {
     expect(set).not.toHaveBeenCalled();
   });
 
-  it.each(["other entry", "navigation", "expired", "future", "invalid", "missing resources", "different plan", "different history", "no locks"])(
+  it.each(["other entry", "navigation", "expired", "future", "invalid", "missing resources", "different plan", "different history", "bad marker", "already saved", "no locks"])(
     "discards a reload retry for %s without touching the saved pair", async condition => {
       const { store, items, set } = await openStore();
       const session = mockReload();
@@ -508,9 +508,21 @@ describe("native project storage across tabs", () => {
       if (condition === "missing resources") delete note.edit.project.resources;
       if (condition === "different plan") note.previous[0] = "{}";
       if (condition === "different history") note.previous[1] = "[1]";
+      if (condition === "bad marker") note.previous[0] = 2;
+      if (condition === "already saved") {
+        items.set("pm_project", JSON.stringify(pending.project));
+        items.set("pm_versions", JSON.stringify(pending.versions));
+        await store.read();
+      }
       if (condition === "no locks") delete window.navigator.locks;
       session.setItem("pm_reload_pending_v1", condition === "invalid" ? "{" : JSON.stringify(note));
-      expect(store.takeReload()).toBeUndefined();
+      const onConflict = vi.fn();
+      expect(store.takeReload({ onConflict })).toBeUndefined();
+      if (condition === "different plan" || condition === "different history") {
+        expect(onConflict).toHaveBeenCalledExactlyOnceWith(pending);
+      } else {
+        expect(onConflict).not.toHaveBeenCalled();
+      }
       expect(session.getItem("pm_reload_pending_v1")).toBeNull();
       expect(set).not.toHaveBeenCalled();
     }
@@ -563,7 +575,10 @@ describe("native project storage across tabs", () => {
     const { createProjectStorage } = await import("./storage.js");
     const next = createProjectStorage();
     await next.read();
-    expect(next.takeReload()).toEqual(condition === "unchanged" ? snapshot : undefined);
+    const onConflict = vi.fn();
+    expect(next.takeReload({ onConflict })).toEqual(condition === "unchanged" ? snapshot : undefined);
+    if (condition === "superseded") expect(onConflict).toHaveBeenCalledExactlyOnceWith(snapshot);
+    else expect(onConflict).not.toHaveBeenCalled();
     expect(session.getItem("pm_reload_pending_v1")).toBeNull();
     expect(set).not.toHaveBeenCalled();
   });
