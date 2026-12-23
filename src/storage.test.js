@@ -349,6 +349,82 @@ describe("native project storage across tabs", () => {
     stop();
   });
 
+  function mockReload() {
+    const data = new Map();
+    const session = {
+      getItem: key => data.get(key) ?? null,
+      setItem: vi.fn((key, value) => data.set(key, value)),
+      removeItem: key => data.delete(key),
+    };
+    window.sessionStorage = session;
+    window.navigation = { currentEntry: { id: "one" } };
+    window.performance = { getEntriesByType: () => [{ type: "reload" }] };
+    window.navigator = { locks: { request: vi.fn(async (_key, run) => run()) } };
+    return session;
+  }
+
+  const pending = {
+    project: { ...edit.project, projectName: "", resources: [], sprints: [], levelingOn: false, calendarExceptions: [] },
+    versions: edit.versions,
+  };
+
+  it("stages only while waiting, consumes once and still checks for changes at the next write", async () => {
+    const { store, set, items } = await openStore();
+    const session = mockReload();
+    store.stageReload(pending);
+    expect(session.setItem).not.toHaveBeenCalled();
+    let cancel;
+    window.navigator.locks.request.mockImplementationOnce(() => new Promise((_, reject) => { cancel = reject; }));
+    const queued = store.write(edit);
+    store.stageReload(pending);
+    expect(set).not.toHaveBeenCalled();
+    cancel(new Error("document discarded"));
+    expect(await queued).toBe("failed");
+    const { createProjectStorage } = await import("./storage.js");
+    const next = createProjectStorage();
+    await next.read();
+    expect(next.takeReload()).toEqual(pending);
+    expect(next.takeReload()).toBeUndefined();
+    items.set("pm_versions", '[{"id":"concurrent"}]');
+    expect(await next.write(pending)).toBe("conflict");
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it.each(["other entry", "navigation", "expired", "future", "invalid", "missing resources", "different plan", "different history", "no locks"])(
+    "discards a reload retry for %s without touching the saved pair", async condition => {
+      const { store, items, set } = await openStore();
+      const session = mockReload();
+      const note = { at: Date.now(), entry: "one", previous: [...items.values()], edit: structuredClone(pending) };
+      if (condition === "other entry") note.entry = "other";
+      if (condition === "navigation") window.performance.getEntriesByType = () => [{ type: "navigate" }];
+      if (condition === "expired") note.at -= 31000;
+      if (condition === "future") note.at += 10000;
+      if (condition === "missing resources") delete note.edit.project.resources;
+      if (condition === "different plan") note.previous[0] = "{}";
+      if (condition === "different history") note.previous[1] = "[1]";
+      if (condition === "no locks") delete window.navigator.locks;
+      session.setItem("pm_reload_pending_v1", condition === "invalid" ? "{" : JSON.stringify(note));
+      expect(store.takeReload()).toBeUndefined();
+      expect(session.getItem("pm_reload_pending_v1")).toBeNull();
+      expect(set).not.toHaveBeenCalled();
+    }
+  );
+
+  it("a blocked session store does not affect locked writes or turn a failed save into a success", async () => {
+    const { store, set } = await openStore();
+    const session = mockReload();
+    session.setItem.mockImplementation(() => { throw new Error("quota"); });
+    window.navigator.locks.request.mockRejectedValueOnce(new Error("blocked"));
+    const queued = store.write(pending);
+    store.stageReload(pending);
+    expect(session.setItem).toHaveBeenCalledOnce();
+    expect(await queued).toBe("failed");
+    expect(set).not.toHaveBeenCalled();
+    Object.defineProperty(window, "sessionStorage", { get: () => { throw new Error("blocked"); } });
+    expect(store.takeReload()).toBeUndefined();
+    expect(await store.write(pending)).toBe("saved");
+  });
+
   it("keeps an asynchronous host separate from localStorage and its events", async () => {
     const get = vi.fn(async () => null);
     const set = vi.fn(async key => key !== "pm_versions");
@@ -360,5 +436,10 @@ describe("native project storage across tabs", () => {
     expect(await store.write(edit)).toBe("failed");
     expect(set.mock.calls.map(([key]) => key)).toEqual(["pm_project", "pm_versions"]);
     expect(window.navigator.locks.request).not.toHaveBeenCalled();
+    const sessionAccess = vi.fn();
+    Object.defineProperty(window, "sessionStorage", { get: sessionAccess });
+    store.stageReload(pending);
+    expect(store.takeReload()).toBeUndefined();
+    expect(sessionAccess).not.toHaveBeenCalled();
   });
 });
