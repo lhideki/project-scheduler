@@ -10,12 +10,25 @@ import { DepInput } from "./DepInput.jsx";
 import { useVisualViewport } from "./useVisualViewport.js";
 import { useDialogFocus } from "./ModalDialog.jsx";
 
+const PROGRESS_STEP = 5;
+
+// 5の倍数でない値は step="any" で正確に表示する。常に5刻みだと99.6が
+// 既に100を指し、Endや右端のクリックで完了にできない。操作後は5刻みに戻す。
+function sliderProgress(current, requested) {
+  const nearest = Math.round(requested / PROGRESS_STEP) * PROGRESS_STEP;
+  // 小さい移動（矢印キーなど）で丸めが操作方向を逆転させないようにする。
+  if (requested > current && nearest < current) return nearest + PROGRESS_STEP;
+  if (requested < current && nearest > current) return nearest - PROGRESS_STEP;
+  return nearest;
+}
+
 /** タスク／マイルストーンの詳細パネル。テーブルの1行に収まらない情報（メモ、後続タスク、
  *  スケジュール計算結果など）をまとめて確認・編集できるモーダル。 */
 export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idToNo, noToId, getDependencyPasteText, onUpdate, onEdit, onCommitEdit, onToggleMilestone, onClose, autoScheduleHighlightIds, taskContextRevision, initialOccurrenceDate }) {
   const { t, fmtDate, fmtMonthDay } = useI18n();
   const viewportStyle = useVisualViewport();
   const panel = useDialogFocus(task?.id);
+  const progressLabelId = React.useId();
   useEffect(() => {
     function onKey(e) { if (e.key === "Escape" && !e.isComposing && e.keyCode !== 229) onClose(); }
     window.addEventListener("keydown", onKey);
@@ -24,6 +37,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
 
   if (!task) return null;
   const isSummary = task.hasChildren;
+  const progress = task.progress || 0;
   const sched = schedule.get(task.id);
   const recurring = isRecurringTask(task);
 
@@ -155,7 +169,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
           )}
 
           <div>
-            <label className="block text-[11px] text-slate-500 mb-1">
+            <label id={progressLabelId} className="block text-[11px] text-slate-500 mb-1">
               {recurring ? t("recurrence.aggregateProgress") : task.milestone ? t("common.done") : t("taskDetail.progress")}
               {isSummary && <span className="text-slate-400 font-normal">{t("taskDetail.progressSummaryNote")}</span>}
             </label>
@@ -171,11 +185,12 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
               </label>
             ) : (
               <div className="flex items-center gap-2">
-                <input type="range" onPointerUp={onCommitEdit} onKeyUp={onCommitEdit} min={0} max={100} step={5} value={task.progress || 0}
-                  onChange={e => onEdit("progress", { progress: Math.max(0, Math.min(100, parseInt(e.target.value, 10))) })}
+                <input type="range" aria-labelledby={progressLabelId} aria-valuetext={progress + "%"} onPointerUp={onCommitEdit} onKeyUp={onCommitEdit}
+                  min={0} max={100} step={progress % PROGRESS_STEP === 0 ? PROGRESS_STEP : "any"} value={progress}
+                  onChange={e => onEdit("progress", { progress: sliderProgress(progress, e.target.valueAsNumber) })}
                   className="flex-1" />
                 <div className="flex items-center gap-0.5 w-16 shrink-0">
-                  <input type="number" min={0} max={100} step="any" value={task.progress || 0}
+                  <input type="number" aria-labelledby={progressLabelId} aria-valuetext={progress + "%"} min={0} max={100} step="any" value={progress}
                     onChange={e => onEdit("progress", { progress: Math.max(0, Math.min(100, parseFloat(e.target.value || "0"))) })}
                     className="w-full border border-slate-200 rounded-md px-1.5 py-1 text-sm font-mono outline-hidden focus:border-indigo-400" />
                   <span className="text-xs text-slate-400">%</span>
