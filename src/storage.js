@@ -129,6 +129,7 @@ export function createProjectStorage() {
   }
 
   return {
+    directFile: local && window.location?.protocol === "file:",
     async read() {
       if (!local) return Promise.all(projectKeys.map(storageRead));
       try {

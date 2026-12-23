@@ -202,6 +202,7 @@ export default function App() {
   const [saveState, setSaveState] = useState(null);
   const [projectStorage] = useState(createProjectStorage);
   const startupSaveRef = useRef();
+  const fileSampleRef = useRef(false);
   const [saveConflict, setSaveConflict] = useState(false);
   const [restoreBlocked, setRestoreBlocked] = useState(false);
   const [exportProblem, setExportProblem] = useState(null);
@@ -447,6 +448,10 @@ export default function App() {
         const [projectRead, versionsRead] = await projectStorage.read();
         const retry = projectStorage.takeReload();
         const { data, recovery, issues } = restoreStoredProject(projectRead, versionsRead, seed);
+        // A file: renderer can see empty storage even when another tab has a
+        // real plan. Merely showing the sample must not create a saved pair.
+        fileSampleRef.current = projectStorage.directFile && !retry &&
+          projectRead.status === "missing" && versionsRead.status === "missing";
         let restored = data;
         if (recovery) {
           // Only an explicit, confirmed retry can replace the original pair.
@@ -522,6 +527,10 @@ export default function App() {
     if (!loaded || autoSaveDisabled || restoreBlocked || saveConflict) return;
     // Only announce user edits to other tabs of the same local HTML.
     if (startupSaveRef.current === undefined) startupSaveRef.current = saveSnapshot;
+    if (fileSampleRef.current && startupSaveRef.current === saveSnapshot) {
+      setSaveState({ status: "sample", snapshot: saveSnapshot });
+      return;
+    }
     autoSaverRef.current.update(saveSnapshot);
   }, [saveSnapshot, loaded, autoSaveDisabled, restoreBlocked, saveConflict]);
 
