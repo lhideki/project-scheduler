@@ -54,7 +54,7 @@ function issueSeverityOf(issues) {
 }
 
 export const WBSGanttView = React.forwardRef(function WBSGanttView({
-  tasks, setTasks, editTasks, onCommitTaskEdit, resources, sprints, cal, schedule, projectEnd, selectedId, setSelectedId,
+  tasks, setTasks, editTasks, onCommitTaskEdit, resources, sprints, cal, schedule, projectEnd, todayISO, selectedId, setSelectedId,
   collapsed, setCollapsed, dayWidth, setDayWidth, requestConfirm,
   colWidths, setColWidths,
   versions, baselineVersionId, setBaselineVersionId,
@@ -949,8 +949,6 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     updateTask(id, { parentId: grandParentId, order });
   }
 
-  // レンダーごとに1回だけ現在日付を評価してキャッシュする。
-  const todayISO = toISO(new Date());
   // 進捗基準日の実効値。手動指定があればそれを、なければ本日を使う。
   const baseDateISO = baseDateOverride || todayISO;
 

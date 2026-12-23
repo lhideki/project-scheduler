@@ -22,6 +22,7 @@ import {
   buildProjectExport, getExportProblem, prepareProjectImport,
 } from "./lib/exportUtils.js";
 import { buildExportFilename } from "./lib/exportFilename.js";
+import { useUtcToday } from "./components/useUtcToday.js";
 import { seedData } from "./lib/seedData.js";
 import { buildVersionSnapshot, hasFullVersionSnapshot, previewVersionImport, restoreVersionSnapshot } from "./lib/versionSnapshot.js";
 import { createTaskHistory, taskHistoryReducer, canUndoTasks, canRedoTasks } from "./lib/history.js";
@@ -237,13 +238,14 @@ export default function App() {
 
   // 開始日が未入力のタスクしかない場合の起点。通常は「今日」だが、共有用HTML（embedded）では
   // 書き出し時点の日付に固定する（後日開いてもスケジュールが今日基準で再計算されないように）。
+  const todayISO = useUtcToday();
   const scheduleAnchorToday = useMemo(() => {
     if (embeddedProject && embeddedProject.ok) {
       const d = new Date(embeddedProject.data.exportedAt);
       if (!Number.isNaN(d.getTime())) return toISO(d);
     }
-    return toISO(new Date());
-  }, [embeddedProject]);
+    return todayISO;
+  }, [embeddedProject, todayISO]);
   const projectStart = useMemo(
     () => deriveProjectStart(tasks, scheduleAnchorToday),
     [tasks, scheduleAnchorToday]
@@ -1087,6 +1089,7 @@ export default function App() {
         {tab === "gantt" && (
           <WBSGanttView
             ref={ganttViewRef}
+            todayISO={todayISO}
             tasks={tasks} setTasks={setTasks} editTasks={editTasks} onCommitTaskEdit={commitTaskEdit} resources={resources} sprints={sprints} cal={cal}
             schedule={schedule} projectEnd={projectEnd}
             selectedId={selectedId} setSelectedId={setSelectedId}

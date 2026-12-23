@@ -58,6 +58,7 @@ All three pages are served from the same site, so they share the plan saved in y
 - Navigate cells with the arrow keys, copy and paste individual cells or rows, and undo or redo task edits. Continuous input is one Undo step when committed with Enter or a focus change; editing the same cell again creates a separate step.
 - Add company holidays or extra working days in the `Calendar` tab to override weekends and public holidays.
 - Zoom the Gantt chart from days to weeks and months, hatch non-working days inside task bars, draw a progress line (inazuma line) against a chosen status date, and hover over or focus a bar to see its details in a tooltip.
+- “Today” follows UTC. At midnight UTC, an open tab updates the default status date and the scheduling fallback for plans without any start dates. A manually selected status date stays fixed. Shared HTML keeps the export date as its scheduling fallback.
 - Model all four dependency types (FS, SS, FF, and SF) with lead and lag offsets.
 - Calculate and visualize float and the critical path with the Critical Path Method (CPM).
 - Switch milestones between flexible mode, scheduled forward from dependencies, and fixed mode, scheduled backward from a due date.
