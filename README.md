@@ -159,7 +159,7 @@ project_scheduler.html?schedule=project-a
 3. In browsers that support the File System Access API, the app stores the file association in IndexedDB. It can reopen the file on later visits while permission remains available.
 4. Select `Reload latest` to reopen the synchronized file after it changes.
 
-**Export your edits as JSON before reloading or switching files.** Edits to a linked plan are not automatically saved to `localStorage`. If you edit the plan while a linked file is opening, the app cancels the pending load and keeps your edits. Selecting a new JSON also supersedes a pending read. Browsers without the File System Access API ask you to select the file on each visit.
+**Export your edits as JSON before reloading or switching files.** After you edit the linked plan or its versions, **Reload latest** asks before replacing them. Cancel and export JSON to keep the changes. Edits to a linked plan are not automatically saved to `localStorage`. If you edit the plan while a linked file is opening, the app cancels the pending load and keeps your edits. Selecting a new JSON also supersedes a pending read. Browsers without the File System Access API ask you to select the file on each visit.
 
 If the file cannot be read, check that it is available locally and choose `Select JSON again`. If prompted for access, check the filename before choosing `Allow access` or `Select another JSON`. A failed read, denied permission, or invalid JSON leaves the current plan and the last saved link intact.
 

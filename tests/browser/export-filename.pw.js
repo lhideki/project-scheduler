@@ -258,6 +258,10 @@ test("linked exports use the project name without renaming or overwriting the as
   }))).toEqual({ name: "original-linked-filename.json", data: linked });
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("pm_project")).projectName)).toBe("Local original");
   await page.getByRole("button", { name: "Reload latest", exact: true }).click();
+  await expect(page.getByTestId("project-name")).toHaveText("Linked renamed");
+  await expect(page.getByRole("dialog")).toContainText("Export JSON");
+  await page.getByRole("dialog").getByRole("button", { name: "Reload latest", exact: true }).click();
+  await expect(page.getByTestId("project-name")).toHaveText("Linked release");
   expect((await exportJSON(page, `Linked release_${UTC_DATE}.json`)).projectName).toBe("Linked release");
 });
 

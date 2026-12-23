@@ -207,6 +207,9 @@ test("linked file reload replaces the name without changing the key or local sto
     const stream = await window.__linkedNameHandle.createWritable(); await stream.write(JSON.stringify(project)); await stream.close();
   }, fixture("Linked updated name"));
   await page.getByRole("button", { name: "Reload latest", exact: true }).click();
+  await nameIs(page, "Linked screen-only edit");
+  await expect(page.getByRole("dialog")).toContainText("Export JSON");
+  await page.getByRole("dialog").getByRole("button", { name: "Reload latest", exact: true }).click();
   await nameIs(page, "Linked updated name");
   const old = fixture(); delete old.projectName;
   await page.evaluate(async project => {

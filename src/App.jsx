@@ -216,6 +216,7 @@ export default function App() {
   const linkedFileInputRef = useRef(null);
   const ganttViewRef = useRef(null);
   const linkedFileRef = useRef(null);
+  const linkedSourceRef = useRef(null);
   // The displayed file can be valid even if remembering it for the next visit fails.
   const [linkSave, setLinkSave] = useState(null);
   const [linkedProjectState, setLinkedProjectState] = useState(() => (
@@ -306,6 +307,9 @@ export default function App() {
   }
 
   function applyLinkedProject(data, fileInfo, persistent) {
+    // Retain the immutable inputs already used by the editor, not a second
+    // serialized copy or a write to the linked file.
+    linkedSourceRef.current = persistent ? data : null;
     applyProject(data);
     setLinkSave(null);
     setLinkedProjectState({
@@ -602,8 +606,17 @@ export default function App() {
       await selectLinkedProjectFile();
       return;
     }
-    const loadedFromFile = await loadLinkedProjectHandle(handle, beginLinkedRead(), { requestPermission: true, remember });
-    if (loadedFromFile) showToast(t("toast.linkedReloaded"));
+    const reload = async () => {
+      const loadedFromFile = await loadLinkedProjectHandle(handle, beginLinkedRead(), { requestPermission: true, remember });
+      if (loadedFromFile) showToast(t("toast.linkedReloaded"));
+    };
+    const source = linkedSourceRef.current;
+    if (source && (source.versions !== saveSnapshot.versions ||
+        Object.entries(saveSnapshot.project).some(([key, value]) => value !== source[key]))) {
+      requestConfirm(t("linked.confirmReload"), reload, t("linked.reload"), true, { replacesProject: true });
+    } else {
+      await reload();
+    }
   }
 
   async function handleLinkedFileInput(e) {
