@@ -11,6 +11,7 @@ describe("export filename defaults", () => {
   it.each([
     ["json", "新製品 Q4_2026-10-08.json"],
     ["html", "新製品 Q4-share_2026-10-08.html"],
+    ["reload", "新製品 Q4-before-reload_2026-10-08.json"],
     ["png", "新製品 Q4-gantt_2026-10-08.png"],
   ])("uses the project name for %s and keeps its date and extension", (format, expected) => {
     expect(buildExportFilename("  新製品 Q4　", format, "2026-10-08")).toBe(expected);
@@ -19,6 +20,7 @@ describe("export filename defaults", () => {
   it.each([undefined, "", " \t　", "...", " ../\\:*?\"<>| ", "\u0000\u202e"])("preserves old defaults for an unusable name %j", name => {
     expect(buildExportFilename(name, "json", "2026-10-08")).toBe("project-scheduler_2026-10-08.json");
     expect(buildExportFilename(name, "html", "2026-10-08")).toBe("project-scheduler-share_2026-10-08.html");
+    expect(buildExportFilename(name, "reload", "2026-10-08")).toBe("project-scheduler-before-reload_2026-10-08.json");
     expect(buildExportFilename(name, "png", "2026-10-08")).toBe("gantt_2026-10-08.png");
   });
 

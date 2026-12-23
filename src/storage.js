@@ -216,7 +216,7 @@ export function createProjectStorage() {
         }
       } catch { /* Optional, limited by session storage availability and quota. */ }
     },
-    takeReload() {
+    takeReload({ onConflict } = {}) {
       if (!local) return;
       try {
         const raw = window.sessionStorage.getItem(reloadKey);
@@ -237,13 +237,19 @@ export function createProjectStorage() {
         if (base[1] === beforeNewVersion && Array.isArray(edit?.versions) && edit.versions.length > 1) {
           base[1] = JSON.stringify(edit.versions.slice(1));
         }
-        if (previous.some((raw, i) => raw !== base[i])) return;
+        if (base.some(raw => raw !== null && typeof raw !== "string")) return;
         // This is our complete current snapshot, not a legacy plan. Do not
         // silently fill missing fields from the sample plan or empty defaults.
         const project = edit?.project;
         if (typeof project?.projectName === "string" && typeof project.levelingOn === "boolean" &&
             Array.isArray(project.tasks) && Array.isArray(project.resources) && Array.isArray(project.sprints) &&
-            Array.isArray(project.calendarExceptions) && Array.isArray(edit.versions)) return edit;
+            Array.isArray(project.calendarExceptions) && Array.isArray(edit.versions)) {
+          if (previous.every((raw, i) => raw === base[i])) return edit;
+          // The saved pair wins. The interrupted edit can only be offered
+          // separately for download, and only if it isn't already saved.
+          if (onConflict && (previous[0] !== JSON.stringify(project) ||
+              previous[1] !== JSON.stringify(edit.versions))) onConflict(edit);
+        }
       } catch { /* Always prefer the stored plan over an unusable retry. */ }
     },
     watch(onConflict) {
