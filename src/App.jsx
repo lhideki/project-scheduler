@@ -215,6 +215,8 @@ export default function App() {
   const linkedFileInputRef = useRef(null);
   const ganttViewRef = useRef(null);
   const linkedFileRef = useRef(null);
+  // The displayed file can be valid even if remembering it for the next visit fails.
+  const [linkSave, setLinkSave] = useState(null);
   const [linkedProjectState, setLinkedProjectState] = useState(() => (
     linkedProjectKey
       ? { status: "loading", fileName: null, lastModified: null, persistent: false, message: null }
@@ -303,6 +305,7 @@ export default function App() {
 
   function applyLinkedProject(data, fileInfo, persistent) {
     applyProject(data);
+    setLinkSave(null);
     setLinkedProjectState({
       status: "loaded",
       fileName: fileInfo.name,
@@ -382,18 +385,21 @@ export default function App() {
       return false;
     }
     if (!await loadLinkedProjectFile(handle, true, request)) return false;
-    linkedFileRef.current = { handle };
-    // Keep the previous association until the new file has passed validation.
+    const selection = { handle };
+    linkedFileRef.current = selection;
+    // Validation precedes any write. Only the corresponding save may settle its notice.
     if (remember) {
+      const saving = { fileName: handle.name, failed: false };
+      setLinkSave(saving);
       try {
         await saveLinkedFileHandle(linkedProjectKey, handle);
+        setLinkSave(current => current === saving ? null : current);
       } catch {
-        if (linkedFileRef.current?.handle !== handle) return true;
-        setLinkedProjectState(prev => ({ ...(prev || {}), persistent: false }));
-        showToast(t("toast.linkSaveFailed"));
+        setLinkSave(current => current === saving ? { ...saving, failed: true } : current);
+        return false;
       }
     }
-    return true;
+    return linkedFileRef.current === selection && !pendingLinkRef.current;
   }
 
   // 初回ロード。schedule queryがある場合はローカル保存より関連付け済みJSONを優先する。
@@ -974,6 +980,12 @@ export default function App() {
                 ? t("linked.notPersistent")
                 : ""}
             </div>
+            {linkSave && (
+              <div role={linkSave.failed ? "alert" : "status"}
+                className={"mt-1 wrap-anywhere " + (linkSave.failed ? "text-red-700" : "text-indigo-700")}>
+                {t(linkSave.failed ? "linked.saveFailed" : "linked.saving", { fileName: linkSave.fileName })}
+              </div>
+            )}
           </div>
           <div className="flex flex-col sm:flex-row items-center gap-2 shrink-0">
             {linkedProjectState.status === "permission-required" && (
@@ -985,7 +997,7 @@ export default function App() {
                 {t("linked.selectOther")}
               </button>
             )}
-            {linkedProjectState.status === "loaded" && linkedProjectState.persistent && (
+            {linkedProjectState.status === "loaded" && linkedProjectState.persistent && !linkSave && (
               <button
                 type="button"
                 onClick={reloadLinkedProject}

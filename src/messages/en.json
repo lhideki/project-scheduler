@@ -58,6 +58,8 @@
     "loadedWithDate": "Showing <file>{fileName}</file> (last modified {lastModified}). Changes on this screen are not saved automatically.",
     "key": "Link key:",
     "notPersistent": " (you will need to select the file again next time in this browser)",
+    "saving": "Saving the link to {fileName}…",
+    "saveFailed": "Could not save the link to {fileName}. Reopening this URL may load the previous file. Export any edits as JSON before selecting the file again.",
     "reload": "Reload latest",
     "selectOther": "Select another JSON",
     "allowAccess": "Allow access",
@@ -69,7 +71,6 @@
     "loadFailed": "Could not load the schedule data embedded in this HTML."
   },
   "toast": {
-    "linkSaveFailed": "The JSON was loaded, but the link could not be saved in this browser",
     "linkedReloaded": "Reloaded the linked JSON",
     "linkedEditKept": "Kept your edits and canceled the pending JSON load. Export your changes before trying again.",
     "scheduleNotConverged": "Start dates were recalculated, but some tasks may not match the displayed schedule. Please run it again",
