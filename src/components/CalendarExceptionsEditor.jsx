@@ -57,7 +57,7 @@ export function CalendarExceptionsEditor({ exceptions, setExceptions, cal, reque
     }
     if (dupDates.has(e.date)) return t("calendar.exceptions.hint.duplicate");
     const weekend = isWeekendStr(e.date);
-    const isNationalHoliday = cal.holidayMap.has(e.date);
+    const isNationalHoliday = cal.nationalHolidayName(e.date) !== undefined;
     if (e.type === "holiday" && (weekend || isNationalHoliday)) {
       return weekend ? t("calendar.exceptions.hint.alreadyWeekend") : t("calendar.exceptions.hint.alreadyHoliday");
     }

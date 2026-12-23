@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildVersionSnapshot, hasFullVersionSnapshot, restoreVersionSnapshot } from "./versionSnapshot.js";
+import { buildVersionSnapshot, hasFullVersionSnapshot, previewVersionImport, restoreVersionSnapshot } from "./versionSnapshot.js";
 import { buildProjectExport, normalizeImportedProject } from "./exportUtils.js";
 import { buildHolidayMap, makeCalendar } from "./calendar.js";
 import { buildDisplaySchedule, runCPM } from "./scheduling.js";
@@ -22,6 +22,25 @@ function schedule(data) {
   const cpm = runCPM(data.tasks, cal, "2024-01-09", data.sprints);
   return buildDisplaySchedule(data.tasks, cpm.result, data.resources, cal, data.sprints, { leveling: data.levelingOn }).schedule;
 }
+
+describe("previewVersionImport", () => {
+  const full = { id: "a", rawTasks: [], rawSprints: [], rawResources: [] };
+
+  it("counts matching IDs and detects loss of restore data regardless of the saved flag", () => {
+    const local = [full, { id: "b" }, { id: "c" }];
+    const file = [{ id: "a" }, { id: "b" }, { id: "d" }];
+    expect(previewVersionImport(local, file)).toEqual({ kept: 1, replaced: 2, losingRestore: 1 });
+    expect(previewVersionImport(local, [{ ...full, hasFullSnapshot: false }]))
+      .toEqual({ kept: 2, replaced: 1, losingRestore: 0 });
+    expect(local[0]).toBe(full);
+  });
+
+  it("keeps every local version for an empty or unrelated file history", () => {
+    for (const incoming of [[], [{ ...full, id: "other" }]]) {
+      expect(previewVersionImport([full], incoming)).toEqual({ kept: 1, replaced: 0, losingRestore: 0 });
+    }
+  });
+});
 
 describe("version snapshots", () => {
   it.each([true, false])("restores the saved calculation conditions (leveling %s) after export/import", levelingOn => {

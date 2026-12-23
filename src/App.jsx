@@ -23,7 +23,7 @@ import {
 } from "./lib/exportUtils.js";
 import { buildExportFilename } from "./lib/exportFilename.js";
 import { seedData } from "./lib/seedData.js";
-import { buildVersionSnapshot, hasFullVersionSnapshot, restoreVersionSnapshot } from "./lib/versionSnapshot.js";
+import { buildVersionSnapshot, hasFullVersionSnapshot, previewVersionImport, restoreVersionSnapshot } from "./lib/versionSnapshot.js";
 import { createTaskHistory, taskHistoryReducer, canUndoTasks, canRedoTasks } from "./lib/history.js";
 import { createProjectStorage } from "./storage.js";
 import { createAutoSaver, getAutoSaveStatus } from "./lib/autoSave.js";
@@ -175,7 +175,7 @@ export default function App() {
   const [versions, setVersions] = useState(initialProject.versions);
   // A file read/confirmation can outlive version edits; merge only against committed history.
   const versionsRef = useRef(versions);
-  useEffect(() => { versionsRef.current = versions; }, [versions]);
+  useLayoutEffect(() => { versionsRef.current = versions; }, [versions]);
   const [tab, setTab] = useState("gantt");
   // 画面切り替えをまたぐのは、貼り付け時に参照先を照合できるセルだけ。
   const [wbsClipboard, setWbsClipboard] = useState(null);
@@ -725,18 +725,30 @@ export default function App() {
       setImportResult({ kind: err instanceof SyntaxError ? "syntax" : "invalid", issues: err.issues || [] });
       return;
     }
-    requestConfirm(t("confirm.import"), () => {
+    confirmProjectImport(prepared, sequence);
+  }
+
+  function confirmProjectImport(prepared, sequence) {
+    // File reads can finish after versions have been added, renamed or deleted.
+    const current = versionsRef.current;
+    const { kept, replaced, losingRestore } = previewVersionImport(current, prepared.data.versions);
+    const message = [t("confirm.import")];
+    if (replaced) message.push(t("confirm.importReplaced", { count: replaced }));
+    if (losingRestore) message.push(t("confirm.importLosingRestore", { count: losingRestore }));
+    if (kept) message.push(t("confirm.importKept", { count: kept }));
+    requestConfirm(message.join("\n\n"), () => {
       if (sequence !== importSequenceRef.current) return;
+      if (current !== versionsRef.current) return confirmProjectImport(prepared, sequence);
       try {
         // Validate the merged history again before touching any part of the current plan.
-        const merged = prepareProjectImport(prepared.data, versionsRef.current);
+        const merged = prepareProjectImport(prepared.data, current);
         applyProject(merged.data);
         setImportResult(merged.issues.length ? { kind: "warnings", issues: merged.issues } : null);
         showToast(t("toast.imported"));
       } catch (err) {
         setImportResult({ kind: "invalid", issues: err.issues || [] });
       }
-    }, t("confirm.importLabel"), false);
+    }, t("confirm.importLabel"), losingRestore > 0);
   }
 
   const criticalCount = useMemo(() => { let c = 0; schedule.forEach(v => { if (v.critical && !v.isSummary) c++; }); return c; }, [schedule]);
@@ -778,6 +790,7 @@ export default function App() {
   // Do not expose editable seed data while an asynchronous host is still restoring
   // the stored project: a late read must never overwrite edits or an import.
   if (!loaded) return <div className="h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-500" role="status">{t("save.loading")}</div>;
+  const historyDescription = versions.length ? t("header.includedVersions", { count: versions.length }) : undefined;
 
   return (
     <div className="flex flex-col bg-slate-50 text-slate-800 ps-app-root" style={{ fontFamily: "ui-sans-serif, system-ui, sans-serif" }}>
@@ -805,8 +818,12 @@ export default function App() {
         <IconBtn icon={Upload} label={t("header.import")} onClick={triggerImport} small />
         <ExportMenu
           items={[
-            { icon: Download, label: t("header.exportJson"), onClick: () => exportProject("json") },
-            { icon: Share2, label: t("header.exportSharedHtml"), onClick: () => exportProject("html") },
+            { icon: Download, label: t("header.exportJson"), description: historyDescription, onClick: () => exportProject("json") },
+            { icon: Share2, label: t("header.exportSharedHtml"), description: historyDescription, onClick: () => exportProject("html") },
+            ...(versions.length ? [
+              { icon: Download, label: t("header.jsonWithoutHistory"), onClick: () => exportProject("json", { currentOnly: true }) },
+              { icon: Share2, label: t("header.htmlWithoutHistory"), onClick: () => exportProject("html", { currentOnly: true }) },
+            ] : []),
             { icon: Copy, label: t("header.copyMermaid"), onClick: copyMermaidGantt },
             ...(tab === "gantt"
               ? [{ icon: ImageIcon, label: t("header.copyPng"), onClick: copyGanttPng }]
