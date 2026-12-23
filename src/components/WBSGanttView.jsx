@@ -1203,6 +1203,10 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
             const isDragging = rowDrag && rowDrag.dragId === t.id;
             const match = comparison?.rows.get(t.id);
             const baselineRow = match?.partial ? null : match?.saved;
+            const savedAssigneeId = !baselineRow?.hasChildren && baselineRow?.assigneeId;
+            const savedAssignee = savedAssigneeId
+              ? comparison.resourcesById.get(savedAssigneeId)?.name || tr("wbs.compare.assigneeIdOnly", { id: savedAssigneeId })
+              : "";
             const diffDays = match?.diffDays;
             return (
               <React.Fragment key={t.id}>
@@ -1454,9 +1458,8 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     )}
                     {diffDays === 0 && <span className="font-sans text-slate-300 shrink-0" title={tr("wbs.compare.same")}>±0</span>}
                   </div>
-                  <div style={{ width: colWidths.assignee }} className="px-1 text-slate-400 truncate">
-                    {baselineRow && !baselineRow.hasChildren && baselineRow.assigneeId
-                      ? (resourceNameById.get(baselineRow.assigneeId) || "") : ""}
+                  <div style={{ width: colWidths.assignee }} className="px-1 text-slate-400 truncate" title={savedAssignee || undefined}>
+                    {savedAssignee}
                   </div>
                   <div style={{ width: colWidths.sprint }} />
                   <div style={{ width: colWidths.progress }} className="px-1 font-mono text-slate-400">

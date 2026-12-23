@@ -252,6 +252,7 @@
       "newTask": "新規",
       "newTaskTitle": "基準バージョンには存在しないタスクです",
       "baselineTitle": "基準: {name}",
+      "assigneeIdOnly": "ID {id}（保存時の名前なし）",
       "notInBaseline": "比較対象なし",
       "partial": "一致した{count}回のみ・{name}",
       "partialTitle": "共通する回だけを表示しています。現在の各回にポインターを合わせるかフォーカスすると、終了日の差を確認できます。",

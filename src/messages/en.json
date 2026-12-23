@@ -252,6 +252,7 @@
       "newTask": "New",
       "newTaskTitle": "This task does not exist in the baseline version",
       "baselineTitle": "Baseline: {name}",
+      "assigneeIdOnly": "ID {id} (no saved name)",
       "notInBaseline": "No match in baseline",
       "partial": "{count, plural, one {# matching occurrence} other {# matching occurrences}} · {name}",
       "partialTitle": "Only matching occurrences are shown. Hover over or focus on each current occurrence to compare finish dates.",
