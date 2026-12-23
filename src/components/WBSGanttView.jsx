@@ -632,6 +632,16 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     onNotify?.(tr("wbs.toast.referenceUnavailable"));
     return null;
   }
+  function notifyPasteRejection(error) {
+    if (!error) return false;
+    const key = {
+      "self-reference": "wbs.toast.referenceUnavailable",
+      "ambiguous-reference": "wbs.toast.ambiguousReference",
+      "protected-recurrence": "recurrence.cannotPaste",
+    }[error];
+    onNotify?.(tr(key || "wbs.toast.nothingToPaste"));
+    return true;
+  }
   // Ctrl+V は入力欄のカーソル位置と確定前の下書きを保ち、番号だけを現在のWBSに合わせる。
   function dependencyPasteText(e, target) {
     // 外部テキストや入力欄の部分コピーは、同じ文字列でもブラウザ標準の編集に任せる。
@@ -640,6 +650,11 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     // DepInput が行貼り付けで下書きをクリアする前に、失われた参照を拒否する。
     if (payload?.kind === "row") {
       return resolveCopiedRow(payload, target, clipboardContextFor(target.id)) ? undefined : null;
+    }
+    // 行全体を拒否するTSVも、DepInputが入力途中の値やエラーを消す前に止める。
+    if (payload.text.includes("\t")) {
+      const { error } = taskRowPatch(target, payload.text, clipboardContextFor(target.id));
+      if (notifyPasteRejection(error)) return null;
     }
     if (!e.clipboardData?.getData(WBS_CLIPBOARD_TYPE)) return undefined;
     if (payload?.kind !== "cell" || !payload.copyId || payload.column !== "predecessors") return undefined;
@@ -686,12 +701,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
       patch = parsed.patch;
       error = parsed.error;
     }
-    if (error === "ambiguous-reference") {
-      onNotify?.(tr("wbs.toast.ambiguousReference")); return true;
-    }
-    if (error === "protected-recurrence") {
-      onNotify?.(tr("recurrence.cannotPaste")); return true;
-    }
+    if (notifyPasteRejection(error)) return true;
     if (!Object.keys(patch).length) {
       // Native number inputs would otherwise insert the rejected value and fire onChange.
       onNotify?.(tr("wbs.toast.nothingToPaste"));

@@ -190,9 +190,10 @@ export function taskCellPatch(task, column, rawText, context) {
     case "predecessors": {
       if (emptyMark(text)) return { ok: true, patch: { predecessors: [] } };
       const parsed = parseDepInput(text, noToId);
-      if (parsed.errors.length) return { ok: false, patch: {} };
-      const predecessors = parsed.deps.filter(dep => dep.id !== task.id);
-      return predecessors.length ? { ok: true, patch: { predecessors } } : { ok: false, patch: {} };
+      // TSVもアプリ内の行コピーと同じく、自己参照を除いた別の予定を保存しない。
+      if (parsed.deps.some(dep => dep.id === task.id)) return { ok: false, patch: {}, error: "self-reference" };
+      if (parsed.errors.length || !parsed.deps.length) return { ok: false, patch: {} };
+      return { ok: true, patch: { predecessors: parsed.deps } };
     }
     default:
       return { ok: false, patch: {} };
@@ -203,7 +204,7 @@ export function taskRowText(task, context) {
   return WBS_EDITABLE_COLUMNS.map(column => taskCellText(task, column, context)).join("\t");
 }
 
-/** TSVの1行を対象タスクへ貼り付ける。互換性のない列はerrors、保護された繰り返し項目や曖昧な参照は行全体を拒否する。 */
+/** TSVの1行を対象タスクへ貼り付ける。互換性のない列はerrors、保護された繰り返し項目・曖昧な参照・自己参照は行全体を拒否する。 */
 export function taskRowPatch(task, text, context) {
   const values = String(text ?? "").replace(/\r/g, "").split("\n")[0].split("\t");
   const patch = {};
