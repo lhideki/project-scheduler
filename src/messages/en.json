@@ -423,6 +423,7 @@
       "finish": "Planned finish"
     },
     "empty": "No saved versions",
+    "confirmDelete": "Delete this saved version? This cannot be undone. Your current plan will stay unchanged.\n\n{name} ({createdAt})",
     "compareCheck": "Compare \"{name}\"",
     "renameTitle": "Click to rename the version",
     "restoreTitle": "Restore this version’s tasks, resources, sprints, calendar, and saved leveling setting",

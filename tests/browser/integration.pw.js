@@ -271,6 +271,7 @@ test("a slow JSON read preserves version additions, renames and deletions made b
   await page.getByRole("button", { name: /^Versions/ }).click();
   await page.locator('input[value="Keep version"]').fill("Renamed while reading");
   await page.getByRole("row").filter({ has: page.locator('input[value="Remove version"]') }).getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("dialog", { name: /Remove version/ }).getByRole("button", { name: "Delete", exact: true }).click();
   await page.getByRole("textbox", { name: "Version name", exact: true }).fill("Added while reading");
   await page.getByRole("button", { name: "Save current schedule", exact: true }).click();
   await expect(page.getByTestId("save-status")).toHaveText("Saved in this browser");
