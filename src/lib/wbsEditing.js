@@ -155,6 +155,7 @@ export function taskCellPatch(task, column, rawText, context) {
       const normalized = text.toLowerCase();
       if (task.milestone && DONE_TOKENS.includes(normalized)) return { ok: true, patch: { progress: 100 } };
       if (task.milestone && (NOT_DONE_TOKENS.includes(normalized) || normalized === "")) return { ok: true, patch: { progress: 0 } };
+      if (text === "%") return { ok: false, patch: {} };
       const value = Number(text.replace(/%$/, ""));
       if (!Number.isFinite(value) || value < 0 || value > 100) return { ok: false, patch: {} };
       return { ok: true, patch: { progress: Math.round(value) } };

@@ -45,6 +45,14 @@ describe("WBSクリップボード変換", () => {
     expect(taskCellPatch(t, "predecessors", "2SS-1", context)).toEqual({ ok: true, patch: { predecessors: [{ id: "p2", type: "SS", lag: -1 }] } });
   });
 
+  it("単独の % は進捗を消さず、明示的な空欄と 0% は従来どおり 0 にする", () => {
+    const t = task();
+    expect(taskCellPatch(t, "progress", " % ", context)).toEqual({ ok: false, patch: {} });
+    for (const text of ["", "0%"]) {
+      expect(taskCellPatch(t, "progress", text, context)).toEqual({ ok: true, patch: { progress: 0 } });
+    }
+  });
+
   it("不正な値とグループの編集不可セルを拒否する", () => {
     const t = task();
     expect(taskCellPatch(t, "startDate", "2026-02-30", context).ok).toBe(false);
