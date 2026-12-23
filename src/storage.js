@@ -49,6 +49,11 @@ export async function storageSet(key, value) {
 // Hosts can implement an unrelated asynchronous store. Keep their existing API.
 const projectKeys = ["pm_project", "pm_versions"];
 const reloadKey = "pm_reload_pending_v1";
+// Raw saved values are always strings or null. These numeric markers only
+// describe duplicate data in a quota-limited, same-tab retry. Older readers
+// reject the retry because neither marker can match a saved value.
+const sameAsEdit = 0;
+const beforeNewVersion = 1;
 export function createProjectStorage() {
   const local = window.storage === browserStorage;
   // If even reading localStorage fails, a later retry may only initialize
@@ -153,7 +158,23 @@ export function createProjectStorage() {
       try {
         const entry = window.navigation?.currentEntry?.id;
         if (!entry || !window.navigator?.locks?.request) return;
-        window.sessionStorage.setItem(reloadKey, JSON.stringify({ entry, at: Date.now(), previous, edit }));
+        const note = { entry, at: Date.now(), previous, edit };
+        try {
+          window.sessionStorage.setItem(reloadKey, JSON.stringify(note));
+        } catch (error) {
+          if (error?.name !== "QuotaExceededError") return;
+          // Save version prepends a snapshot. Keep the complete edit and
+          // omit only data from which the original strings can be rebuilt.
+          const parts = [edit.project, edit.versions];
+          const compact = previous.map((raw, i) => raw === JSON.stringify(parts[i]) ? sameAsEdit : raw);
+          if (compact[1] !== sameAsEdit && edit.versions.length > 1 &&
+              previous[1] === JSON.stringify(edit.versions.slice(1))) {
+            compact[1] = beforeNewVersion;
+          }
+          if (compact.includes(sameAsEdit) || compact[1] === beforeNewVersion) {
+            window.sessionStorage.setItem(reloadKey, JSON.stringify({ ...note, previous: compact }));
+          }
+        }
       } catch { /* Optional, limited by session storage availability and quota. */ }
     },
     takeReload() {
@@ -169,8 +190,15 @@ export function createProjectStorage() {
             !Number.isFinite(at) || age < 0 || age > 30000 || !window.navigator?.locks?.request) return;
         // Both strings were just read under the ordinary project lock. A newer
         // save in either key wins, even when no storage event was delivered.
-        if (!Array.isArray(base) || base.length !== previous.length ||
-            previous.some((value, i) => value !== base[i])) return;
+        if (!Array.isArray(base) || base.length !== previous.length) return;
+        // Rebuild each original before comparing. A changed byte in either
+        // key still invalidates the retry, even for a duplicate history.
+        if (base[0] === sameAsEdit) base[0] = JSON.stringify(edit?.project);
+        if (base[1] === sameAsEdit) base[1] = JSON.stringify(edit?.versions);
+        if (base[1] === beforeNewVersion && Array.isArray(edit?.versions) && edit.versions.length > 1) {
+          base[1] = JSON.stringify(edit.versions.slice(1));
+        }
+        if (previous.some((raw, i) => raw !== base[i])) return;
         // This is our complete current snapshot, not a legacy plan. Do not
         // silently fill missing fields from the sample plan or empty defaults.
         const project = edit?.project;
