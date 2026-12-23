@@ -404,6 +404,64 @@ describe("native project storage across tabs", () => {
     expect(session.setItem).toHaveBeenCalledOnce();
   });
 
+  it.each(["held", "pending"])("keeps a new editor away from a %s incomplete save until repair", async state => {
+    const { store, items, set } = await openStore();
+    const { createProjectStorage } = await import("./storage.js");
+    const marker = "project-scheduler:pm_project:pm_versions:incomplete";
+    const active = new Set();
+    window.navigator = { locks: {
+      async request(name, operation) {
+        active.add(name);
+        try { return await operation(); }
+        finally { active.delete(name); }
+      },
+      async query() {
+        const locks = { held: [], pending: [] };
+        for (const name of active) locks[state].push({ name });
+        return locks;
+      },
+    } };
+    set.mockImplementationOnce((key, value) => items.set(key, value))
+      .mockImplementationOnce(() => { throw new Error("second write"); })
+      .mockImplementationOnce(() => { throw new Error("rollback"); });
+    expect(await store.write(pending)).toBe("failed");
+    expect(store.incomplete).toBe(true);
+    expect([...active]).toEqual([marker]);
+    const before = new Map(items);
+    const reader = createProjectStorage();
+    expect(await reader.read()).toEqual([{ status: "incomplete" }, { status: "incomplete" }]);
+    expect(await reader.write(edit)).toBe("conflict");
+    expect(items).toEqual(before);
+    set.mockImplementationOnce(() => { throw new Error("still unavailable"); });
+    expect(await store.write(pending)).toBe("failed");
+    expect([...active]).toEqual([marker]);
+    expect(await store.write(pending)).toBe("saved");
+    expect(store.incomplete).toBe(false);
+    expect([...active]).toEqual([]);
+    expect(await createProjectStorage().read()).toEqual([
+      { status: "loaded", value: pending.project }, { status: "loaded", value: pending.versions },
+    ]);
+  });
+
+  it("retains the local recovery path if the browser rejects the incomplete save notice", async () => {
+    const { store, items, set } = await openStore();
+    const session = mockReload();
+    window.navigator.locks.query = async () => ({ pending: [], held: [] });
+    window.navigator.locks.request.mockImplementation(async (name, operation) => {
+      if (name.endsWith(":incomplete")) throw new Error("notice unavailable");
+      return operation();
+    });
+    set.mockImplementationOnce((key, value) => items.set(key, value))
+      .mockImplementationOnce(() => { throw new Error("second write"); })
+      .mockImplementationOnce(() => { throw new Error("rollback"); });
+    expect(await store.write(pending)).toBe("failed");
+    expect(store.incomplete).toBe(true);
+    store.stageReload(pending);
+    expect(session.setItem).toHaveBeenCalledOnce();
+    expect(await store.write(pending)).toBe("saved");
+    expect(store.incomplete).toBe(false);
+  });
+
   it("does not stage a failed write when the original pair was restored", async () => {
     const { store, set, items } = await openStore();
     const session = mockReload();

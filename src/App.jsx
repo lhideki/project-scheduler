@@ -197,6 +197,7 @@ export default function App() {
   const [baselineVersionId, setBaselineVersionId] = useState(null);
   const [levelingOn, setLevelingOn] = useState(initialProject.levelingOn);
   const [loaded, setLoaded] = useState(false);
+  const [incompleteRead, setIncompleteRead] = useState(false);
   const [toast, setToast] = useState(null);
   const toastId = useRef(0);
   const [saveState, setSaveState] = useState(null);
@@ -446,6 +447,10 @@ export default function App() {
         }
       } else {
         const [projectRead, versionsRead] = await projectStorage.read();
+        if (projectRead.status === "incomplete") {
+          setIncompleteRead(true);
+          return;
+        }
         const retry = projectStorage.takeReload();
         const { data, recovery, issues } = restoreStoredProject(projectRead, versionsRead, seed);
         // A file: renderer can see empty storage even when another tab has a
@@ -499,7 +504,7 @@ export default function App() {
         if (result === "conflict") setSaveConflict(true);
         return result === "saved";
       },
-      onState: setSaveState,
+      onState: state => setSaveState({ ...state, incomplete: projectStorage.incomplete }),
     });
     autoSaverRef.current = saver;
     return () => { saver.dispose(); autoSaverRef.current = null; };
@@ -869,6 +874,22 @@ export default function App() {
 
   // Do not expose editable seed data while an asynchronous host is still restoring
   // the stored project: a late read must never overwrite edits or an import.
+  if (incompleteRead) return (
+    <main className="min-h-screen flex items-center justify-center bg-slate-50 p-4 text-slate-800">
+      <div className="max-w-md rounded-xl border border-amber-200 bg-white p-5 shadow-xs">
+        <div role="alert">
+          <h1 className="flex items-center gap-2 text-base font-semibold">
+            <AlertTriangle size={18} className="shrink-0 text-amber-600" />{t("save.incompleteTitle")}
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed">{t("save.incompleteRead")}</p>
+        </div>
+        <button type="button" onClick={() => window.location.reload()}
+          className="mt-4 flex items-center gap-2 rounded-md bg-indigo-600 px-3 py-2 text-sm text-white">
+          <RefreshCw size={14} />{t("save.reload")}
+        </button>
+      </div>
+    </main>
+  );
   if (!loaded) return <div className="h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-500" role="status">{t("save.loading")}</div>;
   const historyDescription = versions.length ? t("header.includedVersions", { count: versions.length }) : undefined;
 
@@ -970,7 +991,9 @@ export default function App() {
           {t(autoSaveDisabled ? "save.disabled" : saveConflict ? "save.conflict" : restoreBlocked ? "save.restoreBlocked" : `save.${saveStatus}`)}
         </span>
         {!autoSaveDisabled && saveStatus === "failed" && <>
-          <span className="flex-1">{t(saveConflict ? "save.conflictHelp" : "save.failureHelp")}</span>
+          <span className="flex-1" role={saveState?.incomplete && !saveConflict ? "alert" : undefined}>
+            {t(saveConflict ? "save.conflictHelp" : saveState?.incomplete ? "save.incompleteHelp" : "save.failureHelp")}
+          </span>
           <button type="button" onClick={() => exportProject("json")} className="px-2 py-1 rounded-sm border border-red-200 bg-white flex items-center gap-1"><Download size={12} />{t("save.export")}</button>
           {!saveConflict && <button type="button" onClick={retrySave} className="px-2 py-1 rounded-sm bg-red-700 text-white flex items-center gap-1"><RefreshCw size={12} />{t("save.retry")}</button>}
         </>}
