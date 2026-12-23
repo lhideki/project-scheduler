@@ -175,8 +175,8 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
                   onChange={e => onEdit("progress", { progress: Math.max(0, Math.min(100, parseInt(e.target.value, 10))) })}
                   className="flex-1" />
                 <div className="flex items-center gap-0.5 w-16 shrink-0">
-                  <input type="number" min={0} max={100} step={5} value={task.progress || 0}
-                    onChange={e => onEdit("progress", { progress: Math.max(0, Math.min(100, Math.round(parseFloat(e.target.value || "0")))) })}
+                  <input type="number" min={0} max={100} step="any" value={task.progress || 0}
+                    onChange={e => onEdit("progress", { progress: Math.max(0, Math.min(100, parseFloat(e.target.value || "0"))) })}
                     className="w-full border border-slate-200 rounded-md px-1.5 py-1 text-sm font-mono outline-hidden focus:border-indigo-400" />
                   <span className="text-xs text-slate-400">%</span>
                 </div>

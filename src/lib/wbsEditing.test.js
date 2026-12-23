@@ -54,6 +54,12 @@ describe("WBSクリップボード変換", () => {
     expect(taskCellPatch(t, "duration", "2", { ...context, hasChildren: true }).ok).toBe(false);
   });
 
+  it.each([0.4, 8.96, 70.4, 99.6])("進捗 %s%% をセル・TSV の貼り付けで丸めない", progress => {
+    const t = task({ progress });
+    expect(taskCellPatch(t, "progress", progress + "%", context).patch).toEqual({ progress });
+    expect(taskRowPatch(t, taskRowText(t, context), context).patch.progress).toBe(progress);
+  });
+
   it("マイルストーン固有の値を扱う", () => {
     const milestone = task({ milestone: true, milestoneMode: "fixed", fixedDate: "2026-10-01", duration: 0 });
     expect(taskCellText(milestone, "startDate", context)).toBe("2026-10-01");

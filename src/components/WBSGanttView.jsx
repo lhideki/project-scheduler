@@ -1399,9 +1399,9 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                         className="rounded-sm focus:ring-2 focus:ring-indigo-300" />
                     ) : (
                       <div className="flex items-center gap-0.5">
-                        <input type="number" min={0} max={100} step={5} value={t.progress || 0}
+                        <input type="number" min={0} max={100} step="any" value={t.progress || 0}
                           title={tr("wbs.row.progressTitle")}
-                          onChange={e => editTask(t.id, "progress", { progress: Math.max(0, Math.min(100, Math.round(parseFloat(e.target.value || "0")))) })}
+                          onChange={e => editTask(t.id, "progress", { progress: Math.max(0, Math.min(100, parseFloat(e.target.value || "0"))) })}
                           ref={cellRefCallback(t.id, "progress")} {...cellInputProps(t.id, "progress")}
                           onKeyDown={e => handleGridCellKeyDown(e, t.id, "progress")}
                           className="bg-transparent outline-hidden w-full rounded-sm font-mono text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300" />
