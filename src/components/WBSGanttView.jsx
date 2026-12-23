@@ -672,6 +672,9 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
       patch = parsed.patch;
       error = parsed.error;
     }
+    if (error === "ambiguous-reference") {
+      onNotify?.(tr("wbs.toast.ambiguousReference")); return true;
+    }
     if (error === "protected-recurrence") {
       onNotify?.(tr("recurrence.cannotPaste")); return true;
     }
