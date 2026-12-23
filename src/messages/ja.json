@@ -229,6 +229,7 @@
       "nothingToPaste": "貼り付けできる値がありません",
       "referenceTextOnly": "クリップボードには文字列だけをコピーしました。元の参照を保つには「貼り付け」ボタンを使ってください。",
       "referenceUnavailable": "コピーした参照をここでは使えないため、貼り付けませんでした。コピー元と貼り付け先を確認してください。",
+      "ambiguousReference": "担当者またはスプリントを特定できないため、貼り付けませんでした。重複しないIDか名前を使ってください。",
       "pastedPartially": "互換性のないセルを除いて貼り付けました",
       "rowPasted": "行を貼り付けました",
       "cellPasted": "セルを貼り付けました"
@@ -252,6 +253,7 @@
       "newTask": "新規",
       "newTaskTitle": "基準バージョンには存在しないタスクです",
       "baselineTitle": "基準: {name}",
+      "assigneeIdOnly": "ID {id}（保存時の名前なし）",
       "notInBaseline": "比較対象なし",
       "partial": "一致した{count}回のみ・{name}",
       "partialTitle": "共通する回だけを表示しています。現在の各回にポインターを合わせるかフォーカスすると、終了日の差を確認できます。",
