@@ -4522,6 +4522,7 @@ var ja_default = {
       nothingToPaste: "\u8CBC\u308A\u4ED8\u3051\u3067\u304D\u308B\u5024\u304C\u3042\u308A\u307E\u305B\u3093",
       referenceTextOnly: "\u30AF\u30EA\u30C3\u30D7\u30DC\u30FC\u30C9\u306B\u306F\u6587\u5B57\u5217\u3060\u3051\u3092\u30B3\u30D4\u30FC\u3057\u307E\u3057\u305F\u3002\u5143\u306E\u53C2\u7167\u3092\u4FDD\u3064\u306B\u306F\u300C\u8CBC\u308A\u4ED8\u3051\u300D\u30DC\u30BF\u30F3\u3092\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044\u3002",
       referenceUnavailable: "\u30B3\u30D4\u30FC\u3057\u305F\u53C2\u7167\u3092\u3053\u3053\u3067\u306F\u4F7F\u3048\u306A\u3044\u305F\u3081\u3001\u8CBC\u308A\u4ED8\u3051\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u30B3\u30D4\u30FC\u5143\u3068\u8CBC\u308A\u4ED8\u3051\u5148\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+      ambiguousReference: "\u62C5\u5F53\u8005\u307E\u305F\u306F\u30B9\u30D7\u30EA\u30F3\u30C8\u3092\u7279\u5B9A\u3067\u304D\u306A\u3044\u305F\u3081\u3001\u8CBC\u308A\u4ED8\u3051\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u91CD\u8907\u3057\u306A\u3044ID\u304B\u540D\u524D\u3092\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044\u3002",
       pastedPartially: "\u4E92\u63DB\u6027\u306E\u306A\u3044\u30BB\u30EB\u3092\u9664\u3044\u3066\u8CBC\u308A\u4ED8\u3051\u307E\u3057\u305F",
       rowPasted: "\u884C\u3092\u8CBC\u308A\u4ED8\u3051\u307E\u3057\u305F",
       cellPasted: "\u30BB\u30EB\u3092\u8CBC\u308A\u4ED8\u3051\u307E\u3057\u305F"
@@ -4545,6 +4546,7 @@ var ja_default = {
       newTask: "\u65B0\u898F",
       newTaskTitle: "\u57FA\u6E96\u30D0\u30FC\u30B8\u30E7\u30F3\u306B\u306F\u5B58\u5728\u3057\u306A\u3044\u30BF\u30B9\u30AF\u3067\u3059",
       baselineTitle: "\u57FA\u6E96: {name}",
+      assigneeIdOnly: "ID {id}\uFF08\u4FDD\u5B58\u6642\u306E\u540D\u524D\u306A\u3057\uFF09",
       notInBaseline: "\u6BD4\u8F03\u5BFE\u8C61\u306A\u3057",
       partial: "\u4E00\u81F4\u3057\u305F{count}\u56DE\u306E\u307F\u30FB{name}",
       partialTitle: "\u5171\u901A\u3059\u308B\u56DE\u3060\u3051\u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059\u3002\u73FE\u5728\u306E\u5404\u56DE\u306B\u30DD\u30A4\u30F3\u30BF\u30FC\u3092\u5408\u308F\u305B\u308B\u304B\u30D5\u30A9\u30FC\u30AB\u30B9\u3059\u308B\u3068\u3001\u7D42\u4E86\u65E5\u306E\u5DEE\u3092\u78BA\u8A8D\u3067\u304D\u307E\u3059\u3002",
@@ -5146,6 +5148,7 @@ var en_default = {
       nothingToPaste: "Nothing to paste",
       referenceTextOnly: "Only text was copied to the system clipboard. Use the Paste button to keep the original references.",
       referenceUnavailable: "The copied references can\u2019t be used here. Nothing was pasted. Check the source and destination.",
+      ambiguousReference: "More than one assignee or sprint matches. Nothing was pasted. Use a unique ID or name.",
       pastedPartially: "Pasted, skipping incompatible cells",
       rowPasted: "Pasted the row",
       cellPasted: "Pasted the cell"
@@ -5169,6 +5172,7 @@ var en_default = {
       newTask: "New",
       newTaskTitle: "This task does not exist in the baseline version",
       baselineTitle: "Baseline: {name}",
+      assigneeIdOnly: "ID {id} (no saved name)",
       notInBaseline: "No match in baseline",
       partial: "{count, plural, one {# matching occurrence} other {# matching occurrences}} \xB7 {name}",
       partialTitle: "Only matching occurrences are shown. Hover over or focus on each current occurrence to compare finish dates.",
