@@ -27,7 +27,12 @@ export function startPointerDrag(e, { onMove, onEnd, onCancel }) {
     try { target.releasePointerCapture && target.releasePointerCapture(pointerId); } catch (err) { /* no-op */ }
   }
   function handleMove(ev) { onMove && onMove(ev); }
-  function handleEnd(ev) { onEnd && onEnd(ev); teardown(); }
+  function handleEnd(ev) {
+    // The window fallback can outlive its source, e.g. during a plan replacement.
+    if (!target.isConnected) { handleCancel(); return; }
+    onEnd && onEnd(ev);
+    teardown();
+  }
   function handleCancel() { onCancel && onCancel(); teardown(); }
 
   target.addEventListener("pointermove", handleMove);

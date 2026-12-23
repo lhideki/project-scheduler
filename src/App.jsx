@@ -274,6 +274,11 @@ export default function App() {
     setProjectName(data.projectName);
     setProjectRevision(revision => revision + 1); // discard any draft for the previous plan
     setWbsClipboard(null);
+    // A delayed read can finish while an action still targets the previous plan.
+    setConfirmState(null);
+    setSprintConflictOpen(false);
+    setDependencyIssuesOpen(false);
+    setRevealTaskRequest(null);
     resetTasks(data.tasks);
     setTaskContextRevision(revision => revision + 1);
     setResources(data.resources);
@@ -466,9 +471,14 @@ export default function App() {
   }), [projectName, tasks, resources, sprints, levelingOn, calendarExceptions, versions]);
   // A linked plan has no autosave. An edit committed while a file is being
   // opened must win even if the user has since returned to the original value.
-  useLayoutEffect(() => {
+  function keepLinkedEdits() {
     if (cancelLinkedRead()) showToast(t("toast.linkedEditKept"), { error: true });
-  }, [saveSnapshot]);
+  }
+  useLayoutEffect(keepLinkedEdits, [saveSnapshot]);
+  // Text drafts (quick add, dependencies, rename) may not have reached saveSnapshot yet.
+  function onDraftInput({ target }) {
+    if (target.type === "text" || target.type === "number" || target.tagName === "TEXTAREA") keepLinkedEdits();
+  }
   // Render against this exact snapshot, even before the passive autosave effect runs.
   const saveStatus = saveConflict ? "failed" : getAutoSaveStatus(saveState, saveSnapshot, { restoreBlocked });
   // The reported paths and the choice to omit history apply only to this edit.
@@ -793,7 +803,7 @@ export default function App() {
   const historyDescription = versions.length ? t("header.includedVersions", { count: versions.length }) : undefined;
 
   return (
-    <div className="flex flex-col bg-slate-50 text-slate-800 ps-app-root" style={{ fontFamily: "ui-sans-serif, system-ui, sans-serif" }}>
+    <div className="flex flex-col bg-slate-50 text-slate-800 ps-app-root" onChange={onDraftInput} style={{ fontFamily: "ui-sans-serif, system-ui, sans-serif" }}>
       <style>{`.ps-app-root { height: 100vh; height: 100dvh; width: 100%; }`}</style>
       <div className="flex items-center gap-3 px-4 py-2.5 bg-white border-b border-slate-200 flex-wrap">
         <div className="flex items-center gap-2 min-w-0 max-w-full">
@@ -1064,22 +1074,22 @@ export default function App() {
           />
         )}
         {tab === "network" && (
-          <NetworkView tasks={tasks} setTasks={setTasks} schedule={schedule} selectedId={selectedId} setSelectedId={setSelectedId} />
+          <NetworkView key={projectRevision} tasks={tasks} setTasks={setTasks} schedule={schedule} selectedId={selectedId} setSelectedId={setSelectedId} />
         )}
         {tab === "resource" && (
-          <ResourceView resources={resources} setResources={setResources} removeResource={removeResource} tasks={tasks} schedule={schedule} requestConfirm={requestConfirm} />
+          <ResourceView key={projectRevision} resources={resources} setResources={setResources} removeResource={removeResource} tasks={tasks} schedule={schedule} requestConfirm={requestConfirm} />
         )}
         {tab === "sprints" && (
-          <SprintsView sprints={sprints} setSprints={setSprints} removeSprint={removeSprint} tasks={tasks} requestConfirm={requestConfirm} />
+          <SprintsView key={projectRevision} sprints={sprints} setSprints={setSprints} removeSprint={removeSprint} tasks={tasks} requestConfirm={requestConfirm} />
         )}
         {tab === "calendar" && (
-          <CalendarView
+          <CalendarView key={projectRevision}
             calendarExceptions={calendarExceptions} setCalendarExceptions={setCalendarExceptions}
             cal={cal} requestConfirm={requestConfirm}
           />
         )}
         {tab === "versions" && (
-          <VersionsView versions={versions} onSave={saveVersion} onDelete={deleteVersion} onRename={renameVersion} onRestore={restoreVersion} resources={resources} />
+          <VersionsView key={projectRevision} versions={versions} onSave={saveVersion} onDelete={deleteVersion} onRename={renameVersion} onRestore={restoreVersion} resources={resources} />
         )}
       </div>
 
