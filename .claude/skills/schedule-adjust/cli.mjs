@@ -4791,6 +4791,7 @@ var ja_default = {
     dependencyType: "\u4F9D\u5B58\u95A2\u4FC2\u306E\u7A2E\u985E"
   },
   save: {
+    sample: "\u30B5\u30F3\u30D7\u30EB\u3092\u8868\u793A\u4E2D \xB7 \u7DE8\u96C6\u30FB\u8A08\u753B\u306E\u8AAD\u307F\u8FBC\u307F\u30FB\u30D0\u30FC\u30B8\u30E7\u30F3\u4FDD\u5B58\u3067\u81EA\u52D5\u4FDD\u5B58\u3092\u958B\u59CB\u3057\u307E\u3059",
     pending: "\u672A\u4FDD\u5B58 \xB7 \u4FDD\u5B58\u5F85\u3061",
     saved: "\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u306B\u4FDD\u5B58\u6E08\u307F",
     failed: "\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F",
@@ -5423,6 +5424,7 @@ var en_default = {
     dependencyType: "Dependency type"
   },
   save: {
+    sample: "Sample plan \xB7 automatic saving starts when you edit, import a plan or save a version",
     pending: "Unsaved changes \xB7 waiting to save",
     saved: "Saved in this browser",
     failed: "Could not save",

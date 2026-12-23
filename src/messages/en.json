@@ -449,6 +449,7 @@
     "dependencyType": "Dependency type"
   },
   "save": {
+    "sample": "Sample plan · automatic saving starts when you edit, import a plan or save a version",
     "pending": "Unsaved changes · waiting to save",
     "saved": "Saved in this browser",
     "failed": "Could not save",
