@@ -110,6 +110,12 @@ export function copiedReferencePatch(task, reference, context) {
   return { assigneeId: reference.assigneeId };
 }
 
+// 外部テキストにはコピー元の参照がない。名前の重複や別項目の ID と
+// 名前の一致を配列順で解決すると、担当やスプリントの開始日が変わってしまう。
+function referenceMatches(items, token) {
+  return items.filter(item => item.id === token || item.name === token);
+}
+
 /** クリップボード上の1セルを、対象タスクに適用できるpatchへ変換する。 */
 export function taskCellPatch(task, column, rawText, context) {
   const { resources = [], sprints = [], noToId = {}, hasChildren = false } = context;
@@ -138,14 +144,18 @@ export function taskCellPatch(task, column, rawText, context) {
         return { ok: false, patch: {} };
       }
       if (emptyMark(text)) return { ok: true, patch: { assigneeId: null } };
-      const resource = resources.find(r => r.id === text || r.name === text);
+      const matches = referenceMatches(resources, text);
+      if (matches.length > 1) return { ok: false, patch: {}, error: "ambiguous-reference" };
+      const [resource] = matches;
       return resource ? { ok: true, patch: { assigneeId: resource.id } } : { ok: false, patch: {} };
     }
     case "sprint": {
       if (hasChildren) return { ok: false, patch: {} };
       if (emptyMark(text)) return { ok: true, patch: { sprintIds: [] } };
       const tokens = text.split(/\s*[,、;]\s*/).filter(Boolean);
-      const resolved = tokens.map(token => sprints.find(sp => sp.id === token || sp.name === token)?.id);
+      const matches = tokens.map(token => referenceMatches(sprints, token));
+      if (matches.some(items => items.length > 1)) return { ok: false, patch: {}, error: "ambiguous-reference" };
+      const resolved = matches.map(items => items[0]?.id);
       if (resolved.some(id => !id)) return { ok: false, patch: {} };
       return { ok: true, patch: { sprintIds: [...new Set(resolved)] } };
     }
@@ -175,7 +185,7 @@ export function taskRowText(task, context) {
   return WBS_EDITABLE_COLUMNS.map(column => taskCellText(task, column, context)).join("\t");
 }
 
-/** TSVの1行を対象タスクへ貼り付ける。互換性のない列はerrors、保護された繰り返し日付は行全体を拒否する。 */
+/** TSVの1行を対象タスクへ貼り付ける。互換性のない列はerrors、保護された繰り返し項目や曖昧な参照は行全体を拒否する。 */
 export function taskRowPatch(task, text, context) {
   const values = String(text ?? "").replace(/\r/g, "").split("\n")[0].split("\t");
   const patch = {};

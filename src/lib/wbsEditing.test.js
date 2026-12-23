@@ -21,6 +21,28 @@ function task(overrides = {}) {
 }
 
 describe("WBSクリップボード変換", () => {
+  it("同名や別の ID と同じ名前があっても、先頭の担当者やスプリントで代用しない", () => {
+    for (const reversed of [false, true]) {
+      const items = [{ id: "a", name: "Team" }, { id: "b", name: "Team" }, { id: "c", name: "a" }];
+      if (reversed) items.reverse();
+      const refs = { resources: items, sprints: items };
+      for (const column of ["assignee", "sprint"]) {
+        for (const token of ["Team", "a"]) {
+          expect(taskCellPatch(task(), column, token, refs)).toEqual({ ok: false, patch: {}, error: "ambiguous-reference" });
+        }
+      }
+      expect(taskCellPatch(task(), "assignee", "b", refs).patch).toEqual({ assigneeId: "b" });
+      expect(taskCellPatch(task(), "sprint", "b, c", refs).patch).toEqual({ sprintIds: ["b", "c"] });
+      expect(taskCellPatch(task(), "sprint", "b, Team", refs)).toMatchObject({ ok: false, error: "ambiguous-reference" });
+    }
+  });
+
+  it("参照を一意に決定できないTSVは他の列も置換しない", () => {
+    const refs = { ...context, sprints: [{ id: "x", name: "Sprint" }, { id: "y", name: "Sprint" }] };
+    expect(taskRowPatch(task(), "変更\t2027-04-01\t3\tr2\tSprint\t80", refs))
+      .toEqual({ patch: {}, errors: ["sprint"], error: "ambiguous-reference" });
+  });
+
   it("セル値を表示用テキストへ変換する", () => {
     const t = task();
     expect(taskCellText(t, "assignee", context)).toBe("佐藤");

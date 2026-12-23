@@ -229,6 +229,7 @@
       "nothingToPaste": "Nothing to paste",
       "referenceTextOnly": "Only text was copied to the system clipboard. Use the Paste button to keep the original references.",
       "referenceUnavailable": "The copied references can’t be used here. Nothing was pasted. Check the source and destination.",
+      "ambiguousReference": "More than one assignee or sprint matches. Nothing was pasted. Use a unique ID or name.",
       "pastedPartially": "Pasted, skipping incompatible cells",
       "rowPasted": "Pasted the row",
       "cellPasted": "Pasted the cell"
