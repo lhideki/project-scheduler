@@ -452,17 +452,20 @@ export default function App() {
           setIncompleteRead(true);
           return;
         }
-        let backup;
-        const retry = projectStorage.takeReload({
-          onConflict: ({ project, versions }) => {
-            // Validate this copy independently. Never apply it to the editor,
-            // merge its versions, or enqueue it for automatic saving.
-            const data = normalizeStoredProject(project, versions);
-            backup = { data, needsRepair: !!getExportProblem(data) };
-          },
-        });
-        if (backup) setReloadBackup(backup);
+        let interrupted;
+        const retry = projectStorage.takeReload({ onConflict: edit => { interrupted = edit; } });
         const { data, recovery, issues } = restoreStoredProject(projectRead, versionsRead, seed);
+        // Even an exact match cannot authorize overwriting unreadable data.
+        // A replacement confirmed before the reload may still be in the queue.
+        if (recovery && retry) interrupted = retry;
+        let backup;
+        if (interrupted) {
+          try {
+            const copy = normalizeStoredProject(interrupted.project, interrupted.versions);
+            backup = { data: copy, needsRepair: !!getExportProblem(copy), recovery };
+            setReloadBackup(backup);
+          } catch { /* A damaged retry must not prevent recovery of the saved data. */ }
+        }
         // A file: tab may see empty storage. Another tab can also clear both
         // keys during a pending reload. Do not repopulate them with the sample.
         deferSampleRef.current = (projectStorage.directFile || !!backup) && !retry &&
@@ -906,6 +909,9 @@ export default function App() {
     </main>
   );
   if (!loaded) return <div className="h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-500" role="status">{t("save.loading")}</div>;
+  const saveHelp = saveConflict ? "save.conflictHelp"
+    : saveState?.incomplete ? "save.incompleteHelp"
+    : reloadBackup ? "save.currentBackupHelp" : "save.failureHelp";
   const historyDescription = versions.length ? t("header.includedVersions", { count: versions.length }) : undefined;
 
   // 計画を置き換える確認中は、背面のWBSやタブ列の幅でモバイルの
@@ -1006,8 +1012,8 @@ export default function App() {
           {t(autoSaveDisabled ? "save.disabled" : saveConflict ? "save.conflict" : restoreBlocked ? "save.restoreBlocked" : `save.${saveStatus}`)}
         </span>
         {!autoSaveDisabled && saveStatus === "failed" && <>
-          <span className="flex-1" role={saveState?.incomplete && !saveConflict ? "alert" : undefined}>
-            {t(saveConflict ? "save.conflictHelp" : saveState?.incomplete ? "save.incompleteHelp" : "save.failureHelp")}
+          <span className="flex-1 min-w-48" role={saveState?.incomplete && !saveConflict ? "alert" : undefined}>
+            {t(saveHelp)}
           </span>
           <button type="button" onClick={() => exportProject("json")} className="px-2 py-1 rounded-sm border border-red-200 bg-white flex items-center gap-1"><Download size={12} />{t("save.export")}</button>
           {!saveConflict && <button type="button" onClick={retrySave} className="px-2 py-1 rounded-sm bg-red-700 text-white flex items-center gap-1"><RefreshCw size={12} />{t("save.retry")}</button>}
@@ -1018,7 +1024,7 @@ export default function App() {
         <section role="alert" data-testid="reload-backup"
           className="flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
           <p className="flex-1 min-w-48">
-            {t("save.reloadConflict")}
+            {t(reloadBackup.recovery ? "save.reloadUnrestored" : "save.reloadConflict")}
             {reloadBackup.needsRepair && <strong className="block">{t("exportProblem.json")}</strong>}
           </p>
           <button type="button" onClick={exportReloadBackup}
