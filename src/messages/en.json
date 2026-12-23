@@ -16,6 +16,9 @@
     "export": "Export",
     "exportJson": "Export JSON",
     "exportSharedHtml": "Export shareable HTML",
+    "includedVersions": "{count, plural, one {Includes # saved version} other {Includes # saved versions}}",
+    "jsonWithoutHistory": "JSON without history",
+    "htmlWithoutHistory": "HTML without history",
     "copyMermaid": "Copy as Mermaid",
     "copyPng": "Copy as PNG (visible area)",
     "leveling": "Enable resource leveling",
@@ -103,7 +106,10 @@
     "restoreVersion": "Discard the current contents and restore version \"{name}\" ({createdAt})? Task Undo/Redo history will be cleared.",
     "restoreVersionLegacyLeveling": "This older version did not record resource leveling. Your current setting will be kept, so the recalculated schedule may differ from the saved comparison.",
     "restoreLabel": "Restore",
-    "import": "Replace the current tasks and assignees with the imported contents?",
+    "import": "Replace the current tasks, assignees, sprints, calendar, leveling setting and project name? Task Undo/Redo history will be cleared.",
+    "importReplaced": "The file replaces {count, plural, one {# saved version with a matching ID} other {# saved versions with matching IDs}}.",
+    "importLosingRestore": "{count, plural, one {# version will become comparison-only} other {# versions will become comparison-only}}. To keep the restore data, cancel and export a full JSON backup first.",
+    "importKept": "{count, plural, one {# local version will be kept} other {# local versions will be kept}}. This history will also be included in future full exports.",
     "importLabel": "Import"
   },
   "mermaid": {
@@ -417,6 +423,7 @@
       "finish": "Planned finish"
     },
     "empty": "No saved versions",
+    "confirmDelete": "Delete this saved version? This cannot be undone. Your current plan will stay unchanged.\n\n{name} ({createdAt})",
     "compareCheck": "Compare \"{name}\"",
     "renameTitle": "Click to rename the version",
     "restoreTitle": "Restore this version’s tasks, resources, sprints, calendar, and saved leveling setting",

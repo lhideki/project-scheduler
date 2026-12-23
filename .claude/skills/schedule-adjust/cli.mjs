@@ -122,18 +122,27 @@ function makeCalendar(holidayMap, exceptions = []) {
     if (y > maxYear) maxYear = y;
   }
   const extraYearHolidays = /* @__PURE__ */ new Map();
-  function nationalHolidayName(iso) {
-    const name = holidayMap.get(iso);
-    if (name !== void 0 || holidayMap.size === 0) return name;
-    const y = Number(iso.slice(0, 4));
-    if (y >= minYear && y <= maxYear) return void 0;
+  function holidayMapForYear(y) {
+    if (holidayMap.size === 0 || y >= minYear && y <= maxYear) return holidayMap;
     let yearMap = extraYearHolidays.get(y);
     if (!yearMap) {
       yearMap = /* @__PURE__ */ new Map();
       for (const [date, n] of buildHolidayMap(y, y)) if (date.startsWith(`${y}-`)) yearMap.set(date, n);
       extraYearHolidays.set(y, yearMap);
     }
-    return yearMap.get(iso);
+    return yearMap;
+  }
+  function nationalHolidayName(iso) {
+    return holidayMapForYear(Number(iso.slice(0, 4))).get(iso);
+  }
+  function upcomingNationalHolidays(from, limit) {
+    if (holidayMap.size === 0) return [];
+    const result = [];
+    for (let y = Number(from.slice(0, 4)); y <= 9999 && result.length < limit; y++) {
+      const entries = [...holidayMapForYear(y)].filter(([date]) => date.startsWith(`${y}-`) && date >= from && !forcedWorkdays.has(date)).sort(([a], [b]) => a.localeCompare(b));
+      result.push(...entries.slice(0, limit - result.length));
+    }
+    return result;
   }
   function isWorkday(d) {
     const iso = toISO(d);
@@ -206,7 +215,7 @@ function makeCalendar(holidayMap, exceptions = []) {
     }
     return cnt;
   }
-  return { isWorkday, isWorkdayStr, snapForward, snapBackward, shift, endFromStart, startFromEnd, workdaysBetween, holidayName, holidayMap, exceptions: normalizedExceptions };
+  return { isWorkday, isWorkdayStr, snapForward, snapBackward, shift, endFromStart, startFromEnd, workdaysBetween, holidayName, nationalHolidayName, upcomingNationalHolidays, holidayMap, exceptions: normalizedExceptions };
 }
 function weekKey(dateStr) {
   const d = parseISO(dateStr);
@@ -4299,6 +4308,9 @@ var ja_default = {
     export: "\u66F8\u304D\u51FA\u3057",
     exportJson: "JSON\u66F8\u304D\u51FA\u3057",
     exportSharedHtml: "\u5171\u6709\u7528HTML\u66F8\u304D\u51FA\u3057",
+    includedVersions: "\u4FDD\u5B58\u3057\u305F\u5C65\u6B74{count}\u4EF6\u3092\u542B\u3080",
+    jsonWithoutHistory: "\u5C65\u6B74\u306A\u3057\u3067JSON\u3092\u66F8\u304D\u51FA\u3059",
+    htmlWithoutHistory: "\u5C65\u6B74\u306A\u3057\u3067HTML\u3092\u66F8\u304D\u51FA\u3059",
     copyMermaid: "Mermaid\u30B3\u30D4\u30FC",
     copyPng: "PNG\u3068\u3057\u3066\u30B3\u30D4\u30FC\uFF08\u8868\u793A\u7BC4\u56F2\uFF09",
     leveling: "\u30EA\u30BD\u30FC\u30B9\u5E73\u6E96\u5316\u3092\u6709\u52B9\u306B\u3059\u308B",
@@ -4386,7 +4398,10 @@ var ja_default = {
     restoreVersion: "\u73FE\u5728\u306E\u5185\u5BB9\u3092\u7834\u68C4\u3057\u3001\u30D0\u30FC\u30B8\u30E7\u30F3\u300C{name}\u300D\uFF08{createdAt}\uFF09\u306E\u72B6\u614B\u306B\u623B\u3057\u307E\u3059\u3002\u30BF\u30B9\u30AF\u306E Undo/Redo \u5C65\u6B74\u3082\u6D88\u53BB\u3057\u307E\u3059\u3002\u3088\u308D\u3057\u3044\u3067\u3059\u304B\uFF1F",
     restoreVersionLegacyLeveling: "\u3053\u306E\u53E4\u3044\u30D0\u30FC\u30B8\u30E7\u30F3\u306B\u306F\u30EA\u30BD\u30FC\u30B9\u5E73\u6E96\u5316\u306E\u6761\u4EF6\u304C\u8A18\u9332\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002\u73FE\u5728\u306E\u8A2D\u5B9A\u3092\u7DAD\u6301\u3059\u308B\u305F\u3081\u3001\u518D\u8A08\u7B97\u5F8C\u306E\u65E5\u7A0B\u306F\u4FDD\u5B58\u6E08\u307F\u306E\u6BD4\u8F03\u8868\u793A\u3068\u7570\u306A\u308B\u5834\u5408\u304C\u3042\u308A\u307E\u3059\u3002",
     restoreLabel: "\u5143\u306B\u623B\u3059",
-    import: "\u73FE\u5728\u306E\u30BF\u30B9\u30AF\u30FB\u62C5\u5F53\u8005\u3092\u3001\u8AAD\u307F\u8FBC\u3093\u3060\u5185\u5BB9\u3067\u7F6E\u304D\u63DB\u3048\u307E\u3059\u3002\u3088\u308D\u3057\u3044\u3067\u3059\u304B\uFF1F",
+    import: "\u73FE\u5728\u306E\u30BF\u30B9\u30AF\u30FB\u62C5\u5F53\u8005\u30FB\u30B9\u30D7\u30EA\u30F3\u30C8\u30FB\u30AB\u30EC\u30F3\u30C0\u30FC\u30FB\u5E73\u6E96\u5316\u8A2D\u5B9A\u30FB\u8A08\u753B\u540D\u3092\u7F6E\u304D\u63DB\u3048\u307E\u3059\u304B\uFF1F \u30BF\u30B9\u30AF\u306E\u300C\u5143\u306B\u623B\u3059\u300D\u300C\u3084\u308A\u76F4\u3057\u300D\u306E\u5C65\u6B74\u3082\u6D88\u53BB\u3055\u308C\u307E\u3059\u3002",
+    importReplaced: "\u540C\u3058ID\u306E\u5C65\u6B74{count}\u4EF6\u306F\u3001\u30D5\u30A1\u30A4\u30EB\u5185\u306E\u5C65\u6B74\u3067\u7F6E\u304D\u63DB\u3048\u307E\u3059\u3002",
+    importLosingRestore: "\u3053\u306E\u3046\u3061{count}\u4EF6\u306F\u6BD4\u8F03\u5C02\u7528\u306B\u306A\u308A\u3001\u5FA9\u5143\u3067\u304D\u306A\u304F\u306A\u308A\u307E\u3059\u3002\u5FA9\u5143\u7528\u30C7\u30FC\u30BF\u3092\u6B8B\u3059\u306B\u306F\u3001\u30AD\u30E3\u30F3\u30BB\u30EB\u3057\u3066\u5148\u306B\u5C65\u6B74\u4ED8\u304D\u306EJSON\u3092\u66F8\u304D\u51FA\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+    importKept: "\u624B\u5143\u306B\u3060\u3051\u3042\u308B\u5C65\u6B74{count}\u4EF6\u306F\u6B8B\u308A\u3001\u4ECA\u5F8C\u306E\u5C65\u6B74\u4ED8\u304D\u66F8\u304D\u51FA\u3057\u306B\u3082\u542B\u307E\u308C\u307E\u3059\u3002",
     importLabel: "\u8AAD\u307F\u8FBC\u3080"
   },
   mermaid: {
@@ -4700,6 +4715,7 @@ var ja_default = {
       finish: "\u5B8C\u4E86\u4E88\u5B9A"
     },
     empty: "\u4FDD\u5B58\u3055\u308C\u305F\u30D0\u30FC\u30B8\u30E7\u30F3\u306F\u3042\u308A\u307E\u305B\u3093",
+    confirmDelete: "\u3053\u306E\u30D0\u30FC\u30B8\u30E7\u30F3\u3092\u524A\u9664\u3057\u307E\u3059\u304B\uFF1F \u3053\u306E\u64CD\u4F5C\u306F\u5143\u306B\u623B\u305B\u307E\u305B\u3093\u3002\u73FE\u5728\u306E\u8A08\u753B\u306F\u5909\u308F\u308A\u307E\u305B\u3093\u3002\n\n\u300C{name}\u300D\uFF08{createdAt}\uFF09",
     compareCheck: "\u300C{name}\u300D\u3092\u6BD4\u8F03\u3059\u308B",
     renameTitle: "\u30AF\u30EA\u30C3\u30AF\u3057\u3066\u30D0\u30FC\u30B8\u30E7\u30F3\u540D\u3092\u5909\u66F4",
     restoreTitle: "\u3053\u306E\u30D0\u30FC\u30B8\u30E7\u30F3\u306E\u30BF\u30B9\u30AF\u30FB\u62C5\u5F53\u8005\u30FB\u30B9\u30D7\u30EA\u30F3\u30C8\u30FB\u30AB\u30EC\u30F3\u30C0\u30FC\u3068\u3001\u8A18\u9332\u3055\u308C\u3066\u3044\u308B\u5E73\u6E96\u5316\u8A2D\u5B9A\u3092\u5FA9\u5143\u3057\u307E\u3059",
@@ -4914,6 +4930,9 @@ var en_default = {
     export: "Export",
     exportJson: "Export JSON",
     exportSharedHtml: "Export shareable HTML",
+    includedVersions: "{count, plural, one {Includes # saved version} other {Includes # saved versions}}",
+    jsonWithoutHistory: "JSON without history",
+    htmlWithoutHistory: "HTML without history",
     copyMermaid: "Copy as Mermaid",
     copyPng: "Copy as PNG (visible area)",
     leveling: "Enable resource leveling",
@@ -5001,7 +5020,10 @@ var en_default = {
     restoreVersion: 'Discard the current contents and restore version "{name}" ({createdAt})? Task Undo/Redo history will be cleared.',
     restoreVersionLegacyLeveling: "This older version did not record resource leveling. Your current setting will be kept, so the recalculated schedule may differ from the saved comparison.",
     restoreLabel: "Restore",
-    import: "Replace the current tasks and assignees with the imported contents?",
+    import: "Replace the current tasks, assignees, sprints, calendar, leveling setting and project name? Task Undo/Redo history will be cleared.",
+    importReplaced: "The file replaces {count, plural, one {# saved version with a matching ID} other {# saved versions with matching IDs}}.",
+    importLosingRestore: "{count, plural, one {# version will become comparison-only} other {# versions will become comparison-only}}. To keep the restore data, cancel and export a full JSON backup first.",
+    importKept: "{count, plural, one {# local version will be kept} other {# local versions will be kept}}. This history will also be included in future full exports.",
     importLabel: "Import"
   },
   mermaid: {
@@ -5315,6 +5337,7 @@ var en_default = {
       finish: "Planned finish"
     },
     empty: "No saved versions",
+    confirmDelete: "Delete this saved version? This cannot be undone. Your current plan will stay unchanged.\n\n{name} ({createdAt})",
     compareCheck: 'Compare "{name}"',
     renameTitle: "Click to rename the version",
     restoreTitle: "Restore this version\u2019s tasks, resources, sprints, calendar, and saved leveling setting",
