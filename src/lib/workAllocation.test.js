@@ -1,13 +1,30 @@
 import { describe, it, expect } from "vitest";
 import { buildHolidayMap, makeCalendar } from "./calendar.js";
 import {
-  dailyLoads, createCapacityLedger, allocateWork, commitAllocation,
+  dailyLoads, displayAllocationDays, createCapacityLedger, allocateWork, commitAllocation,
   consecutiveDateRuns, idleSegments, allocationProgressPoint, ALLOCATION_SEARCH_WORKDAYS,
 } from "./workAllocation.js";
 
 // 2024-01-15(月)〜2024-02-09 は土日以外の非稼働日が無い期間。
 const cal = makeCalendar(buildHolidayMap(2024, 2024));
 const res = (weeklyCapacity, monthlyCapacity) => ({ id: "r1", name: "R1", weeklyCapacity, monthlyCapacity });
+
+describe("displayAllocationDays", () => {
+  it("日別割当と週合計の端数を保持し、加減算の誤差を表示しない", () => {
+    const loads = dailyLoads(cal, "2024-01-15", 1.005);
+    expect(displayAllocationDays(loads[1].load)).toBe(0.005);
+    expect(displayAllocationDays(loads[0].load + loads[1].load)).toBe(1.005);
+    expect(displayAllocationDays(0.1 + 0.2)).toBe(0.3);
+    expect(displayAllocationDays(0)).toBe(0);
+  });
+
+  it("平準化した部分割当や小さな正の負荷を0にしない", () => {
+    const r = allocateWork(createCapacityLedger(), res(1.004, 0), cal, "2024-01-15", 1.01);
+    expect(r.alloc.map(a => displayAllocationDays(a.load))).toEqual([1, 0.004, 0.006]);
+    expect(displayAllocationDays(0.000001)).toBe(0.000001);
+    expect(displayAllocationDays(0.0000000001)).toBe(0.0000000001);
+  });
+});
 
 describe("allocateWork", () => {
   it("早い日から日次・週次・月次の残りの最小値を割り当てる", () => {
