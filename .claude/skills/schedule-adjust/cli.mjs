@@ -4340,6 +4340,7 @@ var IntlMessageFormat = class IntlMessageFormat2 {
 var ja_default = {
   common: {
     completeYear: "\u5E74\u306F4\u6841\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002\u5165\u529B\u9014\u4E2D\u3067\u6B04\u3092\u96E2\u308C\u308B\u3068\u76F4\u524D\u306E\u65E5\u4ED8\u306B\u623B\u308A\u307E\u3059\u3002",
+    scrollTable: "\u8868\u3092\u6A2A\u306B\u30B9\u30AF\u30ED\u30FC\u30EB\u3057\u3066\u5168\u9805\u76EE\u3092\u8868\u793A",
     close: "\u9589\u3058\u308B",
     cancel: "\u30AD\u30E3\u30F3\u30BB\u30EB",
     delete: "\u524A\u9664",
@@ -4570,6 +4571,8 @@ var ja_default = {
     newMilestoneName: "\u65B0\u898F\u30DE\u30A4\u30EB\u30B9\u30C8\u30FC\u30F3",
     newTaskPlaceholder: "\u65B0\u3057\u3044\u30BF\u30B9\u30AF\u3092\u8FFD\u52A0\u3057\u3066 Enter",
     confirmDelete: "\u300C{name}\u300D\u3092\u524A\u9664\u3057\u307E\u3059\u3002\u5B50\u30BF\u30B9\u30AF\u304C\u3042\u308B\u5834\u5408\u306F\u307E\u3068\u3081\u3066\u524A\u9664\u3055\u308C\u307E\u3059\u3002\u3088\u308D\u3057\u3044\u3067\u3059\u304B\uFF1F",
+    paneLabel: "WBS\u306E\u5E45",
+    paneKeys: "\u5DE6\u53F3\u30AD\u30FC\u3067\u5E45\u3092\u8ABF\u6574\u3057\u307E\u3059\u3002Home\u3067\u30AC\u30F3\u30C8\u3092\u5E83\u3052\u3001End\u3067WBS\u3092\u5E83\u3052\u307E\u3059\u3002Enter\u3067\u81EA\u52D5\u5E45\u306B\u623B\u3057\u307E\u3059\u3002",
     paneResizeTitle: "\u30C9\u30E9\u30C3\u30B0\u3067\u30DA\u30A4\u30F3\u5E45\u3092\u8ABF\u6574\uFF08\u30C0\u30D6\u30EB\u30AF\u30EA\u30C3\u30AF\u3067\u81EA\u52D5\u5E45\u306B\u623B\u3059\uFF09",
     toast: {
       rowCopied: "\u884C\u3092\u30AF\u30EA\u30C3\u30D7\u30DC\u30FC\u30C9\u306B\u30B3\u30D4\u30FC\u3057\u307E\u3057\u305F",
@@ -4999,6 +5002,7 @@ var ja_default = {
 var en_default = {
   common: {
     completeYear: "Enter a four-digit year. Leaving an incomplete year restores the previous date.",
+    scrollTable: "Scroll sideways to see all columns",
     close: "Close",
     cancel: "Cancel",
     delete: "Delete",
@@ -5229,6 +5233,8 @@ var en_default = {
     newMilestoneName: "New milestone",
     newTaskPlaceholder: "Type a new task and press Enter",
     confirmDelete: 'Delete "{name}"? Its child tasks, if any, will also be deleted.',
+    paneLabel: "WBS width",
+    paneKeys: "Use Left and Right to resize. Home gives the chart more room. End expands the WBS. Enter restores automatic width.",
     paneResizeTitle: "Drag to resize the pane (double-click to reset to auto width)",
     toast: {
       rowCopied: "Copied the row to the clipboard",

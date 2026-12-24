@@ -1,5 +1,9 @@
 # Recurring-task detail visual reference (Issue #60)
 
+The following records the original acceptance. Desktop detail still uses this
+fixture. Mobile detail now uses the [narrow workspace reference](narrow-workspace.md)
+and also renders this historical detail for inspection.
+
 `recurrence-detail-issue60.html.gz` is an immutable, unmodified standalone HTML
 from the canonical Issue #60 build based on master
 `a56a61e1f96b613ff5193c2443471353f62f051f`. Decompressed SHA-256:

@@ -1,6 +1,7 @@
 {
   "common": {
     "completeYear": "年は4桁で入力してください。入力途中で欄を離れると直前の日付に戻ります。",
+    "scrollTable": "表を横にスクロールして全項目を表示",
     "close": "閉じる",
     "cancel": "キャンセル",
     "delete": "削除",
@@ -231,6 +232,8 @@
     "newMilestoneName": "新規マイルストーン",
     "newTaskPlaceholder": "新しいタスクを追加して Enter",
     "confirmDelete": "「{name}」を削除します。子タスクがある場合はまとめて削除されます。よろしいですか？",
+    "paneLabel": "WBSの幅",
+    "paneKeys": "左右キーで幅を調整します。Homeでガントを広げ、EndでWBSを広げます。Enterで自動幅に戻します。",
     "paneResizeTitle": "ドラッグでペイン幅を調整（ダブルクリックで自動幅に戻す）",
     "toast": {
       "rowCopied": "行をクリップボードにコピーしました",

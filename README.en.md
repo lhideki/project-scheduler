@@ -55,6 +55,7 @@ All three pages are served from the same site, so they share the plan saved in y
 ## Features
 
 - Edit a WBS as an outline and view its Gantt chart against a working-day calendar that accounts for weekends and Japanese public holidays.
+- To reveal the chart on a narrow screen, drag the divider at the right of the WBS to the left. With the divider focused, use the arrow keys to resize, `Home` to expand the chart, or `End` to expand the WBS. Press `Enter` or double-click to fit the columns again. Scroll sideways within the Sprints, Calendar and Versions tables to reach all fields and actions.
 - Navigate cells with the arrow keys, copy and paste individual cells or rows, and undo or redo task edits. Continuous input is one Undo step when committed with Enter or a focus change; editing the same cell again creates a separate step.
 - When you switch views and return to WBS in the same plan, copied cells and rows keep their original predecessor, assignee and sprint references. If the clipboard supports only text, use the WBS Paste button to keep those references. Copy again after loading another plan.
 - Add company holidays or extra working days in the `Calendar` tab to override weekends and public holidays.

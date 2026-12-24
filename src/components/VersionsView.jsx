@@ -4,6 +4,7 @@ import { toISO, parseISO } from "../lib/calendar.js";
 import { indexVersionTasks } from "../lib/versionComparison.js";
 import { makeDateScale } from "../dom/pointerDrag.js";
 import { IconBtn } from "./IconBtn.jsx";
+import { ScrollableTable } from "./ScrollableTable.jsx";
 import { useI18n } from "./I18nProvider.jsx";
 
 /* =========================================================================================
@@ -58,12 +59,12 @@ export function VersionsView({ versions, onSave, onDelete, onRename, onRestore, 
         <IconBtn icon={Save} label={t("versions.save")} onClick={() => { onSave(name || t("versions.defaultName", { n: versions.length + 1 })); setName(""); }} small />
       </div>
 
-      <div className="border border-slate-200 rounded-lg overflow-hidden">
-        <table className="w-full text-xs">
+      <ScrollableTable label={t("tabs.versions")} hasRows={versions.length > 0}>
+        <table className="w-full text-xs max-lg:min-w-[44rem]">
           <thead className="bg-slate-50 text-slate-500">
             <tr>
               <th className="w-8" />
-              <th className="text-left px-3 py-2 font-medium">{t("versions.columns.name")}</th>
+              <th scope="col" id="versions-col-name" className="text-left px-3 py-2 font-medium">{t("versions.columns.name")}</th>
               <th className="text-left px-3 py-2 font-medium">{t("versions.columns.savedAt")}</th>
               <th className="text-left px-3 py-2 font-medium">{t("versions.columns.taskCount")}</th>
               <th className="text-left px-3 py-2 font-medium">{t("versions.columns.finish")}</th>
@@ -84,11 +85,11 @@ export function VersionsView({ versions, onSave, onDelete, onRename, onRestore, 
                 <tr key={v.id} className="border-t border-slate-100">
                   <td className="px-2 py-1.5"><input type="checkbox" checked={checked.includes(v.id)} onChange={() => toggle(v.id)} aria-label={t("versions.compareCheck", { name: v.name })} /></td>
                   <td className="px-3 py-1.5">
-                    <input
+                    <input aria-labelledby="versions-col-name"
                       value={v.name}
                       onChange={e => onRename(v.id, e.target.value)}
                       title={t("versions.renameTitle")}
-                      className="bg-transparent outline-hidden w-full rounded-sm px-1 py-0.5 -mx-1 hover:bg-slate-50 focus:bg-white focus:ring-1 focus:ring-indigo-300"
+                      className="bg-transparent outline-hidden w-full max-lg:min-w-40 rounded-sm px-1 py-0.5 -mx-1 hover:bg-slate-50 focus:bg-white focus:ring-1 focus:ring-indigo-300"
                     />
                   </td>
                   <td className="px-3 py-1.5 font-mono text-slate-500">{fmtDateTime(v.createdAt)}</td>
@@ -101,11 +102,11 @@ export function VersionsView({ versions, onSave, onDelete, onRename, onRestore, 
                         disabled={!v.hasFullSnapshot}
                         title={v.hasFullSnapshot ? t("versions.restoreTitle") : t("versions.restoreUnsupportedTitle")}
                         aria-label={v.hasFullSnapshot ? t("versions.restoreTitle") : t("versions.restoreUnsupportedTitle")}
-                        className={v.hasFullSnapshot ? "text-slate-300 hover:text-indigo-600" : "text-slate-200 cursor-not-allowed"}
+                        className={"max-lg:p-2 " + (v.hasFullSnapshot ? "text-slate-300 hover:text-indigo-600" : "text-slate-200 cursor-not-allowed")}
                       >
                         <RotateCcw size={13} />
                       </button>
-                      <button onClick={() => onDelete(v.id)} title={t("common.delete")} aria-label={t("common.delete")} className="text-slate-300 hover:text-red-500"><Trash2 size={13} /></button>
+                      <button onClick={() => onDelete(v.id)} title={t("common.delete")} aria-label={t("common.delete")} className="text-slate-300 hover:text-red-500 max-lg:p-2"><Trash2 size={13} /></button>
                     </div>
                   </td>
                 </tr>
@@ -113,7 +114,7 @@ export function VersionsView({ versions, onSave, onDelete, onRename, onRestore, 
             })}
           </tbody>
         </table>
-      </div>
+      </ScrollableTable>
 
       {selected.length > 0 && (
         <div>
