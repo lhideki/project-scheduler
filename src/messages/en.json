@@ -439,6 +439,7 @@
   },
   "network": {
     "tidy": "Auto layout",
+    "legend": "Network legend",
     "group": "Group ({count, plural, one {# task} other {# tasks}})",
     "fixedMilestone": "Fixed milestone",
     "milestone": "Milestone",

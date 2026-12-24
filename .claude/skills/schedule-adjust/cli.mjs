@@ -4781,6 +4781,7 @@ var ja_default = {
   },
   network: {
     tidy: "\u6574\u9813\u8868\u793A",
+    legend: "\u30CD\u30C3\u30C8\u30EF\u30FC\u30AF\u56F3\u306E\u51E1\u4F8B",
     group: "\u30B0\u30EB\u30FC\u30D7\uFF08\u914D\u4E0B {count}\u4EF6\uFF09",
     fixedMilestone: "\u56FA\u5B9A\u30DE\u30A4\u30EB\u30B9\u30C8\u30FC\u30F3",
     milestone: "\u30DE\u30A4\u30EB\u30B9\u30C8\u30FC\u30F3",
@@ -5423,6 +5424,7 @@ var en_default = {
   },
   network: {
     tidy: "Auto layout",
+    legend: "Network legend",
     group: "Group ({count, plural, one {# task} other {# tasks}})",
     fixedMilestone: "Fixed milestone",
     milestone: "Milestone",
