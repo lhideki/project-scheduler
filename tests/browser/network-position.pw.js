@@ -93,3 +93,33 @@ test("a network drag commits once and cancelling a preview preserves both the pl
   expect(await pos(task)).toEqual(moved);
   expect((await stored(page))[1]).toEqual(before[1]);
 });
+
+test("dragging in from the bottom right keeps the pointer, preview and saved coordinates together", async ({ page }) => {
+  await page.setViewportSize({ width: 930, height: 660 });
+  await open(page, [{ name: "Far", diagX: 1800, diagY: 1250 }, { name: "Here" }]);
+  const far = node(page, "Far");
+  await far.scrollIntoViewIfNeeded();
+  const rect = far.locator("rect").first();
+  // Use the SVG rectangle itself, independent of the thicker stroke on selection.
+  const box = () => rect.evaluate(r => r.getBoundingClientRect().toJSON());
+  const before = await box();
+  const scroll = () => far.evaluate(g => {
+    const host = g.ownerSVGElement.parentElement;
+    return [host.scrollLeft, host.scrollTop];
+  });
+  const scrolled = await scroll();
+  expect(scrolled.every(n => n > 0)).toBe(true);
+  await page.mouse.move(before.x + 28, before.y + 34);
+  await page.mouse.down();
+  await page.mouse.move(before.x + 28 - 120, before.y + 34 - 90, { steps: 10 });
+  await expect.poll(() => pos(far)).toEqual({ x: 1680, y: 1160, fits: true });
+  expect(await scroll()).toEqual(scrolled);
+  await page.mouse.up();
+  await saved(page);
+  expect((await stored(page))[0]).toMatchObject({ diagX: 1680, diagY: 1160 });
+  const after = await box();
+  expect(after.x).toBeCloseTo(before.x - 120);
+  expect(after.y).toBeCloseTo(before.y - 90);
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => pos(far)).toEqual({ x: 1800, y: 1250, fits: true });
+});

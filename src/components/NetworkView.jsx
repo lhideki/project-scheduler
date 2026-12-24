@@ -151,8 +151,11 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const svgWidth = Math.max(width, viewSize.w);
-  const svgHeight = Math.max(height, viewSize.h - 40); // 40 = 上部の操作説明バーの高さ分
+  // 端までスクロールした状態でノードを内側へ動かしても、描画領域の縮小で
+  // スクロール位置がずれてドラッグ量に加算されないよう、表示中の範囲を維持する。
+  const [scrollBounds, setScrollBounds] = useState({ w: 0, h: 0 });
+  const svgWidth = Math.max(width, viewSize.w, scrollBounds.w);
+  const svgHeight = Math.max(height, viewSize.h - 40, scrollBounds.h); // 40 = 上部の操作説明バーの高さ分
 
   const [edgeEdit, setEdgeEdit] = useState(null);
   const [linkDrag, setLinkDrag] = useState(null); // ドラッグによる依存関係作成（ガントチャートと同じ操作性）
@@ -209,7 +212,12 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
     startPointerDrag(e, {
       onMove: ev => {
         if (ev.pointerId !== e.pointerId) return;
-        moved = true;
+        if (!moved) {
+          const host = containerRef.current;
+          if (!host) return;
+          setScrollBounds({ w: host.scrollLeft ? svgWidth : 0, h: host.scrollTop ? svgHeight : 0 });
+          moved = true;
+        }
         setNodeDrag(position(ev));
       },
       onEnd: ev => {
@@ -245,6 +253,7 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
   // 整頓表示：ドラッグで動かした位置（diagX/diagY）をすべて解除し、WBS番号順（アウトライン）に
   // 基づく自動配置に戻す。
   function tidyLayout() {
+    setScrollBounds({ w: 0, h: 0 });
     setTasks(prev => prev.map(t => {
       if (t.diagX == null && t.diagY == null) return t;
       const { diagX, diagY, ...rest } = t;
