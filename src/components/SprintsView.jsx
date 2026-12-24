@@ -1,10 +1,13 @@
 import React, { useMemo } from "react";
+import { ScheduleDateInput } from "./ScheduleDateInput.jsx";
 import { Plus, Trash2, AlertTriangle } from "lucide-react";
 import { uid } from "../lib/taskTree.js";
 import { toISO, parseISO, cal_addDaysISO } from "../lib/calendar.js";
 import { computeOverlappingSprintIds, sprintColorForId } from "../lib/sprints.js";
+import { sprintChoices } from "../lib/assignmentChoices.js";
 import { makeDateScale } from "../dom/pointerDrag.js";
 import { IconBtn } from "./IconBtn.jsx";
+import { ScrollableTable } from "./ScrollableTable.jsx";
 import { useI18n } from "./I18nProvider.jsx";
 
 /* =========================================================================================
@@ -12,6 +15,7 @@ import { useI18n } from "./I18nProvider.jsx";
    ========================================================================================= */
 export function SprintsView({ sprints, setSprints, removeSprint, tasks, requestConfirm }) {
   const { t, fmtMonthDay } = useI18n();
+  const sprintOptions = useMemo(() => sprintChoices(sprints, t), [sprints, t]);
   function update(id, patch) { setSprints(prev => prev.map(s => (s.id === id ? { ...s, ...patch } : s))); }
   function add() {
     const id = uid("sprint");
@@ -22,7 +26,9 @@ export function SprintsView({ sprints, setSprints, removeSprint, tasks, requestC
     ]);
   }
   function remove(id) {
-    requestConfirm(t("sprints.confirmDelete"), () => removeSprint(id), t("common.deleteConfirm"));
+    const choice = sprintOptions.get(id);
+    const prompt = t("sprints.confirmDelete");
+    requestConfirm(choice.detail ? prompt + "\n\n" + choice.label : prompt, () => removeSprint(id), t("common.deleteConfirm"));
   }
 
   const taskCountOf = useMemo(() => {
@@ -60,14 +66,14 @@ export function SprintsView({ sprints, setSprints, removeSprint, tasks, requestC
           <h3 className="text-sm font-semibold text-slate-700">{t("sprints.title")}</h3>
           <IconBtn icon={Plus} label={t("sprints.add")} onClick={add} small />
         </div>
-        <div className="border border-slate-200 rounded-lg overflow-hidden">
-          <table className="w-full text-xs">
+        <ScrollableTable label={t("sprints.title")} hasRows={sprints.length > 0}>
+          <table className="w-full text-xs max-lg:min-w-[48rem]">
             <thead className="bg-slate-50 text-slate-500">
               <tr>
-                <th className="text-left px-3 py-2 font-medium w-32">{t("sprints.columns.name")}</th>
-                <th className="text-left px-3 py-2 font-medium">{t("sprints.columns.theme")}</th>
-                <th className="text-left px-3 py-2 font-medium w-32">{t("sprints.columns.start")}</th>
-                <th className="text-left px-3 py-2 font-medium w-32">{t("sprints.columns.end")}</th>
+                <th scope="col" id="sprints-col-name" className="text-left px-3 py-2 font-medium w-32">{t("sprints.columns.name")}</th>
+                <th scope="col" id="sprints-col-theme" className="text-left px-3 py-2 font-medium">{t("sprints.columns.theme")}</th>
+                <th scope="col" id="sprints-col-start" className="text-left px-3 py-2 font-medium w-32">{t("sprints.columns.start")}</th>
+                <th scope="col" id="sprints-col-end" className="text-left px-3 py-2 font-medium w-32">{t("sprints.columns.end")}</th>
                 <th className="text-left px-3 py-2 font-medium w-20">{t("sprints.columns.taskCount")}</th>
                 <th className="w-10" />
               </tr>
@@ -80,22 +86,22 @@ export function SprintsView({ sprints, setSprints, removeSprint, tasks, requestC
                 return (
                   <tr key={sp.id} className={"border-t border-slate-100" + (overlapping || invalidRange ? " bg-amber-50/60" : "")}>
                     <td className="px-3 py-1.5">
-                      <input value={sp.name} onChange={e => update(sp.id, { name: e.target.value })}
-                        className="bg-transparent outline-hidden w-full font-medium" />
+                      <input aria-labelledby="sprints-col-name" title={sp.name} value={sp.name} onChange={e => update(sp.id, { name: e.target.value })}
+                        className="bg-transparent outline-hidden w-full font-medium max-lg:min-w-40 focus:ring-1 focus:ring-indigo-400" />
                     </td>
                     <td className="px-3 py-1.5">
-                      <input value={sp.theme || ""} onChange={e => update(sp.id, { theme: e.target.value })}
+                      <input aria-labelledby="sprints-col-theme" title={sp.theme} value={sp.theme || ""} onChange={e => update(sp.id, { theme: e.target.value })}
                         placeholder={t("sprints.themePlaceholder")}
-                        className="bg-transparent outline-hidden w-full placeholder-slate-300" />
+                        className="bg-transparent outline-hidden w-full placeholder-slate-300 max-lg:min-w-40 focus:ring-1 focus:ring-indigo-400" />
                     </td>
                     <td className="px-3 py-1.5">
-                      <input type="date" value={sp.startDate || ""} onChange={e => update(sp.id, { startDate: e.target.value })}
-                        className="bg-transparent outline-hidden w-full font-mono" />
+                      <ScheduleDateInput value={sp.startDate || ""} onChange={e => update(sp.id, { startDate: e.target.value })}
+                        aria-labelledby="sprints-col-start" className="bg-transparent outline-hidden w-full font-mono focus:ring-1 focus:ring-indigo-400" />
                     </td>
                     <td className="px-3 py-1.5">
                       <div className="flex items-center gap-1">
-                        <input type="date" value={sp.endDate || ""} onChange={e => update(sp.id, { endDate: e.target.value })}
-                          className="bg-transparent outline-hidden w-full font-mono" />
+                        <ScheduleDateInput value={sp.endDate || ""} onChange={e => update(sp.id, { endDate: e.target.value })}
+                          aria-labelledby="sprints-col-end" className="bg-transparent outline-hidden w-full font-mono focus:ring-1 focus:ring-indigo-400" />
                         {(overlapping || invalidRange) && (
                           <span
                             title={invalidRange ? t("sprints.invalidRange") : t("sprints.overlapping")}
@@ -108,13 +114,13 @@ export function SprintsView({ sprints, setSprints, removeSprint, tasks, requestC
                       </div>
                     </td>
                     <td className="px-3 py-1.5 font-mono text-slate-500">{t("sprints.taskCount", { count: taskCountOf.get(sp.id) || 0 })}</td>
-                    <td className="px-1"><button onClick={() => remove(sp.id)} title={t("common.delete")} aria-label={t("common.delete")} className="text-slate-300 hover:text-red-500"><Trash2 size={13} /></button></td>
+                    <td className="px-1"><button onClick={() => remove(sp.id)} title={t("common.delete")} aria-label={t("common.delete")} aria-description={sprintOptions.get(sp.id).label} className="text-slate-300 hover:text-red-500 max-lg:p-2"><Trash2 size={13} /></button></td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
-        </div>
+        </ScrollableTable>
         <p className="text-[11px] text-slate-400 mt-1">{t("sprints.note")}</p>
       </div>
 
@@ -132,9 +138,9 @@ export function SprintsView({ sprints, setSprints, removeSprint, tasks, requestC
               const x = xOf(sp.startDate), w = Math.max(2, xOf(sp.endDate) + dayWidth - x);
               return (
                 <div key={sp.id} className="flex items-center" style={{ height: 26 }}>
-                  <div style={{ width: 100, color: c.text }} className="text-[11px] shrink-0 truncate font-medium">{sp.name}</div>
+                  <div style={{ width: 100, color: c.text }} className="text-[11px] shrink-0 truncate font-medium">{sprintOptions.get(sp.id).short}</div>
                   <div style={{ position: "relative", width: timelineWidth, height: 18, background: "#F8FAFC", borderRadius: 4, flexShrink: 0 }}>
-                    <div title={sp.theme || sp.name} style={{ position: "absolute", left: x, width: w, top: 0, height: 18, background: c.band, border: `1px solid ${c.tagBorder}`, borderRadius: 4 }} />
+                    <div title={sp.theme || sprintOptions.get(sp.id).label} style={{ position: "absolute", left: x, width: w, top: 0, height: 18, background: c.band, border: `1px solid ${c.tagBorder}`, borderRadius: 4 }} />
                   </div>
                 </div>
               );

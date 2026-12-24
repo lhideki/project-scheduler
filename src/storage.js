@@ -216,11 +216,17 @@ export function createProjectStorage() {
     },
     // An unloading document can lose a queued lock request. Never bypass the
     // lock. Only stage a retry for this tab's current history entry.
-    stageReload(edit) {
-      if (!local || conflict || (!waitingForWrite && !partialWrite)) return;
+    stageReload(edit, { downloadOnly = false } = {}) {
+      if (!local || (!downloadOnly && (conflict || (!waitingForWrite && !partialWrite)))) return;
       try {
         const entry = window.navigation?.currentEntry?.id;
         if (!entry || !window.navigator?.locks?.request) return;
+        // A settled failure or paused editor has no permission to retry.
+        // Omit the base entirely so older readers also reject this as a write.
+        if (downloadOnly) {
+          window.sessionStorage.setItem(reloadKey, JSON.stringify({ entry, at: Date.now(), edit, downloadOnly }));
+          return;
+        }
         const note = { entry, at: Date.now(), previous, edit };
         try {
           window.sessionStorage.setItem(reloadKey, JSON.stringify(note));
@@ -240,17 +246,27 @@ export function createProjectStorage() {
         }
       } catch { /* Optional, limited by session storage availability and quota. */ }
     },
-    takeReload({ onConflict } = {}) {
+    takeReload({ onConflict, onDownload } = {}) {
       if (!local) return;
       try {
         const raw = window.sessionStorage.getItem(reloadKey);
         if (raw === null) return;
         window.sessionStorage.removeItem(reloadKey);
-        const { entry, at, previous: base, edit } = JSON.parse(raw);
+        const { entry, at, previous: base, edit, downloadOnly } = JSON.parse(raw);
         const age = Date.now() - at;
         if (!entry || entry !== window.navigation?.currentEntry?.id ||
             window.performance?.getEntriesByType("navigation")[0]?.type !== "reload" ||
             !Number.isFinite(at) || age < 0 || age > 30000 || !window.navigator?.locks?.request) return;
+        // Only offer complete snapshots. Never fill missing fields from the sample.
+        const project = edit?.project;
+        if (typeof project?.projectName !== "string" || typeof project.levelingOn !== "boolean" ||
+            !Array.isArray(project.tasks) || !Array.isArray(project.resources) || !Array.isArray(project.sprints) ||
+            !Array.isArray(project.calendarExceptions) || !Array.isArray(edit.versions)) return;
+        const differs = () => previous[0] !== JSON.stringify(project) || previous[1] !== JSON.stringify(edit.versions);
+        if (downloadOnly !== undefined) {
+          if (downloadOnly === true && base === undefined && onDownload && differs()) onDownload(edit);
+          return;
+        }
         // Both strings were just read under the ordinary project lock. A newer
         // save in either key wins, even when no storage event was delivered.
         if (!Array.isArray(base) || base.length !== previous.length) return;
@@ -262,18 +278,9 @@ export function createProjectStorage() {
           base[1] = JSON.stringify(edit.versions.slice(1));
         }
         if (base.some(raw => raw !== null && typeof raw !== "string")) return;
-        // This is our complete current snapshot, not a legacy plan. Do not
-        // silently fill missing fields from the sample plan or empty defaults.
-        const project = edit?.project;
-        if (typeof project?.projectName === "string" && typeof project.levelingOn === "boolean" &&
-            Array.isArray(project.tasks) && Array.isArray(project.resources) && Array.isArray(project.sprints) &&
-            Array.isArray(project.calendarExceptions) && Array.isArray(edit.versions)) {
-          if (previous.every((raw, i) => raw === base[i])) return edit;
-          // The saved pair wins. The interrupted edit can only be offered
-          // separately for download, and only if it isn't already saved.
-          if (onConflict && (previous[0] !== JSON.stringify(project) ||
-              previous[1] !== JSON.stringify(edit.versions))) onConflict(edit);
-        }
+        if (previous.every((raw, i) => raw === base[i])) return edit;
+        // A newer save wins. Offer the interrupted edit only if it isn't already saved.
+        if (onConflict && differs()) onConflict(edit);
       } catch { /* Always prefer the stored plan over an unusable retry. */ }
     },
     watch(onConflict) {

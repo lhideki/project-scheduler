@@ -19,11 +19,12 @@ import {
 } from "./lib/i18n.js";
 import {
   downloadJSON, downloadTextFile, copyTextToClipboard, generateMermaidGantt,
-  buildProjectExport, getExportProblem, prepareProjectImport,
+  buildProjectExport, buildCompatibleHistoryCopy, getExportProblem, prepareProjectImport,
 } from "./lib/exportUtils.js";
 import { buildExportFilename } from "./lib/exportFilename.js";
 import { useUtcToday } from "./components/useUtcToday.js";
 import { seedData } from "./lib/seedData.js";
+import { nextVersionName, versionLabels } from "./lib/versionNames.js";
 import { buildVersionSnapshot, hasFullVersionSnapshot, previewVersionImport, restoreVersionSnapshot } from "./lib/versionSnapshot.js";
 import { createTaskHistory, taskHistoryReducer, canUndoTasks, canRedoTasks } from "./lib/history.js";
 import { createProjectStorage } from "./storage.js";
@@ -174,11 +175,12 @@ export default function App() {
   const [sprints, setSprints] = useState(initialProject.sprints);
   const [calendarExceptions, setCalendarExceptions] = useState(initialProject.calendarExceptions);
   const [versions, setVersions] = useState(initialProject.versions);
+  const versionNames = useMemo(() => versionLabels(versions, t), [versions, t]);
   // A file read/confirmation can outlive version edits; merge only against committed history.
   const versionsRef = useRef(versions);
   useLayoutEffect(() => { versionsRef.current = versions; }, [versions]);
   const [tab, setTab] = useState("gantt");
-  // 画面切り替えをまたぐのは、貼り付け時に参照先を照合できるセルだけ。
+  // 計画内の画面切り替えをまたぐのは、貼り付け時に参照先を照合できるセルと行。
   const [wbsClipboard, setWbsClipboard] = useState(null);
   useEffect(() => {
     if (tab !== "gantt") setWbsClipboard(value => value?.reference ? value : null);
@@ -209,6 +211,12 @@ export default function App() {
   const [saveConflict, setSaveConflict] = useState(false);
   const [restoreBlocked, setRestoreBlocked] = useState(false);
   const [exportProblem, setExportProblem] = useState(null);
+  const exportNotice = useRef(null);
+  // Opening a far tab on a narrow screen can scroll the entire document.
+  // Reveal the first part of the warning and its choices without stealing focus.
+  useLayoutEffect(() => {
+    if (exportProblem) exportNotice.current?.scrollIntoView({ block: "nearest", inline: "start" });
+  }, [exportProblem]);
   const [importResult, setImportResult] = useState(() => embeddedProject && !embeddedProject.ok
     ? { kind: embeddedProject.syntaxError ? "syntax" : "invalid", issues: embeddedProject.issues || [] }
     : null);
@@ -455,7 +463,11 @@ export default function App() {
           return;
         }
         let interrupted;
-        const retry = projectStorage.takeReload({ onConflict: edit => { interrupted = edit; } });
+        let downloadOnly = false;
+        const retry = projectStorage.takeReload({
+          onConflict: edit => { interrupted = edit; },
+          onDownload: edit => { interrupted = edit; downloadOnly = true; },
+        });
         const { data, recovery, issues } = restoreStoredProject(projectRead, versionsRead, seed);
         // Even an exact match cannot authorize overwriting unreadable data.
         // A replacement confirmed before the reload may still be in the queue.
@@ -464,7 +476,8 @@ export default function App() {
         if (interrupted) {
           try {
             const copy = normalizeStoredProject(interrupted.project, interrupted.versions);
-            backup = { data: copy, needsRepair: !!getExportProblem(copy), recovery };
+            const message = recovery ? "save.reloadUnrestored" : downloadOnly ? "save.reloadUnsaved" : "save.reloadConflict";
+            backup = { data: copy, needsRepair: !!getExportProblem(copy), message };
             setReloadBackup(backup);
           } catch { /* A damaged retry must not prevent recovery of the saved data. */ }
         }
@@ -537,9 +550,9 @@ export default function App() {
     if (cancelLinkedRead()) showToast(t("toast.linkedEditKept"), { error: true });
   }
   useLayoutEffect(keepLinkedEdits, [saveSnapshot]);
-  // Text drafts (quick add, dependencies, rename) may not have reached saveSnapshot yet.
+  // Drafts (quick add, dependencies, rename, partially typed years) can precede saveSnapshot.
   function onDraftInput({ target }) {
-    if (target.type === "text" || target.type === "number" || target.tagName === "TEXTAREA") keepLinkedEdits();
+    if (target.type === "text" || target.type === "number" || target.type === "date" || target.tagName === "TEXTAREA") keepLinkedEdits();
   }
   // Render against this exact snapshot, even before the passive autosave effect runs.
   const saveStatus = saveConflict ? "failed" : getAutoSaveStatus(saveState, saveSnapshot, { restoreBlocked });
@@ -583,9 +596,11 @@ export default function App() {
     function onPageSwap(event) {
       // Unlike pagehide, pageswap can distinguish a confirmed reload from a
       // departure. Never stage a copy on a plain navigation or tab close.
-      if (event.isTrusted && event.activation?.navigationType === "reload" && !restoreBlocked) {
-        projectStorage.stageReload(saveSnapshot);
-      }
+      if (!event.isTrusted || event.activation?.navigationType !== "reload") return;
+      // A conflict can pause a tab whose latest edit had already been saved.
+      if (getAutoSaveStatus(saveState, saveSnapshot) === "saved") return;
+      const downloadOnly = restoreBlocked || (saveStatus === "failed" && !projectStorage.incomplete);
+      projectStorage.stageReload(saveSnapshot, { downloadOnly });
     }
     function onVisibilityChange() {
       if (document.visibilityState === "hidden") flush();
@@ -605,7 +620,7 @@ export default function App() {
       window.removeEventListener("pageswap", onPageSwap);
       window.removeEventListener("beforeunload", onBeforeUnload);
     };
-  }, [loaded, autoSaveDisabled, restoreBlocked, saveStatus, saveSnapshot, projectStorage]);
+  }, [loaded, autoSaveDisabled, restoreBlocked, saveStatus, saveState, saveSnapshot, projectStorage]);
 
   function retrySave() {
     const retry = () => {
@@ -721,7 +736,7 @@ export default function App() {
     ) ? null : previous);
   }, [tasks, resources, sprints, calendarExceptions, levelingOn]);
 
-  async function saveVersion(name) {
+  async function saveVersion(name = nextVersionName(versions, t)) {
     const v = buildVersionSnapshot({ tasks, resources, sprints, calendarExceptions, levelingOn }, schedule, name);
     const next = [v, ...versions];
     setVersions(next);
@@ -731,7 +746,7 @@ export default function App() {
     const version = versions.find(v => v.id === id);
     if (!version) return;
     requestConfirm(
-      t("versions.confirmDelete", { name: version.name, createdAt: fmtDateTime(version.createdAt) }),
+      t("versions.confirmDelete", { name: versionNames.get(id), createdAt: fmtDateTime(version.createdAt) }),
       () => {
         // A delayed linked read can load a different snapshot with the same ID.
         if (!versionsRef.current.includes(version)) return;
@@ -749,7 +764,7 @@ export default function App() {
       return;
     }
     const clearsCalendar = !Array.isArray(v.rawCalendarExceptions) && calendarExceptions.length > 0;
-    const message = [t("confirm.restoreVersion", { name: v.name, createdAt: fmtDateTime(v.createdAt) })];
+    const message = [t("confirm.restoreVersion", { name: versionNames.get(id), createdAt: fmtDateTime(v.createdAt) })];
     if (clearsCalendar) message.push(t("confirm.restoreVersionLegacyCalendar", { count: calendarExceptions.length }));
     if (typeof v.rawLevelingOn !== "boolean") message.push(t("confirm.restoreVersionLegacyLeveling"));
     requestConfirm(
@@ -764,7 +779,7 @@ export default function App() {
         setCalendarExceptions(restored.calendarExceptions);
         setLevelingOn(restored.levelingOn);
         setSelectedId(null);
-        showToast(t("toast.versionRestored", { name: v.name }));
+        showToast(t("toast.versionRestored", { name: versionNames.get(id) }));
       },
       t("confirm.restoreLabel"),
       clearsCalendar,
@@ -781,7 +796,8 @@ export default function App() {
     const data = buildProjectExport(tasks, resources, sprints, currentOnly ? [] : versions, levelingOn, calendarExceptions, projectName);
     const problem = getExportProblem(data);
     const filename = buildExportFilename(projectName, kind, toISO(new Date()), { currentOnly });
-    setExportProblem(problem && { ...problem, kind });
+    const compatible = kind === "json" && problem?.canExportCurrent ? buildCompatibleHistoryCopy(data) : null;
+    setExportProblem(problem && { ...problem, kind, compatible, source: saveSnapshot });
     if (problem) setToast(null);
     if (kind === "json") {
       // Keep every edit in the emergency backup, including fields that need repair.
@@ -797,6 +813,13 @@ export default function App() {
     } catch (e) {
       showToast(t("toast.exportSharedHtmlFailed"));
     }
+  }
+  function exportCompatibleHistory() {
+    // This is a second download of the exact plan and versions shown in the notice.
+    if (exportProblem?.source !== saveSnapshot || !exportProblem.compatible) return;
+    const { data } = exportProblem.compatible;
+    downloadJSON(buildExportFilename(data.projectName, "compatible", data.exportedAt.slice(0, 10)), data);
+    showToast(t("toast.exportedCompatibleJson", { kept: data.versions.length, total: versions.length }));
   }
   async function copyMermaidGantt() {
     const text = generateMermaidGantt(tasks, schedule, {
@@ -1044,7 +1067,7 @@ export default function App() {
         <section role="alert" data-testid="reload-backup"
           className="flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
           <p className="flex-1 min-w-48">
-            {t(reloadBackup.recovery ? "save.reloadUnrestored" : "save.reloadConflict")}
+            {t(reloadBackup.message)}
             {reloadBackup.needsRepair && <strong className="block">{t("exportProblem.json")}</strong>}
           </p>
           <button type="button" onClick={exportReloadBackup}
@@ -1058,9 +1081,9 @@ export default function App() {
         </section>
       )}
 
-      {exportProblem && (
-        <section role="alert" aria-label={t(`exportProblem.${exportProblem.kind}`)}
-          className="px-4 py-2 border-b text-xs bg-amber-50 border-amber-200 text-amber-900">
+      {exportProblem?.source === saveSnapshot && (
+        <section ref={exportNotice} role="alert" aria-label={t(`exportProblem.${exportProblem.kind}`)}
+          className="shrink-0 max-h-[50dvh] overflow-auto px-4 py-2 border-b text-xs bg-amber-50 border-amber-200 text-amber-900">
           <div className="flex items-center gap-2">
             <AlertTriangle size={14} />
             <strong className="flex-1">{t(`exportProblem.${exportProblem.kind}`)}</strong>
@@ -1068,6 +1091,20 @@ export default function App() {
           </div>
           <p className="mt-1">{t(exportProblem.canExportCurrent ? "exportProblem.history" : "exportProblem.repair")}</p>
           <ProjectIssueList issues={exportProblem.issues} />
+          {exportProblem.compatible && (
+            <div className="mt-2">
+              <p>{t("exportProblem.compatibleSummary", {
+                kept: exportProblem.compatible.data.versions.length, skipped: exportProblem.compatible.excluded.length,
+              })}</p>
+              <ul className="my-1 max-h-20 overflow-auto wrap-anywhere">
+                {exportProblem.compatible.excluded.map(({ index, name }) => (
+                  <li key={index}><span className="font-mono">versions[{index}]</span> {name}</li>
+                ))}
+              </ul>
+              <button type="button" className="px-2 py-1 rounded-sm border border-amber-500 bg-white hover:bg-amber-100"
+                onClick={exportCompatibleHistory}>{t("exportProblem.jsonCompatible")}</button>
+            </div>
+          )}
           {exportProblem.canExportCurrent && (
             <button type="button" className="mt-2 px-2 py-1 rounded-sm border border-amber-500 bg-white hover:bg-amber-100"
               onClick={() => exportProject(exportProblem.kind, { currentOnly: true })}>
@@ -1199,7 +1236,8 @@ export default function App() {
 
       <LevelWarningsBanner warnings={levelWarnings} />
 
-      <div className="flex bg-white border-b border-slate-200 px-3">
+      {/* Keep all six destinations on screen. Only the active table should scroll horizontally. */}
+      <div className="flex bg-white border-b border-slate-200 px-3 max-md:grid max-md:grid-cols-3 max-md:shrink-0 max-md:px-2">
         <Tab icon={Table2} label={t("tabs.gantt")} active={tab === "gantt"} onClick={() => setTab("gantt")} />
         <Tab icon={GitBranch} label={t("tabs.network")} active={tab === "network"} onClick={() => setTab("network")} />
         <Tab icon={Users} label={t("tabs.resource")} active={tab === "resource"} onClick={() => setTab("resource")} />
@@ -1220,7 +1258,7 @@ export default function App() {
             collapsed={collapsed} setCollapsed={setCollapsed}
             dayWidth={dayWidth} setDayWidth={setDayWidth}
             colWidths={colWidths} setColWidths={setColWidths}
-            versions={versions} baselineVersionId={baselineVersionId} setBaselineVersionId={setBaselineVersionId}
+            versions={versions} versionNames={versionNames} baselineVersionId={baselineVersionId} setBaselineVersionId={setBaselineVersionId}
             requestConfirm={requestConfirm}
             autoScheduleHighlightIds={autoScheduleHighlightIds}
             taskContextRevision={taskContextRevision}
@@ -1253,7 +1291,7 @@ export default function App() {
           />
         )}
         {tab === "versions" && (
-          <VersionsView key={projectRevision} versions={versions} onSave={saveVersion} onDelete={deleteVersion} onRename={renameVersion} onRestore={restoreVersion} resources={resources} />
+          <VersionsView key={projectRevision} versions={versions} versionNames={versionNames} onSave={saveVersion} onDelete={deleteVersion} onRename={renameVersion} onRestore={restoreVersion} resources={resources} />
         )}
       </div>
 

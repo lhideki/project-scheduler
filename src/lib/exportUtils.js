@@ -3,7 +3,7 @@ import { buildFlatList } from "./taskTree.js";
 import { MESSAGES, DEFAULT_LOCALE } from "./i18n.js";
 import { hasFullVersionSnapshot } from "./versionSnapshot.js";
 
-import { PROJECT_SCHEMA_VERSION, validateProjectData, analyzeIntegrity, isBlockingProjectIssue } from "./projectValidation.js";
+import { PROJECT_SCHEMA_VERSION, validateProjectData, checkFieldShapes, analyzeIntegrity, isBlockingProjectIssue } from "./projectValidation.js";
 
 export { PROJECT_SCHEMA_VERSION } from "./projectValidation.js";
 
@@ -288,6 +288,27 @@ export function getExportProblem(data) {
   const canExportCurrent = Array.isArray(data?.versions) && data.versions.length > 0
     && !validateProjectData({ ...data, versions: [] }).some(isBlockingProjectIssue);
   return { issues, canExportCurrent };
+}
+
+/**
+ * Offer an additional JSON copy for the narrow gap between what the browser
+ * can keep while editing and what another installation can import. The full
+ * backup is never filtered. Do not choose between duplicate version IDs,
+ * guess how to repair corrupt data, or change the contents of a snapshot.
+ */
+export function buildCompatibleHistoryCopy(data) {
+  if (!Array.isArray(data?.versions) || data.versions.length < 2) return null;
+  if (validateProjectData(data, { allowEditingValues: true }).some(isBlockingProjectIssue)) return null;
+  const excluded = [];
+  const versions = data.versions.filter((version, index) => {
+    if (!checkFieldShapes({ versions: [version] }).some(isBlockingProjectIssue)) return true;
+    excluded.push({ index, name: version.name });
+    return false;
+  });
+  if (!excluded.length || !versions.length) return null;
+  const copy = { ...data, versions };
+  if (validateProjectData(copy).some(isBlockingProjectIssue)) return null;
+  return { data: copy, excluded };
 }
 
 /** テキストを Blob にしてブラウザのダウンロードとしてトリガーする。 */

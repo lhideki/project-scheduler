@@ -14,6 +14,19 @@ import { buildFlatList } from "./taskTree.js";
  * @property {number} order
  */
 
+/**
+ * 表示順はスプリント一覧に合わせる。参照先を失ったIDは元の順で一度ずつ返し、
+ * ユーザーが解除するまでタスクの割り当ては変更しない。
+ * @param {Sprint[]} sprints
+ * @param {string[] | undefined} ids
+ */
+export function splitSprintAssignments(sprints, ids) {
+  if (!ids?.length) return { selected: [], missing: [] };
+  const remaining = new Set(ids);
+  const selected = sprints.filter(sp => remaining.delete(sp.id));
+  return { selected, missing: [...remaining] };
+}
+
 // スプリントの配色パレット。グループ（WBS階層）の配色とは意図的に別系統にし、
 // 「グループ」と「スプリント」が別軸の分類であることが一目で分かるようにしている。
 export const SPRINT_PALETTE = [

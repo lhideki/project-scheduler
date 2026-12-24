@@ -370,6 +370,26 @@ test("a drag started on the old plan cannot reorder the replacement", async ({ p
   await expect(rowB).toHaveText("1");
 });
 
+test("a linked read finishing during year entry cannot redirect the remaining digits into a different plan", async ({ page }) => {
+  const { project } = await startPendingReplacement(page);
+  const start = page.locator('[data-wbs-cell="a:startDate"]');
+  await start.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(start).toBeFocused();
+  await page.keyboard.press("2");
+  await expect(start).toHaveValue("0002-10-01");
+  await finishRead(page);
+  await expect(project).toHaveText("First");
+  await expect(start).toBeFocused();
+  await expect(page.getByText(/Kept your edits/)).toBeVisible();
+  await page.keyboard.type("028");
+  await start.press("Enter");
+  await expect(start).toHaveValue("2028-10-01");
+  await expect(project).toHaveText("First");
+  expect(await page.evaluate(() => localStorage.pm_project)).toBeUndefined();
+});
+
 test("an unfinished dependency edit stays with the current plan when a linked read finishes", async ({ page }) => {
   const { project } = await startPendingReplacement(page);
   await dependency(page).fill("99FS");

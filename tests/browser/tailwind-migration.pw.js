@@ -18,8 +18,8 @@ test.use({
 });
 
 // Live rendering of immutable HTML references avoids OS/font-dependent golden
-// screenshots and cannot bless the candidate via --update-snapshots. The detail
-// reference explicitly includes Issue #60; all other states keep the v3 reference.
+// screenshots and cannot bless the candidate via --update-snapshots. Desktop
+// keeps the v3 and Issue #60 references. Mobile uses its own reviewed layout.
 const BASELINE_COMMIT = "e029cc66e2e806e01c040780ebc7e70c5b360384";
 const BASELINE_SHA256 = "da7be2493ba179390844ecfce414b46b6587a901b2d7400d7014c64944bbbe7c";
 const NOW = "2026-10-08T12:00:00.000Z";
@@ -29,7 +29,11 @@ if (sha256(baselineBytes) !== BASELINE_SHA256) throw new Error("The immutable Ta
 const DETAIL_SHA256 = "36bdda084a4192aa7d7e5541626a018d4764ce1b9c45dd0a1e2d4e3f7ddcca98";
 const detailBytes = gunzipSync(await readFile(new URL("./fixtures/recurrence-detail-issue60.html.gz", import.meta.url)));
 if (sha256(detailBytes) !== DETAIL_SHA256) throw new Error("The immutable recurring-task detail reference checksum does not match");
+const NARROW_SHA256 = "22ab521a2459e8a53b0b3b1f289d74f486a501fb83e23ba4c4f1e9eaf3fb1619";
+const narrowBytes = gunzipSync(await readFile(new URL("./fixtures/narrow-workspace.html.gz", import.meta.url)));
+if (sha256(narrowBytes) !== NARROW_SHA256) throw new Error("The immutable narrow workspace reference checksum does not match");
 const references = {
+  narrow: { bytes: narrowBytes, commit: null, sha256: NARROW_SHA256, source: "Narrow planning workspace; see fixtures/narrow-workspace.md", testTitle: "Narrow workspace visual regression", prefix: "narrow" },
   migration: { bytes: baselineBytes, commit: BASELINE_COMMIT, sha256: BASELINE_SHA256, source: "Tailwind v3 migration baseline", testTitle: "Tailwind v3 to v4", prefix: "57" },
   detail: { bytes: detailBytes, commit: null, sha256: DETAIL_SHA256, source: "Issue #60 intentional recurring-task detail layout; see fixtures/recurrence-detail-issue60.md", testTitle: "Recurring-task detail visual regression", prefix: "60" },
 };
@@ -462,7 +466,8 @@ const withoutDiagnostics = evidence => ({
 
 for (const [device, viewport] of [["desktop", { width: 1600, height: 1000 }], ["mobile", { width: 390, height: 844 }]]) {
   for (const scenario of scenarios) {
-    const reference = references[scenario.reference || "migration"];
+    const historical = references[scenario.reference || "migration"];
+    const reference = device === "mobile" ? references.narrow : historical;
     test(`${reference.testTitle}: ${device} ${scenario.name}`, async ({ browser }, testInfo) => {
       test.setTimeout(60_000);
       const contextOptions = { viewport, deviceScaleFactor: 1, locale: "en-US", timezoneId: "UTC", colorScheme: "light", reducedMotion: "reduce", serviceWorkers: "block", isMobile: device === "mobile", hasTouch: device === "mobile" };
@@ -487,6 +492,18 @@ for (const [device, viewport] of [["desktop", { width: 1600, height: 1000 }], ["
           await testInfo.attach(`${prefix}-${side}.png`, { body: screenshots[side], contentType: "image/png" });
           captured.add(side);
           evidence[side] = await computedEvidence(pages[side]);
+        }
+        if (reference !== historical) {
+          // Keep the actual old layout available for visual review as a third
+          // image. The strict assertions below still exercise the live HTML.
+          const previousContext = await browser.newContext(contextOptions);
+          contexts.push(previousContext);
+          const errors = [], requests = [];
+          const previous = await boot(previousContext, historical.bytes, errors, requests, project);
+          await scenario.open(previous);
+          await testInfo.attach(`${prefix}-previous-${historical.prefix}.png`, { body: await stableScreenshot(previous), contentType: "image/png" });
+          expect(errors).toEqual([]);
+          expect(requests).toEqual([]);
         }
         const { diffPng, ...pixels } = await pixelEvidence(pages.after, screenshots.before, screenshots.after);
         const { diffPng: nonAADiff, ...antialiasComparison } = antialiasEvidence(screenshots.before, screenshots.after);
