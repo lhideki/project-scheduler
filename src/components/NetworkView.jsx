@@ -17,10 +17,6 @@ const NETWORK_PALETTE = ["#6366F1", "#F59E0B", "#10B981", "#EC4899", "#0EA5E9", 
 export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelectedId }) {
   const { t: tr, fmtDate } = useI18n();
   const byId = useMemo(() => Object.fromEntries(tasks.map(t => [t.id, t])), [tasks]);
-  const hasChildrenOf = useMemo(() => {
-    const s = new Set(); tasks.forEach(t => { if (t.parentId) s.add(t.parentId); }); return s;
-  }, [tasks]);
-
   // 最上位（ルート）グループごとに色を割り当てる：配下のノードの左端に同じ色のアクセントを付け、
   // アウトライン上どの大分類に属するかを一目で分かるようにする。
   const topAncestorId = useCallback((id) => {
@@ -39,19 +35,6 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
   }, [rootGroups]);
   const colorFor = useCallback((id) => outlineColor[topAncestorId(id)] || "#94A3B8", [outlineColor, topAncestorId]);
 
-  function countDescendantLeaves(id) {
-    let n = 0;
-    const stack = [id];
-    while (stack.length) {
-      const cur = stack.pop();
-      tasks.forEach(t => {
-        if (t.parentId !== cur) return;
-        if (hasChildrenOf.has(t.id)) stack.push(t.id); else n++;
-      });
-    }
-    return n;
-  }
-
   const nodeW = 168, nodeH = 56, indentW = nodeW + 40, rowGap = 26;
 
   // レイアウトはアウトライン（WBS階層）を主軸にする：縦位置はWBS表と同じ並び順（親グループの
@@ -68,13 +51,27 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
       ? override.predecessors.map(dep => ({ task, dep, targetDate: date })) : [])];
   }), [tasks]);
 
+  // ドラッグ中は表示用の座標だけを変える。集計は子から親へ一度だけ行う。
+  const leafCounts = useMemo(() => {
+    const counts = new Map();
+    for (let i = flatOutline.length - 1; i >= 0; i--) {
+      const t = flatOutline[i];
+      if (t.parentId) counts.set(t.parentId, (counts.get(t.parentId) || 0) + (counts.get(t.id) || 1));
+    }
+    return counts;
+  }, [flatOutline]);
+  const [nodeDrag, setNodeDrag] = useState(null);
   const positions = useMemo(() => {
     const pos = {};
     flatOutline.forEach((t, i) => {
-      pos[t.id] = t.diagX != null ? { x: t.diagX, y: t.diagY } : { x: t.level * indentW + 30, y: i * (nodeH + rowGap) + 30 };
+      // 古い計画で画面外や片方だけの座標があっても、保存値を変更せずその軸を自動配置に戻す。
+      pos[t.id] = nodeDrag?.id === t.id ? nodeDrag : {
+        x: t.diagX != null && t.diagX >= 0 ? t.diagX : t.level * indentW + 30,
+        y: t.diagY != null && t.diagY >= 0 ? t.diagY : i * (nodeH + rowGap) + 30,
+      };
     });
     return pos;
-  }, [flatOutline]);
+  }, [flatOutline, nodeDrag]);
 
   // Parallel references share raw series nodes, but each original-date edge must
   // remain independently visible and selectable. Reserve a label lane beyond all
@@ -96,7 +93,7 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
     }).sort((a, b) => a.midpoint - b.midpoint || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     const nodes = Object.values(positions);
     const reserve = createLabelReservation(nodes, nodeW, nodeH);
-    let rightEdge = Math.max(0, ...nodes.map(p => p.x + nodeW));
+    let rightEdge = nodes.reduce((max, p) => Math.max(max, p.x + nodeW), 0);
     let laneWidth = 36;
     for (const group of groups) {
       const { bundle, midpoint } = group;
@@ -126,9 +123,16 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
       });
     });
   }, [edges, positions]);
-  const width = Math.max(700, (Math.max(0, ...flatOutline.map(t => t.level)) + 1) * indentW + 60,
-    ...edgeLayout.map(edge => edge.lx + edge.labelWidth / 2 + 30));
-  const height = Math.max(400, flatOutline.length * (nodeH + rowGap) + 60, ...edgeLayout.map(edge => edge.ly + 30));
+  // 手動配置したノードの右側の接続ハンドルと、依存ラベルまでスクロールできるようにする。
+  let width = 700, height = Math.max(400, flatOutline.length * (nodeH + rowGap) + 60);
+  for (const p of Object.values(positions)) {
+    width = Math.max(width, p.x + indentW + 30);
+    height = Math.max(height, p.y + nodeH + 30);
+  }
+  for (const edge of edgeLayout) {
+    width = Math.max(width, edge.lx + edge.labelWidth / 2 + 30);
+    height = Math.max(height, edge.ly + 30);
+  }
 
   // 描画領域（画面）いっぱいを使う：コンテナの実サイズをResizeObserverで追跡し、
   // ノード配置から求めた必要サイズより広ければキャンバスをその分まで広げる。
@@ -150,7 +154,6 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
   const svgWidth = Math.max(width, viewSize.w);
   const svgHeight = Math.max(height, viewSize.h - 40); // 40 = 上部の操作説明バーの高さ分
 
-  const dragRef = useRef(null);
   const [edgeEdit, setEdgeEdit] = useState(null);
   const [linkDrag, setLinkDrag] = useState(null); // ドラッグによる依存関係作成（ガントチャートと同じ操作性）
   const svgRef = useRef(null);
@@ -191,21 +194,33 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
   }
 
   function onNodePointerDown(e, id) {
+    if (!e.isPrimary || e.button !== 0) return;
+    e.preventDefault(); // ノード名のテキスト選択が次のドラッグを奪わないようにする。
     e.stopPropagation();
     setSelectedId(id);
     const orig = positions[id];
-    if (!orig) return; // 対象ノードの位置が取得できない場合は何もしない（不整合な状態でドラッグを開始しない）
-
-    dragRef.current = { id, startX: e.clientX, startY: e.clientY, origX: orig.x, origY: orig.y };
+    if (!orig) return;
+    const start = svgPointFromRef(svgRef, e);
+    let moved = false;
+    function position(ev) {
+      const p = svgPointFromRef(svgRef, ev);
+      return { id, x: Math.max(0, orig.x + (p.x - start.x)), y: Math.max(0, orig.y + (p.y - start.y)) };
+    }
     startPointerDrag(e, {
-      onMove: (ev) => {
-        if (!dragRef.current) return;
-        const dx = ev.clientX - dragRef.current.startX, dy = ev.clientY - dragRef.current.startY;
-        const dragId = dragRef.current.id, ox = dragRef.current.origX, oy = dragRef.current.origY;
-        setTasks(prev => prev.map(t => (t.id === dragId ? { ...t, diagX: ox + dx, diagY: oy + dy } : t)));
+      onMove: ev => {
+        if (ev.pointerId !== e.pointerId) return;
+        moved = true;
+        setNodeDrag(position(ev));
       },
-      onEnd: () => { dragRef.current = null; },
-      onCancel: () => { dragRef.current = null; },
+      onEnd: ev => {
+        setNodeDrag(null);
+        if (!moved || ev.pointerId !== e.pointerId) return;
+        const { x, y } = position(ev);
+        if (x === orig.x && y === orig.y) return;
+        // 確定した移動だけを1回のUndo・自動保存の単位にする。
+        setTasks(prev => prev.map(t => t.id === id ? { ...t, diagX: x, diagY: y } : t));
+      },
+      onCancel: () => setNodeDrag(null),
     });
   }
 
@@ -309,7 +324,7 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
           const p = positions[t.id]; if (!p) return null;
           const s = schedule.get(t.id);
           const isSel = selectedId === t.id;
-          const isGroup = hasChildrenOf.has(t.id);
+          const isGroup = t.hasChildren;
           return (
             <g key={t.id} transform={`translate(${p.x},${p.y})`} onPointerDown={e => onNodePointerDown(e, t.id)} style={{ cursor: "grab", touchAction: "none" }}>
               <rect width={nodeW} height={nodeH} rx={8}
@@ -321,7 +336,7 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
               <text x={16} y={36} fontSize={9.5} fill="#64748B">{tr("gantt.tooltip.period", { start: fmtDate(s?.schedStart), finish: fmtDate(s?.schedFinish) })}</text>
               <text x={16} y={48} fontSize={9.5} fill={s?.critical ? "#DC2626" : "#94A3B8"}>
                 {isGroup
-                  ? tr("network.group", { count: countDescendantLeaves(t.id) })
+                  ? tr("network.group", { count: leafCounts.get(t.id) })
                   : t.milestone
                     ? (t.milestoneMode === "fixed" ? tr("network.fixedMilestone") : tr("network.milestone"))
                     : t.recurrence ? tr("recurrence.networkCount", { count: s?.occurrences?.length || 0 }) : tr("network.float", { days: String(s?.float ?? "-") })}
