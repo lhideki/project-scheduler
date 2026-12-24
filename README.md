@@ -136,6 +136,7 @@ Saved projects with no tasks are restored together with their resources, sprints
 
 JSON imports validate the complete plan and version snapshots before asking to replace the current plan. Syntax errors and invalid fields are shown separately, with field paths to help correct the JSON. Failed or cancelled imports leave the current plan and history unchanged. See [Import validation and compatibility](docs/import-validation.md).
 
+When a task has only the legacy `sprintId` field, ordinary JSON imports, linked JSON and the CLI ignore that assignment when scheduling. Restoring a browser copy or a saved version, or opening a shareable HTML file, can activate the assignment and change dates. If you see this warning, select the intended sprint in WBS and export again, or keep the original file and replace `"sprintId": "s1"` with `"sprintIds": ["s1"]` in a copy. An existing `sprintIds` array takes precedence, including an empty array.
 
 If a field such as a calendar date is still blank, the browser may save the draft even though a file containing it cannot be reopened. **Export JSON** still keeps all edits and versions for recovery. If a warning appears, correct the listed fields and export again before relying on the file. The app stops a shared HTML export that would fail to open.
 

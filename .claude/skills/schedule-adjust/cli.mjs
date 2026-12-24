@@ -4860,6 +4860,7 @@ var ja_default = {
     parentCycle: "\u89AA\u5B50\u95A2\u4FC2\u304C\u5FAA\u74B0\u3057\u3066\u3044\u307E\u3059: {route}",
     parentMissing: "\u89AA\u30BF\u30B9\u30AF\u300C{id}\u300D\u304C\u5B58\u5728\u3057\u307E\u305B\u3093",
     assigneeMissing: "\u62C5\u5F53\u8005\u300C{id}\u300D\u304C\u5B58\u5728\u3057\u307E\u305B\u3093",
+    legacySprintId: "\u65E7\u5F62\u5F0F\u306E sprintId \u304C{count}\u4EF6\u3042\u308A\u307E\u3059\uFF08\u5148\u982D\u306F\u300C{name}\u300D\u3001ID\u300C{id}\u300D\uFF09\u3002JSON\u3092\u8AAD\u307F\u8FBC\u3093\u3060\u76F4\u5F8C\u3084CLI\u3067\u306F\u65E5\u7A0B\u306B\u53CD\u6620\u3055\u308C\u307E\u305B\u3093\u3002\u30D6\u30E9\u30A6\u30B6\u4FDD\u5B58\u304B\u3089\u306E\u5FA9\u5143\u3067\u65E5\u7A0B\u304C\u5909\u308F\u308B\u5834\u5408\u304C\u3042\u308A\u307E\u3059\u3002WBS\u3067\u5272\u308A\u5F53\u3066\u3092\u78BA\u8A8D\u3059\u308B\u304B\u3001JSON\u306E\u30B3\u30D4\u30FC\u3067 sprintIds \u914D\u5217\u306B\u79FB\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
     sprintMissing: "\u30B9\u30D7\u30EA\u30F3\u30C8\u300C{id}\u300D\u304C\u5B58\u5728\u3057\u307E\u305B\u3093",
     groupPredecessors: "\u30B0\u30EB\u30FC\u30D7\u300C{name}\u300D\u306B\u5148\u884C\u30BF\u30B9\u30AF\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u3059\uFF08\u4F9D\u5B58\u306F\u30EA\u30FC\u30D5\u30BF\u30B9\u30AF\u306B\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044\uFF09",
     sprintOverlap: "\u671F\u9593\u304C\u91CD\u8907\u3057\u3066\u3044\u308B\u30B9\u30D7\u30EA\u30F3\u30C8\u304C\u3042\u308A\u307E\u3059: {ids}",
@@ -5510,6 +5511,7 @@ var en_default = {
     parentCycle: "Parent hierarchy contains a cycle: {route}.",
     parentMissing: 'Parent task "{id}" does not exist.',
     assigneeMissing: 'Resource "{id}" does not exist.',
+    legacySprintId: "{count, plural, one {# task uses} other {# tasks use}} legacy sprintId. The first is \u201C{name}\u201D with ID \u201C{id}\u201D. JSON imports and the CLI ignore this assignment when scheduling. Restoring the browser copy can change dates. Check the assignment in WBS or move it to a sprintIds array in a copy of the JSON.",
     sprintMissing: 'Sprint "{id}" does not exist.',
     groupPredecessors: 'Group "{name}" has predecessors; assign dependencies to leaf tasks.',
     sprintOverlap: "Sprint date ranges overlap: {ids}.",
@@ -6098,16 +6100,33 @@ function collectionIntegrity(data, paths, issues) {
     issues.push(issue("error", "parent-cycle", `${paths.tasks}[${index}].parentId`, "parentCycle", { route: ids }, { ids }));
   }
   const groups = new Set(tasks.map((task) => task.parentId));
+  const legacySprintTasks = [];
+  let firstLegacy;
   tasks.forEach((task, i) => {
     const path = `${paths.tasks}[${i}]`;
     if (task.parentId != null && !taskIds.has(task.parentId)) issues.push(issue("error", "parent-missing", `${path}.parentId`, "parentMissing", { id: task.parentId }, { ids: [task.id] }));
     if (task.assigneeId && !resourceIds.has(task.assigneeId)) issues.push(issue("warning", "assignee-missing", `${path}.assigneeId`, "assigneeMissing", { id: task.assigneeId }, { ids: [task.id] }));
+    if (paths === rootPaths && !groups.has(task.id) && !task.sprintIds && task.sprintId && sprintIds.has(task.sprintId)) {
+      firstLegacy ??= { task, path: `${path}.sprintId` };
+      legacySprintTasks.push(task.id);
+    }
     (task.sprintIds || (task.sprintId ? [task.sprintId] : [])).forEach((id, j) => {
       if (!sprintIds.has(id)) issues.push(issue("warning", "sprint-missing", task.sprintIds ? `${path}.sprintIds[${j}]` : `${path}.sprintId`, "sprintMissing", { id }, { ids: [task.id] }));
     });
     if (task.recurrence && groups.has(task.id)) issues.push(issue("error", "recurrence-leaf-required", `${path}.recurrence`, "recurrenceLeaf", {}, { ids: [task.id] }));
     if (task.predecessors?.length && groups.has(task.id)) issues.push(issue("warning", "group-has-predecessors", `${path}.predecessors`, "groupPredecessors", { name: task.name }, { ids: [task.id] }));
   });
+  if (firstLegacy) {
+    const { task, path } = firstLegacy;
+    issues.push(issue(
+      "warning",
+      "legacy-sprint-id",
+      path,
+      "legacySprintId",
+      { count: legacySprintTasks.length, name: task.name || task.id, id: task.sprintId },
+      { ids: legacySprintTasks }
+    ));
+  }
   if (!cycles.length && taskIds.size === tasks.length) {
     issues.push(...detectDependencyIssues(tasks).map((value) => projectDependencyIssue(value, tasks, paths.tasks)));
   }

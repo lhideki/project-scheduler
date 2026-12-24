@@ -32,8 +32,8 @@ export function uid(prefix) { return `${prefix}_${(uidCounter++).toString(36)}_$
 
 /**
  * 旧形式（単一スプリントの `sprintId`）で保存されたタスク配列を、現行の `sprintIds`（配列）形式に変換する。
- * `sprintIds` が既に存在するタスクはそのまま通す。localStorageからの読み込み・バージョン復元・JSONインポートの
- * 3箇所すべてで通す必要がある（後方互換のため。新形式のみを正とする設計に統一はしない）。
+ * `sprintIds` が既に存在するタスクはそのまま通す。ブラウザ保存・バージョン復元・共有用HTMLの
+ * 読み込みで変換する。通常のJSON・連携JSON・CLIは値を保持し、参照整合性の検証で警告する。
  * @param {Task[]} tasks
  * @returns {Task[]}
  */

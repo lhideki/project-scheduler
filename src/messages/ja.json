@@ -521,6 +521,7 @@
     "parentCycle": "親子関係が循環しています: {route}",
     "parentMissing": "親タスク「{id}」が存在しません",
     "assigneeMissing": "担当者「{id}」が存在しません",
+    "legacySprintId": "旧形式の sprintId が{count}件あります（先頭は「{name}」、ID「{id}」）。JSONを読み込んだ直後やCLIでは日程に反映されません。ブラウザ保存からの復元で日程が変わる場合があります。WBSで割り当てを確認するか、JSONのコピーで sprintIds 配列に移してください。",
     "sprintMissing": "スプリント「{id}」が存在しません",
     "groupPredecessors": "グループ「{name}」に先行タスクが設定されています（依存はリーフタスクに付けてください）",
     "sprintOverlap": "期間が重複しているスプリントがあります: {ids}",
