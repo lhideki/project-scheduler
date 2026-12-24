@@ -49,6 +49,7 @@ export async function storageSet(key, value) {
 // Hosts can implement an unrelated asynchronous store. Keep their existing API.
 const projectKeys = ["pm_project", "pm_versions"];
 const reloadKey = "pm_reload_pending_v1";
+const fileReloadKey = "pm_saved_file_reload_v1";
 // A live editor can still repair a failed rollback. Do not store another
 // copy of the plan or block that editor from taking the normal save lock.
 const incompleteLock = "project-scheduler:pm_project:pm_versions:incomplete";
@@ -59,6 +60,7 @@ const sameAsEdit = 0;
 const beforeNewVersion = 1;
 export function createProjectStorage() {
   const local = window.storage === browserStorage;
+  const directFile = local && window.location?.protocol === "file:";
   // If even reading localStorage fails, a later retry may only initialize
   // empty keys. An existing plan must first be loaded by a fresh page.
   let previous = projectKeys.map(() => null);
@@ -161,7 +163,29 @@ export function createProjectStorage() {
   }
 
   return {
-    directFile: local && window.location?.protocol === "file:",
+    directFile,
+    // This is a warning, not a recovery snapshot. On a confirmed reload
+    // remember ONLY the navigation entry and time, never plan or history data.
+    rememberSavedFile(event) {
+      if (!directFile || !event.isTrusted || event.activation?.navigationType !== "reload") return;
+      try {
+        const entry = window.navigation?.currentEntry?.id;
+        if (entry) window.sessionStorage.setItem(fileReloadKey, JSON.stringify({ entry, at: Date.now() }));
+      } catch { /* Optional hint. Never interfere with a reload or a pending retry. */ }
+    },
+    takeSavedFileHint() {
+      if (!directFile) return false;
+      try {
+        const raw = window.sessionStorage.getItem(fileReloadKey);
+        if (raw === null) return false;
+        window.sessionStorage.removeItem(fileReloadKey);
+        const { entry, at } = JSON.parse(raw);
+        const age = Date.now() - at;
+        return !!entry && entry === window.navigation?.currentEntry?.id &&
+          window.performance?.getEntriesByType("navigation")[0]?.type === "reload" &&
+          Number.isFinite(at) && age >= 0 && age <= 30000;
+      } catch { return false; }
+    },
     get incomplete() { return partialWrite; },
     async read() {
       if (!local) return Promise.all(projectKeys.map(storageRead));
