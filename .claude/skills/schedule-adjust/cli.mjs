@@ -4626,6 +4626,11 @@ var ja_default = {
     },
     row: {
       dragTitle: "\u30C9\u30E9\u30C3\u30B0\u3067\u4E26\u3079\u66FF\u3048",
+      expandGroup: "WBS {number} {name} \u3092\u5C55\u958B",
+      collapseGroup: "WBS {number} {name} \u3092\u6298\u308A\u305F\u305F\u3080",
+      predecessors: "\u5148\u884C\u30BF\u30B9\u30AF",
+      averageProgress: "\u5E73\u5747\u9032\u6357\u7387\uFF08%\uFF09",
+      milestoneMode: "\u30DE\u30A4\u30EB\u30B9\u30C8\u30FC\u30F3\u306E\u30E2\u30FC\u30C9",
       selectTitle: "\u884C\u3092\u9078\u629E\uFF08\u30B3\u30D4\u30FC\uFF0F\u8CBC\u308A\u4ED8\u3051\u5BFE\u8C61\uFF09",
       toTask: "\u30AF\u30EA\u30C3\u30AF\u3067\u30BF\u30B9\u30AF\u306B\u5909\u66F4",
       toMilestone: "\u30AF\u30EA\u30C3\u30AF\u3067\u30DE\u30A4\u30EB\u30B9\u30C8\u30FC\u30F3\u306B\u5909\u66F4",
@@ -5268,6 +5273,11 @@ var en_default = {
     },
     row: {
       dragTitle: "Drag to reorder",
+      expandGroup: "Expand WBS {number} {name}",
+      collapseGroup: "Collapse WBS {number} {name}",
+      predecessors: "Predecessors",
+      averageProgress: "Average progress (%)",
+      milestoneMode: "Milestone mode",
       selectTitle: "Select the row (for copy/paste)",
       toTask: "Click to change to a task",
       toMilestone: "Click to change to a milestone",

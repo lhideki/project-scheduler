@@ -332,8 +332,24 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     activeSelectionRef.current = { kind: "cell", taskId, column };
     setSelectedId(taskId);
   }
-  function cellInputProps(taskId, column) {
+  // The WBS is a div-based grid. Expose the current row and field to keyboard users
+  // without recalculating the column translations for every task.
+  const cellLabels = {
+    name: tr("wbs.columns.name"),
+    startDate: tr("taskDetail.startDate"),
+    duration: tr("taskDetail.duration"),
+    assignee: tr("taskDetail.assignee"),
+    sprint: tr("wbs.columns.sprint"),
+    progress: tr("wbs.row.progressTitle"),
+    predecessors: tr("wbs.row.predecessors"),
+    dueDate: tr("taskDetail.dueDate"),
+    milestoneMode: tr("wbs.row.milestoneMode"),
+    completed: tr("taskDetail.completed"),
+    averageProgress: tr("wbs.row.averageProgress"),
+  };
+  function cellInputProps(taskId, column, label = cellLabels[column]) {
     return {
+      "aria-label": `WBS ${idToNo[taskId]} ${label}`,
       "data-wbs-cell": cellKey(taskId, column),
       "data-wbs-task-id": taskId,
       "data-wbs-column": column,
@@ -1282,6 +1298,8 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                   <span style={{ marginLeft: t.level * 12 }} className="flex items-center gap-1 truncate flex-1 min-w-0">
                     {t.hasChildren ? (
                       <button
+                        title={tr(collapsed.has(t.id) ? "wbs.row.expandGroup" : "wbs.row.collapseGroup", { number: t.wbsNo, name: t.name })}
+                        aria-expanded={!collapsed.has(t.id)}
                         onClick={(e) => { e.stopPropagation(); setCollapsed(prev => { const n = new Set(prev); n.has(t.id) ? n.delete(t.id) : n.add(t.id); return n; }); }}
                         className="text-slate-400 hover:text-slate-700"
                       >
@@ -1353,6 +1371,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     onClick={(e) => { e.stopPropagation(); setDetailId(t.id); }}
                     title={tr("wbs.row.openDetails")}
                     aria-label={tr("wbs.row.openDetails")}
+                    aria-description={`WBS ${t.wbsNo} ${t.name}`}
                     className="shrink-0 text-slate-300 hover:text-indigo-600"
                   >
                     <Info size={11} />
@@ -1363,7 +1382,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     t.milestone ? (
                       <input type="date" value={t.milestoneMode === "fixed" ? (t.fixedDate || "") : (sched?.schedStart || "")}
                         onChange={e => editTask(t.id, "startDate", { fixedDate: e.target.value, startDate: e.target.value })}
-                        ref={cellRefCallback(t.id, "startDate")} {...cellInputProps(t.id, "startDate")}
+                        ref={cellRefCallback(t.id, "startDate")} {...cellInputProps(t.id, "startDate", t.milestoneMode === "fixed" ? cellLabels.dueDate : cellLabels.startDate)}
                         onKeyDown={e => handleGridCellKeyDown(e, t.id, "startDate")}
                         className={"bg-transparent outline-hidden w-full rounded-sm font-mono text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300 " + (autoScheduleHighlightIds.has(t.id) ? "font-bold" : "")} />
                     ) : (
@@ -1390,7 +1409,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     t.milestone ? (
                       <select value={t.milestoneMode || "flexible"} onChange={e => updateTask(t.id, { milestoneMode: e.target.value })}
                         title={tr("wbs.row.milestoneModeTitle")}
-                        ref={cellRefCallback(t.id, "assignee")} {...cellInputProps(t.id, "assignee")}
+                        ref={cellRefCallback(t.id, "assignee")} {...cellInputProps(t.id, "assignee", cellLabels.milestoneMode)}
                         onKeyDown={e => handleGridCellKeyDown(e, t.id, "assignee")}
                         className="bg-transparent outline-hidden w-full rounded-sm text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300">
                         <option value="flexible">{tr("wbs.milestoneMode.flexible")}</option>
@@ -1420,7 +1439,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     <div className="flex items-center gap-0.5">
                       <input type="text" readOnly value={sched?.recurrenceMetadata?.activeOccurrenceCount ? String(sched.progress) : "—"}
                         title={tr("recurrence.aggregateProgress") + ". " + tr("recurrence.aggregateNote")}
-                        ref={cellRefCallback(t.id, "progress")} {...cellInputProps(t.id, "progress")}
+                        ref={cellRefCallback(t.id, "progress")} {...cellInputProps(t.id, "progress", cellLabels.averageProgress)}
                         onClick={() => setDetailId(t.id)} onKeyDown={e => handleGridCellKeyDown(e, t.id, "progress")}
                         className="bg-transparent outline-hidden w-full rounded-sm font-mono text-[11px] text-slate-500 focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300" />
                       {!!sched?.recurrenceMetadata?.activeOccurrenceCount && <span className="text-[10px] text-slate-400 shrink-0">%</span>}
@@ -1430,7 +1449,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                       <input type="checkbox" checked={(t.progress || 0) >= 100}
                         title={tr("wbs.row.doneCheckTitle")}
                         onChange={e => updateTask(t.id, { progress: e.target.checked ? 100 : 0 })}
-                        ref={cellRefCallback(t.id, "progress")} {...cellInputProps(t.id, "progress")}
+                        ref={cellRefCallback(t.id, "progress")} {...cellInputProps(t.id, "progress", cellLabels.completed)}
                         onKeyDown={e => handleGridCellKeyDown(e, t.id, "progress")}
                         className="rounded-sm focus:ring-2 focus:ring-indigo-300" />
                     ) : (
@@ -1458,6 +1477,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                   <button
                     onClick={(e) => { e.stopPropagation(); deleteTask(t.id); }}
                     title={tr("common.delete")}
+                    aria-description={`WBS ${t.wbsNo} ${t.name}`}
                     className="text-slate-300 hover:text-red-500"
                   >
                     <Trash2 size={12} />
