@@ -143,6 +143,9 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   const allFlat = useMemo(() => buildFlatList(tasks, new Set()), [tasks]);
   const idToNo = useMemo(() => Object.fromEntries(allFlat.map(t => [t.id, t.wbsNo])), [allFlat]);
   const noToId = useMemo(() => Object.fromEntries(allFlat.map(t => [t.wbsNo, t.id])), [allFlat]);
+  // All dependency fields refer to this same map, including collapsed rows.
+  // Share its value snapshot so editing one name doesn't serialize the whole WBS per row.
+  const dependencyMappingKey = useMemo(() => JSON.stringify(noToId), [noToId]);
   // 行ごとの担当者名表示（バー・基準行）で resources.find() を毎回線形探索しないよう、事前にMap化しておく。
   const resourceNameById = useMemo(() => new Map(resources.map(r => [r.id, r.name])), [resources]);
   const resourceById = useMemo(() => new Map(resources.map(r => [r.id, r])), [resources]);
@@ -1449,7 +1452,8 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                   )}
                 </div>
                 <div style={{ width: colWidths.deps }} className="px-1">
-                  <DepInput key={taskContextRevision} deps={t.predecessors} idToNo={idToNo} noToId={noToId} onChange={d => updateTask(t.id, { predecessors: d })}
+                  <DepInput key={taskContextRevision} deps={t.predecessors} idToNo={idToNo} noToId={noToId}
+                    mappingKey={dependencyMappingKey} onChange={d => updateTask(t.id, { predecessors: d })}
                     getPasteText={e => dependencyPasteText(e, t)}
                     inputRef={cellRefCallback(t.id, "predecessors")} inputProps={cellInputProps(t.id, "predecessors")}
                     onKeyDown={e => handleGridCellKeyDown(e, t.id, "predecessors")} />
