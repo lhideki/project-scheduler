@@ -1,5 +1,6 @@
 {
   "common": {
+    "completeYear": "Enter a four-digit year. Leaving an incomplete year restores the previous date.",
     "close": "Close",
     "cancel": "Cancel",
     "delete": "Delete",
@@ -9,6 +10,7 @@
     "listSeparator": ", ",
     "bullet": "• ",
     "done": "Done",
+    "partialProgress": "In progress ({progress}%)",
     "notDone": "Not done"
   },
   "header": {
@@ -83,6 +85,7 @@
     "versionRestoreUnsupported": "This version cannot be restored (it was saved in an old format)",
     "versionRestored": "Restored version \"{name}\"",
     "exportedJson": "Exported the project to a JSON file",
+    "exportedCompatibleJson": "Exported a separate JSON with {kept} of {total} versions",
     "exportedSharedHtml": "Exported a shareable HTML file (opening it shows the schedule as of the export)",
     "exportSharedHtmlFailed": "Failed to export the shareable HTML",
     "mermaidCopied": "Copied the Gantt chart in Mermaid syntax to the clipboard",
@@ -217,6 +220,8 @@
     "depsPlaceholder": "e.g. 1.2FS+1",
     "colResizeTitle": "Drag to resize the column (double-click to reset)",
     "sprintSelectTitle": "Sprints to link",
+    "missingAssignment": "Missing ({id})",
+    "removeMissingSprint": "Remove missing sprint ({id})",
     "noSprints": "No sprints",
     "milestoneMode": {
       "fixed": "Fixed",
@@ -284,6 +289,11 @@
     },
     "row": {
       "dragTitle": "Drag to reorder",
+      "expandGroup": "Expand WBS {number} {name}",
+      "collapseGroup": "Collapse WBS {number} {name}",
+      "predecessors": "Predecessors",
+      "averageProgress": "Average progress (%)",
+      "milestoneMode": "Milestone mode",
       "selectTitle": "Select the row (for copy/paste)",
       "toTask": "Click to change to a task",
       "toMilestone": "Click to change to a milestone",
@@ -439,11 +449,13 @@
   },
   "network": {
     "tidy": "Auto layout",
+    "legend": "Network legend",
     "group": "Group ({count, plural, one {# task} other {# tasks}})",
     "fixedMilestone": "Fixed milestone",
     "milestone": "Milestone",
     "float": "Float {days}d",
     "lagTitle": "Lag (workdays)",
+    "invalidLag": "Enter whole workdays, such as 2 or -1. The lag has not changed.",
     "removeEdge": "Remove dependency",
     "editDependency": "Edit dependency from {from} to {to}: {label}",
     "dependencyType": "Dependency type"
@@ -462,6 +474,7 @@
     "incompleteTitle": "A save was interrupted in another tab",
     "incompleteRead": "Loading paused because the plan and version history may not match. In the original tab, back up as JSON and retry saving. Reload this page once the save succeeds.",
     "reload": "Reload this page",
+    "reloadUnsaved": "Your unsaved edits from before the reload were not applied. You can download them with their history as a separate JSON file before leaving this page.",
     "reloadConflict": "The saved data changed, so your edits from before the reload were not applied. You can back up those edits and their history separately before leaving this page.",
     "currentBackupHelp": "This backup contains only what is on screen. Download your earlier edits separately.",
     "reloadUnrestored": "The saved data could not be restored. Your edits from before the reload were not applied. You can download them with their history as a separate JSON before leaving this page.",
@@ -477,6 +490,8 @@
     "html": "Could not create a shareable HTML file",
     "repair": "Correct the fields below and export again. Your edits and version history are still on this screen.",
     "history": "The current plan is valid, but a saved version needs corrections. You can export a separate copy of the current plan. All versions will stay on this screen.",
+    "compatibleSummary": "A separate JSON can include the current plan and {kept, plural, one {# importable version} other {# versions that can be imported}}. It leaves out {skipped, plural, one {this version} other {these # versions}}. Keep the full backup for the omitted history.",
+    "jsonCompatible": "Export JSON with importable versions",
     "jsonCurrent": "Export JSON without version history",
     "htmlCurrent": "Export HTML without version history"
   },
@@ -513,6 +528,7 @@
     "parentCycle": "Parent hierarchy contains a cycle: {route}.",
     "parentMissing": "Parent task \"{id}\" does not exist.",
     "assigneeMissing": "Resource \"{id}\" does not exist.",
+    "legacySprintId": "{count, plural, one {# task uses} other {# tasks use}} legacy sprintId. The first is “{name}” with ID “{id}”. JSON imports and the CLI ignore this assignment when scheduling. Restoring the browser copy can change dates. Check the assignment in WBS or move it to a sprintIds array in a copy of the JSON.",
     "sprintMissing": "Sprint \"{id}\" does not exist.",
     "groupPredecessors": "Group \"{name}\" has predecessors; assign dependencies to leaf tasks.",
     "sprintOverlap": "Sprint date ranges overlap: {ids}.",

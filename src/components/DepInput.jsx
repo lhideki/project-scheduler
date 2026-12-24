@@ -2,7 +2,10 @@ import React, { useState, useEffect, useId, useRef } from "react";
 import { parseDepInput, formatDeps } from "../lib/deps.js";
 import { useI18n } from "./I18nProvider.jsx";
 
-export function DepInput({ deps, idToNo, noToId, onChange, inputRef, inputProps, onKeyDown, getPasteText }) {
+export function DepInput({
+  deps, idToNo, noToId, mappingKey = JSON.stringify(noToId),
+  onChange, inputRef, inputProps, onKeyDown, getPasteText,
+}) {
   const { t } = useI18n();
   const committedText = formatDeps(deps, idToNo, { editing: true });
   const [text, setText] = useState(committedText);
@@ -10,7 +13,6 @@ export function DepInput({ deps, idToNo, noToId, onChange, inputRef, inputProps,
   const dirty = useRef(false);
   const depsKey = JSON.stringify(deps || []);
   const previousDepsKey = useRef(depsKey);
-  const mappingKey = JSON.stringify(noToId);
   const previousMappingKey = useRef(mappingKey);
   const errorId = useId();
   const missingHint = text.includes("?[") ? t("dependencyInput.missingTask") : undefined;
