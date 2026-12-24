@@ -513,6 +513,7 @@
     "parentCycle": "Parent hierarchy contains a cycle: {route}.",
     "parentMissing": "Parent task \"{id}\" does not exist.",
     "assigneeMissing": "Resource \"{id}\" does not exist.",
+    "legacySprintId": "{count, plural, one {# task uses} other {# tasks use}} legacy sprintId. The first is “{name}” with ID “{id}”. JSON imports and the CLI ignore this assignment when scheduling. Restoring the browser copy can change dates. Check the assignment in WBS or move it to a sprintIds array in a copy of the JSON.",
     "sprintMissing": "Sprint \"{id}\" does not exist.",
     "groupPredecessors": "Group \"{name}\" has predecessors; assign dependencies to leaf tasks.",
     "sprintOverlap": "Sprint date ranges overlap: {ids}.",
