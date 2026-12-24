@@ -474,6 +474,43 @@ describe("native project storage across tabs", () => {
     expect(session.setItem).not.toHaveBeenCalled();
   });
 
+  it.each(["unchanged", "winner", "expired", "already saved", "missing field", "mixed format", "quota"])(
+    "a download-only reload copy never becomes a retry (%s)", async condition => {
+      const { store, items, set } = await openStore();
+      const session = mockReload();
+      if (condition === "quota") session.setItem.mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
+      if (condition === "winner") {
+        items.set("pm_versions", '[{"id":"other"}]');
+        expect(await store.write(pending)).toBe("conflict");
+      }
+      store.stageReload(pending, { downloadOnly: true });
+      if (condition !== "quota") {
+        const note = JSON.parse(session.getItem("pm_reload_pending_v1"));
+        // An older app requires previous[]. It must never mistake this copy for permission to save.
+        expect(note).not.toHaveProperty("previous");
+        expect(note.downloadOnly).toBe(true);
+        if (condition === "expired") note.at -= 31000;
+        if (condition === "missing field") delete note.edit.versions;
+        if (condition === "mixed format") note.previous = [...items.values()];
+        session.setItem("pm_reload_pending_v1", JSON.stringify(note));
+      }
+      if (condition === "already saved") {
+        items.set("pm_project", JSON.stringify(pending.project));
+        items.set("pm_versions", JSON.stringify(pending.versions));
+      }
+      const { createProjectStorage } = await import("./storage.js");
+      const next = createProjectStorage();
+      await next.read();
+      const onDownload = vi.fn();
+      expect(next.takeReload({ onDownload })).toBeUndefined();
+      expect(next.takeReload({ onDownload })).toBeUndefined();
+      if (["unchanged", "winner"].includes(condition)) expect(onDownload).toHaveBeenCalledExactlyOnceWith(pending);
+      else expect(onDownload).not.toHaveBeenCalled();
+      expect(session.getItem("pm_reload_pending_v1")).toBeNull();
+      expect(set).not.toHaveBeenCalled();
+    }
+  );
+
   it("stages only while waiting, consumes once and still checks for changes at the next write", async () => {
     const { store, set, items } = await openStore();
     const session = mockReload();
