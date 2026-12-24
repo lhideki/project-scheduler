@@ -10,6 +10,7 @@
     "listSeparator": ", ",
     "bullet": "• ",
     "done": "Done",
+    "partialProgress": "In progress ({progress}%)",
     "notDone": "Not done"
   },
   "header": {

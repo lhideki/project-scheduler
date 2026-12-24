@@ -5,6 +5,7 @@ import { formatDepLabel, dependencyKey } from "../lib/deps.js";
 import { effortHundredths } from "../lib/effortPrecision.js";
 import { IconBtn } from "./IconBtn.jsx";
 import { useI18n } from "./I18nProvider.jsx";
+import { MilestoneProgress } from "./MilestoneProgress.jsx";
 import { RecurrenceEditor } from "./RecurrenceEditor.jsx";
 import { isRecurringTask, generateOccurrences, MAX_RECURRENCE_SPAN_DAYS } from "../lib/recurrence.js";
 import { DepInput } from "./DepInput.jsx";
@@ -180,7 +181,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
               <div className="w-full border border-slate-100 bg-slate-50 rounded-md px-2.5 py-1.5 text-sm font-mono text-slate-500">{sched?.progress ?? 0}%</div>
             ) : task.milestone ? (
               <label className="flex items-center gap-2 text-sm text-slate-600">
-                <input type="checkbox" checked={(task.progress || 0) >= 100}
+                <MilestoneProgress progress={progress}
                   onChange={e => onUpdate({ progress: e.target.checked ? 100 : 0 })} />
                 {t("taskDetail.completed")}
               </label>

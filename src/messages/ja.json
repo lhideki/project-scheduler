@@ -10,6 +10,7 @@
     "listSeparator": "、",
     "bullet": "・",
     "done": "完了",
+    "partialProgress": "進捗率 {progress}%",
     "notDone": "未完了"
   },
   "header": {

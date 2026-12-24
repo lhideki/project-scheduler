@@ -32,6 +32,7 @@ import { GanttDeps } from "./GanttDeps.jsx";
 import { InazumaLine } from "./InazumaLine.jsx";
 import { TaskDetailModal } from "./TaskDetailModal.jsx";
 import { useI18n } from "./I18nProvider.jsx";
+import { MilestoneProgress } from "./MilestoneProgress.jsx";
 
 /* =========================================================================================
    8. WBS + ガントチャート ビュー
@@ -292,7 +293,8 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     lines.push(tr("gantt.tooltip.period", { start: fmtDate(s.schedStart), finish: fmtDate(s.schedFinish) }));
     if (t.milestone) {
       lines.push(t.milestoneMode === "fixed" ? tr("gantt.tooltip.fixedMilestone", { date: fmtDate(t.fixedDate) }) : tr("gantt.tooltip.flexibleMilestone"));
-      lines.push((t.progress || 0) >= 100 ? tr("taskDetail.completed") : tr("common.notDone"));
+      if (t.progress > 0 && t.progress < 100) lines.push(tr("common.partialProgress", { progress: String(t.progress) }));
+      else lines.push((t.progress || 0) >= 100 ? tr("taskDetail.completed") : tr("common.notDone"));
       if (t.assigneeId) lines.push(tr("gantt.tooltip.assignee", { name: resourceNameById.get(t.assigneeId) || "" }));
     } else {
       if (s.skipped) lines.push(tr("recurrence.skippedTooltip"));
@@ -1447,8 +1449,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     </div>
                   ) : !isSummary && !t.hasChildren ? (
                     t.milestone ? (
-                      <input type="checkbox" checked={(t.progress || 0) >= 100}
-                        title={tr("wbs.row.doneCheckTitle")}
+                      <MilestoneProgress progress={t.progress} title={tr("wbs.row.doneCheckTitle")}
                         onChange={e => updateTask(t.id, { progress: e.target.checked ? 100 : 0 })}
                         ref={cellRefCallback(t.id, "progress")} {...cellInputProps(t.id, "progress", cellLabels.completed)}
                         onKeyDown={e => handleGridCellKeyDown(e, t.id, "progress")}
@@ -1727,6 +1728,10 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                           onPointerEnter={e => showBarTooltipAfterDelay(t.id, e.clientX, e.clientY)}
                           onPointerMove={e => moveBarTooltip(t.id, e.clientX, e.clientY)}
                           onPointerLeave={hideBarTooltip}
+                          tabIndex={0} role="group"
+                          aria-label={buildBarTooltipLines(t, s).join(tr("gantt.tooltip.ariaSeparator"))}
+                          onFocus={e => showBarTooltipOnFocus(e, t.id)}
+                          onBlur={hideBarTooltip}
                         >
                           <rect x={cx - 6} y={cy - 6} width={12} height={12} fill={color} transform={`rotate(45 ${cx} ${cy})`} stroke="white" strokeWidth={1} />
                           {issueOutline && <rect x={cx - 9.5} y={cy - 9.5} width={19} height={19} transform={`rotate(45 ${cx} ${cy})`} {...issueOutline} />}
