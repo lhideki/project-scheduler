@@ -154,7 +154,7 @@ export function earliestSprintFloor(sprintIds, sprintById, cal) {
   return floor;
 }
 
-function fixedMilestoneDate(task) {
+export function fixedMilestoneDate(task) {
   return task.milestone && task.milestoneMode === "fixed" && task.fixedDate ? task.fixedDate : null;
 }
 
