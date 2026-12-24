@@ -453,6 +453,7 @@
     "milestone": "マイルストーン",
     "float": "フロート {days}日",
     "lagTitle": "ラグ（workday）",
+    "invalidLag": "ラグは2や-1など稼働日単位の整数で入力してください。変更は反映されていません。",
     "removeEdge": "依存関係を削除",
     "editDependency": "{from}から{to}への依存関係を編集：{label}",
     "dependencyType": "依存関係の種類"

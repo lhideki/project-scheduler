@@ -4792,6 +4792,7 @@ var ja_default = {
     milestone: "\u30DE\u30A4\u30EB\u30B9\u30C8\u30FC\u30F3",
     float: "\u30D5\u30ED\u30FC\u30C8 {days}\u65E5",
     lagTitle: "\u30E9\u30B0\uFF08workday\uFF09",
+    invalidLag: "\u30E9\u30B0\u306F2\u3084-1\u306A\u3069\u7A3C\u50CD\u65E5\u5358\u4F4D\u306E\u6574\u6570\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002\u5909\u66F4\u306F\u53CD\u6620\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002",
     removeEdge: "\u4F9D\u5B58\u95A2\u4FC2\u3092\u524A\u9664",
     editDependency: "{from}\u304B\u3089{to}\u3078\u306E\u4F9D\u5B58\u95A2\u4FC2\u3092\u7DE8\u96C6\uFF1A{label}",
     dependencyType: "\u4F9D\u5B58\u95A2\u4FC2\u306E\u7A2E\u985E"
@@ -5445,6 +5446,7 @@ var en_default = {
     milestone: "Milestone",
     float: "Float {days}d",
     lagTitle: "Lag (workdays)",
+    invalidLag: "Enter whole workdays, such as 2 or -1. The lag has not changed.",
     removeEdge: "Remove dependency",
     editDependency: "Edit dependency from {from} to {to}: {label}",
     dependencyType: "Dependency type"
