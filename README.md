@@ -58,6 +58,7 @@ All three pages are served from the same site, so they share the plan saved in y
 
 - Edit a WBS as an outline and view its Gantt chart against a working-day calendar that accounts for weekends and Japanese public holidays.
 - Navigate cells with the arrow keys, copy and paste individual cells or rows, and undo or redo task edits. Continuous input is one Undo step when committed with Enter or a focus change; editing the same cell again creates a separate step.
+- When you switch views and return to WBS in the same plan, copied cells and rows keep their original predecessor, assignee and sprint references. If the clipboard supports only text, use the WBS Paste button to keep those references. Copy again after loading another plan.
 - Add company holidays or extra working days in the `Calendar` tab to override weekends and public holidays.
 - Zoom the Gantt chart from days to weeks and months, hatch non-working days inside task bars, draw a progress line (inazuma line) against a chosen status date, and hover over or focus a bar to see its details in a tooltip.
 - “Today” follows UTC. At midnight UTC, an open tab updates the default status date and the scheduling fallback for plans without any start dates. A manually selected status date stays fixed. Shared HTML keeps the export date as its scheduling fallback.

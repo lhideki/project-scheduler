@@ -178,7 +178,7 @@ export default function App() {
   const versionsRef = useRef(versions);
   useLayoutEffect(() => { versionsRef.current = versions; }, [versions]);
   const [tab, setTab] = useState("gantt");
-  // 画面切り替えをまたぐのは、貼り付け時に参照先を照合できるセルだけ。
+  // 計画内の画面切り替えをまたぐのは、貼り付け時に参照先を照合できるセルと行。
   const [wbsClipboard, setWbsClipboard] = useState(null);
   useEffect(() => {
     if (tab !== "gantt") setWbsClipboard(value => value?.reference ? value : null);
