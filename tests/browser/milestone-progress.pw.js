@@ -34,7 +34,9 @@ test("a converted milestone shows the same partial progress as the group, includ
   await expect(check).toHaveAccessibleDescription(/40%/);
   await expect(task.getByText("40%", { exact: true })).toBeVisible();
   await testInfo.attach("milestone-partial", { body: await task.screenshot(), contentType: "image/png" });
-  await check.press("Space");
+  await page.locator('[data-wbs-cell="Review:sprint"]').press("ArrowRight");
+  await expect(check).toBeFocused();
+  await page.keyboard.press("Space");
   await expect(check).toBeFocused();
   await expect(check).toBeChecked();
   await expect(check).toHaveJSProperty("indeterminate", false);

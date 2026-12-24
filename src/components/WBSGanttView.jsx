@@ -1431,7 +1431,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     t.milestone ? (
                       <MilestoneProgress progress={t.progress} title={tr("wbs.row.doneCheckTitle")}
                         onChange={e => updateTask(t.id, { progress: e.target.checked ? 100 : 0 })}
-                        inputRef={cellRefCallback(t.id, "progress")} {...cellInputProps(t.id, "progress")}
+                        ref={cellRefCallback(t.id, "progress")} {...cellInputProps(t.id, "progress")}
                         onKeyDown={e => handleGridCellKeyDown(e, t.id, "progress")}
                         className="rounded-sm focus:ring-2 focus:ring-indigo-300" />
                     ) : (
