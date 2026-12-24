@@ -284,6 +284,11 @@
     },
     "row": {
       "dragTitle": "Drag to reorder",
+      "expandGroup": "Expand WBS {number} {name}",
+      "collapseGroup": "Collapse WBS {number} {name}",
+      "predecessors": "Predecessors",
+      "averageProgress": "Average progress (%)",
+      "milestoneMode": "Milestone mode",
       "selectTitle": "Select the row (for copy/paste)",
       "toTask": "Click to change to a task",
       "toMilestone": "Click to change to a milestone",

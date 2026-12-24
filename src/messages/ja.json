@@ -284,6 +284,11 @@
     },
     "row": {
       "dragTitle": "ドラッグで並べ替え",
+      "expandGroup": "WBS {number} {name} を展開",
+      "collapseGroup": "WBS {number} {name} を折りたたむ",
+      "predecessors": "先行タスク",
+      "averageProgress": "平均進捗率（%）",
+      "milestoneMode": "マイルストーンのモード",
       "selectTitle": "行を選択（コピー／貼り付け対象）",
       "toTask": "クリックでタスクに変更",
       "toMilestone": "クリックでマイルストーンに変更",
