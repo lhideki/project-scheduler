@@ -32,6 +32,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
   const viewportStyle = useVisualViewport();
   const panel = useDialogFocus(task?.id);
   const progressLabelId = React.useId();
+  const assigneeInputId = React.useId();
   const sprintGroup = React.useRef(null);
   useEffect(() => {
     function onKey(e) { if (e.key === "Escape" && !e.isComposing && e.keyCode !== 229) onClose(); }
@@ -135,8 +136,8 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
 
           {!isSummary && (
             <div>
-              <label className="block text-[11px] text-slate-500 mb-1">{t("taskDetail.assignee")}</label>
-              <select aria-label={t("taskDetail.assignee")} value={task.assigneeId || ""} onChange={e => onUpdate({ assigneeId: e.target.value || null })}
+              <label htmlFor={assigneeInputId} className="block text-[11px] text-slate-500 mb-1">{t("taskDetail.assignee")}</label>
+              <select id={assigneeInputId} value={task.assigneeId || ""} onChange={e => onUpdate({ assigneeId: e.target.value || null })}
                 className="w-full border border-slate-200 rounded-md px-2.5 py-1.5 text-sm outline-hidden focus:border-indigo-400">
                 <option value="">{t("taskDetail.unassigned")}</option>
                 {missingAssignee && <option disabled value={task.assigneeId}>{t("wbs.missingAssignment", { id: task.assigneeId })}</option>}
