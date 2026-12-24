@@ -4340,6 +4340,7 @@ var IntlMessageFormat = class IntlMessageFormat2 {
 // src/messages/ja.json
 var ja_default = {
   common: {
+    completeYear: "\u5E74\u306F4\u6841\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002\u5165\u529B\u9014\u4E2D\u3067\u6B04\u3092\u96E2\u308C\u308B\u3068\u76F4\u524D\u306E\u65E5\u4ED8\u306B\u623B\u308A\u307E\u3059\u3002",
     close: "\u9589\u3058\u308B",
     cancel: "\u30AD\u30E3\u30F3\u30BB\u30EB",
     delete: "\u524A\u9664",
@@ -4988,6 +4989,7 @@ var ja_default = {
 // src/messages/en.json
 var en_default = {
   common: {
+    completeYear: "Enter a four-digit year. Leaving an incomplete year restores the previous date.",
     close: "Close",
     cancel: "Cancel",
     delete: "Delete",

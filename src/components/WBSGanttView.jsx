@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useImperativeHandle } from "react";
+import { ScheduleDateInput } from "./ScheduleDateInput.jsx";
 import {
   Plus, Trash2, ChevronRight, ChevronDown, Save, ZoomIn, ZoomOut,
   AlertTriangle, ArrowLeftRight, Info, Diamond, GripVertical, Zap, Flame,
@@ -1184,8 +1185,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
         <IconBtn icon={Zap} label={tr("gantt.toolbar.inazuma")} onClick={() => setShowInazuma(v => !v)} small active={showInazuma} />
         {showInazuma && (
           <div className="flex items-center gap-1" title={tr("gantt.toolbar.baseDate")}>
-            <input
-              type="date"
+            <ScheduleDateInput
               aria-label={tr("gantt.toolbar.baseDate")}
               value={baseDateISO}
               onChange={e => setBaseDateOverride(e.target.value || null)}
@@ -1381,13 +1381,13 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                 <div style={{ width: colWidths.start }} className="px-1">
                   {!isSummary && !t.hasChildren && (
                     t.milestone ? (
-                      <input type="date" value={t.milestoneMode === "fixed" ? (t.fixedDate || "") : (sched?.schedStart || "")}
+                      <ScheduleDateInput value={t.milestoneMode === "fixed" ? (t.fixedDate || "") : (sched?.schedStart || "")}
                         onChange={e => editTask(t.id, "startDate", { fixedDate: e.target.value, startDate: e.target.value })}
                         ref={cellRefCallback(t.id, "startDate")} {...cellInputProps(t.id, "startDate", t.milestoneMode === "fixed" ? cellLabels.dueDate : cellLabels.startDate)}
                         onKeyDown={e => handleGridCellKeyDown(e, t.id, "startDate")}
                         className={"bg-transparent outline-hidden w-full rounded-sm font-mono text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300 " + (autoScheduleHighlightIds.has(t.id) ? "font-bold" : "")} />
                     ) : (
-                      <input type="date" value={t.startDate || ""} readOnly={isRecurringTask(t)} title={isRecurringTask(t) ? tr("recurrence.editOrigin") : undefined} onClick={() => { if (isRecurringTask(t)) setDetailId(t.id); }} onChange={e => editTask(t.id, "startDate", { startDate: e.target.value })}
+                      <ScheduleDateInput value={t.startDate || ""} readOnly={isRecurringTask(t)} title={isRecurringTask(t) ? tr("recurrence.editOrigin") : undefined} onClick={() => { if (isRecurringTask(t)) setDetailId(t.id); }} onChange={e => editTask(t.id, "startDate", { startDate: e.target.value })}
                         ref={cellRefCallback(t.id, "startDate")} {...cellInputProps(t.id, "startDate")}
                         onKeyDown={e => handleGridCellKeyDown(e, t.id, "startDate")}
                         className={"bg-transparent outline-hidden w-full rounded-sm font-mono text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300 " + (autoScheduleHighlightIds.has(t.id) ? "font-bold" : "")} />

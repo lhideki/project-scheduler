@@ -537,9 +537,9 @@ export default function App() {
     if (cancelLinkedRead()) showToast(t("toast.linkedEditKept"), { error: true });
   }
   useLayoutEffect(keepLinkedEdits, [saveSnapshot]);
-  // Text drafts (quick add, dependencies, rename) may not have reached saveSnapshot yet.
+  // Drafts (quick add, dependencies, rename, partially typed years) can precede saveSnapshot.
   function onDraftInput({ target }) {
-    if (target.type === "text" || target.type === "number" || target.tagName === "TEXTAREA") keepLinkedEdits();
+    if (target.type === "text" || target.type === "number" || target.type === "date" || target.tagName === "TEXTAREA") keepLinkedEdits();
   }
   // Render against this exact snapshot, even before the passive autosave effect runs.
   const saveStatus = saveConflict ? "failed" : getAutoSaveStatus(saveState, saveSnapshot, { restoreBlocked });

@@ -1,5 +1,6 @@
 {
   "common": {
+    "completeYear": "Enter a four-digit year. Leaving an incomplete year restores the previous date.",
     "close": "Close",
     "cancel": "Cancel",
     "delete": "Delete",
