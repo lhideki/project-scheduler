@@ -1,5 +1,7 @@
 {
   "common": {
+    "completeYear": "年は4桁で入力してください。入力途中で欄を離れると直前の日付に戻ります。",
+    "scrollTable": "表を横にスクロールして全項目を表示",
     "close": "閉じる",
     "cancel": "キャンセル",
     "delete": "削除",
@@ -84,6 +86,7 @@
     "versionRestoreUnsupported": "このバージョンは復元に対応していません（古い形式で保存されています）",
     "versionRestored": "バージョン「{name}」の状態に戻しました",
     "exportedJson": "プロジェクトをJSONファイルに書き出しました",
+    "exportedCompatibleJson": "履歴{total}件のうち{kept}件を含む別のJSONを書き出しました",
     "exportedSharedHtml": "共有用HTMLを書き出しました（このファイルを開くと書き出し時点のスケジュールが表示されます）",
     "exportSharedHtmlFailed": "共有用HTMLの書き出しに失敗しました",
     "mermaidCopied": "Mermaid記法のガントチャートをクリップボードにコピーしました",
@@ -229,6 +232,8 @@
     "newMilestoneName": "新規マイルストーン",
     "newTaskPlaceholder": "新しいタスクを追加して Enter",
     "confirmDelete": "「{name}」を削除します。子タスクがある場合はまとめて削除されます。よろしいですか？",
+    "paneLabel": "WBSの幅",
+    "paneKeys": "左右キーで幅を調整します。Homeでガントを広げ、EndでWBSを広げます。Enterで自動幅に戻します。",
     "paneResizeTitle": "ドラッグでペイン幅を調整（ダブルクリックで自動幅に戻す）",
     "toast": {
       "rowCopied": "行をクリップボードにコピーしました",
@@ -287,6 +292,11 @@
     },
     "row": {
       "dragTitle": "ドラッグで並べ替え",
+      "expandGroup": "WBS {number} {name} を展開",
+      "collapseGroup": "WBS {number} {name} を折りたたむ",
+      "predecessors": "先行タスク",
+      "averageProgress": "平均進捗率（%）",
+      "milestoneMode": "マイルストーンのモード",
       "selectTitle": "行を選択（コピー／貼り付け対象）",
       "toTask": "クリックでタスクに変更",
       "toMilestone": "クリックでマイルストーンに変更",
@@ -434,6 +444,8 @@
   },
   "versions": {
     "defaultName": "バージョン {n}",
+    "rowName": "#{row} · {name}",
+    "untitled": "（名前なし）",
     "namePlaceholder": "バージョン名（例: 初期計画）",
     "nameLabel": "バージョン名",
     "save": "現在のスケジュールを保存",
@@ -453,11 +465,13 @@
   },
   "network": {
     "tidy": "整頓表示",
+    "legend": "ネットワーク図の凡例",
     "group": "グループ（配下 {count}件）",
     "fixedMilestone": "固定マイルストーン",
     "milestone": "マイルストーン",
     "float": "フロート {days}日",
     "lagTitle": "ラグ（workday）",
+    "invalidLag": "ラグは2や-1など稼働日単位の整数で入力してください。変更は反映されていません。",
     "removeEdge": "依存関係を削除",
     "editDependency": "{from}から{to}への依存関係を編集：{label}",
     "dependencyType": "依存関係の種類"
@@ -476,6 +490,7 @@
     "incompleteTitle": "別のタブで保存が中断されました",
     "incompleteRead": "計画と履歴が一致しない可能性があるため、読み込みを止めました。元のタブでJSONへ退避し、保存を再試行してください。保存が完了したら、この画面を読み込み直してください。",
     "reload": "読み込み直す",
+    "reloadUnsaved": "再読み込み前の未保存の編集は反映していません。この画面を離れる前に、編集と履歴を別のJSONに退避できます。",
     "reloadConflict": "保存先の内容が変わったため、再読み込み前の編集は反映していません。この画面を離れる前に、編集と履歴を別のJSONに退避できます。",
     "currentBackupHelp": "このJSONには現在の画面の内容だけが入ります。再読み込み前の編集は別に退避してください。",
     "reloadUnrestored": "保存データを復元できなかったため、再読み込み前の編集は反映していません。この画面を離れる前に、編集と履歴を別のJSONに退避できます。",
@@ -491,6 +506,8 @@
     "html": "共有用HTMLを作成できません",
     "repair": "以下の項目を修正し、再度書き出してください。編集中の計画と履歴は画面に残っています。",
     "history": "保存したバージョンに修正が必要な項目があります。画面の履歴をすべて残したまま、現在の計画だけを別ファイルに書き出せます。",
+    "compatibleSummary": "現在の計画と読み込める{kept}件の履歴を別のJSONに書き出せます。以下の{skipped}件は含まれません。全履歴を残すために元の退避用JSONも保管してください。",
+    "jsonCompatible": "読み込める履歴付きのJSONを別に書き出す",
     "jsonCurrent": "履歴なしでJSONを書き出す",
     "htmlCurrent": "履歴なしでHTMLを書き出す"
   },
@@ -527,6 +544,7 @@
     "parentCycle": "親子関係が循環しています: {route}",
     "parentMissing": "親タスク「{id}」が存在しません",
     "assigneeMissing": "担当者「{id}」が存在しません",
+    "legacySprintId": "旧形式の sprintId が{count}件あります（先頭は「{name}」、ID「{id}」）。JSONを読み込んだ直後やCLIでは日程に反映されません。ブラウザ保存からの復元で日程が変わる場合があります。WBSで割り当てを確認するか、JSONのコピーで sprintIds 配列に移してください。",
     "sprintMissing": "スプリント「{id}」が存在しません",
     "groupPredecessors": "グループ「{name}」に先行タスクが設定されています（依存はリーフタスクに付けてください）",
     "sprintOverlap": "期間が重複しているスプリントがあります: {ids}",
@@ -548,6 +566,7 @@
     "help": "空欄にすると無題のプロジェクトになります。"
   },
   "dependencyInput": {
+    "missingTask": "?[ID] は参照先のタスクが見つからない印です。依存関係の編集を反映するには、?[ID] をWBS番号に置き換えるか、該当する指定全体を削除してください。",
     "unknownWbs": "WBS番号「{no}」のタスクが見つかりません。",
     "invalidFormat": "「{token}」は依存関係の書式が正しくありません（例: 1FS+2）。",
     "emptyToken": "空の項目",

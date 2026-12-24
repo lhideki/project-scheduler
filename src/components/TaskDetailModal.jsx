@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { ScheduleDateInput } from "./ScheduleDateInput.jsx";
 import { X, Diamond } from "lucide-react";
 import { formatDepLabel, dependencyKey } from "../lib/deps.js";
 import { effortHundredths } from "../lib/effortPrecision.js";
@@ -76,7 +77,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
         <div className={"flex items-center justify-between px-4 py-3 border-b border-slate-100 sticky top-0 bg-white rounded-t-xl" + (recurring ? " z-20" : "")}>
           <div className="flex items-center gap-2 text-xs text-slate-400 font-mono">
             <span>WBS {task.wbsNo}</span>
-            {task.milestone && <Diamond size={11} className="text-amber-500" fill="#F59E0B" />}
+            {!isSummary && task.milestone && <Diamond size={11} className="text-amber-500" fill="#F59E0B" />}
             {isSummary && <span className="text-slate-400">{t("taskDetail.groupBadge")}</span>}
           </div>
           <button onClick={onClose} aria-label={t("common.close")} className="text-slate-400 hover:text-slate-700"><X size={16} /></button>
@@ -104,7 +105,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] text-slate-500 mb-1">{t("taskDetail.dueDate")}</label>
-                <input type="date" value={task.milestoneMode === "fixed" ? (task.fixedDate || "") : (sched?.schedStart || "")}
+                <ScheduleDateInput value={task.milestoneMode === "fixed" ? (task.fixedDate || "") : (sched?.schedStart || "")}
                   onChange={e => onEdit("startDate", { fixedDate: e.target.value, startDate: e.target.value })}
                   className={"w-full border border-slate-200 rounded-md px-2.5 py-1.5 text-sm font-mono outline-hidden focus:border-indigo-400 " + (autoScheduleHighlightIds.has(task.id) ? "font-bold" : "")} />
               </div>
@@ -123,7 +124,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] text-slate-500 mb-1">{t("taskDetail.startDate")}</label>
-                <input type="date" value={task.startDate || ""} readOnly={recurring} title={recurring ? t("recurrence.editOrigin") : undefined} onChange={e => onEdit("startDate", { startDate: e.target.value })}
+                <ScheduleDateInput value={task.startDate || ""} readOnly={recurring} title={recurring ? t("recurrence.editOrigin") : undefined} onChange={e => onEdit("startDate", { startDate: e.target.value })}
                   className={"w-full border border-slate-200 rounded-md px-2.5 py-1.5 text-sm font-mono outline-hidden focus:border-indigo-400 " + (autoScheduleHighlightIds.has(task.id) ? "font-bold" : "")} />
               </div>
               <div>
@@ -186,7 +187,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
 
           <div>
             <label id={progressLabelId} className="block text-[11px] text-slate-500 mb-1">
-              {recurring ? t("recurrence.aggregateProgress") : task.milestone ? t("common.done") : t("taskDetail.progress")}
+              {recurring ? t("recurrence.aggregateProgress") : !isSummary && task.milestone ? t("common.done") : t("taskDetail.progress")}
               {isSummary && <span className="text-slate-400 font-normal">{t("taskDetail.progressSummaryNote")}</span>}
             </label>
             {recurring ? (

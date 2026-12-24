@@ -62,10 +62,17 @@ export function dedupeDeps(deps) {
 export function formatDepLabel(dep) {
   return `${dep.type}${dep.lag ? (dep.lag > 0 ? "+" + dep.lag : dep.lag) : ""}`;
 }
-export function formatDeps(deps, idToNo) {
+export function formatDeps(deps, idToNo, { editing = false } = {}) {
   if (!deps || !deps.length) return "";
   return deps
-    .filter(d => idToNo[d.id] != null)
-    .map(d => `${idToNo[d.id]}${d.occurrenceDate ? "@" + d.occurrenceDate : ""}${formatDepLabel(d)}`)
+    .filter(d => editing || (Object.hasOwn(idToNo, d.id) && idToNo[d.id] != null))
+    .map(d => {
+      // A stale occurrence reference may outlive its whole series in an imported
+      // plan. Keep an explicit, non-parseable token until the user repairs or
+      // removes it. Never let a comma in the ID create another dependency.
+      const no = Object.hasOwn(idToNo, d.id) ? idToNo[d.id] : null;
+      const ref = no ?? `?[${JSON.stringify(d.id).replaceAll(",", "\\u002c")}]`;
+      return `${ref}${d.occurrenceDate ? "@" + d.occurrenceDate : ""}${formatDepLabel(d)}`;
+    })
     .join(", ");
 }

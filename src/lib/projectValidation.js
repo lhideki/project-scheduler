@@ -277,16 +277,30 @@ function collectionIntegrity(data, paths, issues) {
     issues.push(issue("error", "parent-cycle", `${paths.tasks}[${index}].parentId`, "parentCycle", { route: ids }, { ids }));
   }
   const groups = new Set(tasks.map(task => task.parentId));
+  // External JSON keeps legacy sprintId as supplied. A browser restore, on the
+  // other hand, migrates it. Report this once, excluding dormant group settings,
+  // already-migrated arrays, missing IDs and snapshots migrated on restore.
+  const legacySprintTasks = [];
+  let firstLegacy;
   tasks.forEach((task, i) => {
     const path = `${paths.tasks}[${i}]`;
     if (task.parentId != null && !taskIds.has(task.parentId)) issues.push(issue("error", "parent-missing", `${path}.parentId`, "parentMissing", { id: task.parentId }, { ids: [task.id] }));
     if (task.assigneeId && !resourceIds.has(task.assigneeId)) issues.push(issue("warning", "assignee-missing", `${path}.assigneeId`, "assigneeMissing", { id: task.assigneeId }, { ids: [task.id] }));
+    if (paths === rootPaths && !groups.has(task.id) && !task.sprintIds && task.sprintId && sprintIds.has(task.sprintId)) {
+      firstLegacy ??= { task, path: `${path}.sprintId` };
+      legacySprintTasks.push(task.id);
+    }
     (task.sprintIds || (task.sprintId ? [task.sprintId] : [])).forEach((id, j) => {
       if (!sprintIds.has(id)) issues.push(issue("warning", "sprint-missing", task.sprintIds ? `${path}.sprintIds[${j}]` : `${path}.sprintId`, "sprintMissing", { id }, { ids: [task.id] }));
     });
     if (task.recurrence && groups.has(task.id)) issues.push(issue("error", "recurrence-leaf-required", `${path}.recurrence`, "recurrenceLeaf", {}, { ids: [task.id] }));
     if (task.predecessors?.length && groups.has(task.id)) issues.push(issue("warning", "group-has-predecessors", `${path}.predecessors`, "groupPredecessors", { name: task.name }, { ids: [task.id] }));
   });
+  if (firstLegacy) {
+    const { task, path } = firstLegacy;
+    issues.push(issue("warning", "legacy-sprint-id", path, "legacySprintId",
+      { count: legacySprintTasks.length, name: task.name || task.id, id: task.sprintId }, { ids: legacySprintTasks }));
+  }
   // Invalid trees/duplicate IDs must not reach graph and WBS traversal helpers.
   if (!cycles.length && taskIds.size === tasks.length) {
     issues.push(...detectDependencyIssues(tasks).map(value => projectDependencyIssue(value, tasks, paths.tasks)));

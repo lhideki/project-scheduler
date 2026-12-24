@@ -53,12 +53,12 @@ by the separately documented zero-non-AA-pixel gate.
 
 ## Intentional UI updates after the migration
 
-Issue #60 adds a recurring-task section to task details. The two detail scenarios
-therefore use the separate [recurring-task detail reference](recurrence-detail-issue60.md)
-and are named recurring-task detail visual regressions. The remaining 22 scenarios
-still compare **live current HTML** against this unchanged v3 fixture. Every
-scenario retains the original strict gates; no visual comparison is frozen to a
-pair of historical builds or skipped when a candidate differs.
+The desktop detail scenario uses the separate [Issue #60 reference](recurrence-detail-issue60.md).
+The other 11 desktop scenarios compare **live current HTML** against this
+unchanged v3 fixture. The 12 mobile scenarios use the
+[narrow workspace reference](narrow-workspace.md) and include an additional
+capture of the historical mobile layout. All 24 scenarios still test the live
+current build with the original strict gates.
 
 The confirmation panel now has a dialog role. Only for the panel labelled by
 `confirmation-message`, the comparison keeps the original visible text key

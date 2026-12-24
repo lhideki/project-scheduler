@@ -707,6 +707,70 @@ describe("read-only CLI reports", () => {
     return JSON.parse(result.stdout);
   }
 
+  it.each(["FF", "SF"])("explains %s on a fixed non-working date without moving the driver", type => {
+    const date = "2027-04-07";
+    const dep = { id: "s", occurrenceDate: date, type, lag: 0 };
+    const plan = buildProjectExport([
+      { id: "s", name: "Inspection", order: 0, parentId: null, startDate: date, duration: 1,
+        recurrence: { frequency: "weekly", interval: 1, endDate: date } },
+      { id: "gate", name: "Gate", order: 1, parentId: null, startDate: date, duration: 0, milestone: true,
+        milestoneMode: "fixed", fixedDate: date, predecessors: [dep] },
+      { id: "flex", name: "Flexible", order: 2, parentId: null, duration: 0, milestone: true,
+        milestoneMode: "flexible", predecessors: [dep] },
+    ], [], [], [], false, [{ date, type: "holiday" }]);
+    for (const leveling of ["off", "on"]) {
+      const explain = id => run("explain", [plan], ["--task", id, "--leveling", leveling]);
+      const gate = explain("gate");
+      expect(gate.schedule.schedStart).toBe(date);
+      expect(gate.predecessors[0]).toMatchObject({ requiredSide: "finish", requiredDate: date, impliedStart: date });
+      expect(gate.drivers.bindingPredecessor.impliedStart).toBe(date);
+      expect(gate.dependencyIssues).toEqual([]);
+      const flex = explain("flex");
+      expect(flex.predecessors[0]).toMatchObject({ requiredDate: date, impliedStart: "2027-04-08" });
+      expect(flex.schedule.schedStart).toBe("2027-04-08");
+    }
+  });
+
+  it("distinguishes the sprint floor from a matching fixed date and progress without a start", () => {
+    const date = "2027-04-12";
+    const plan = buildProjectExport([
+      { id: "anchor", name: "Start", order: 0, parentId: null, startDate: "2027-04-01", duration: 1 },
+      { id: "gate", name: "Gate", order: 1, parentId: null, duration: 0, milestone: true,
+        milestoneMode: "fixed", fixedDate: date, sprintIds: ["s"] },
+      { id: "undated", name: "Work", order: 2, parentId: null, startDate: "", duration: 1, progress: 15, sprintIds: ["s"] },
+      { id: "started", name: "Started", order: 3, parentId: null, startDate: "2027-04-02", duration: 1, progress: 15, sprintIds: ["s"] },
+    ], [], [{ id: "s", name: "Sprint", order: 0, startDate: date, endDate: "2027-04-16" }]);
+    const explain = id => run("explain", [plan], ["--task", id]);
+    const gate = explain("gate");
+    expect(gate.schedule.schedStart).toBe(date);
+    expect(gate.drivers.sprintFloorApplied).toBe(false);
+    const work = explain("undated");
+    expect(work.schedule.schedStart).toBe(date);
+    expect(work.drivers).toMatchObject({ pinned: false, pinnedReason: null, sprintFloor: date, sprintFloorApplied: true });
+    const started = explain("started");
+    expect(started.schedule.schedStart).toBe("2027-04-02");
+    expect(started.drivers).toMatchObject({ pinned: true, pinnedReason: expect.any(String), sprintFloorApplied: false });
+  });
+
+  it("explains a milestone parent from its children without applying its inactive leaf constraints", () => {
+    const parent = {
+      id: "gate", name: "Gate", order: 0, parentId: null, startDate: "2027-04-30", duration: 0, progress: 100,
+      milestone: true, milestoneMode: "fixed", fixedDate: "2027-04-30", sprintIds: ["s"],
+    };
+    const child = { id: "work", name: "Delivery", order: 1, parentId: "gate", startDate: "2027-04-01", duration: 5, progress: 50 };
+    const sprints = [{ id: "s", name: "Later", order: 0, startDate: "2027-04-26", endDate: "2027-04-30" }];
+    const explain = tasks => run("explain", [buildProjectExport(tasks, [], sprints)], ["--task", "gate"]);
+    const summary = explain([parent, child]);
+    expect(summary.schedule).toMatchObject({ schedStart: "2027-04-01", schedFinish: "2027-04-07", progress: 50 });
+    expect(summary.task).toMatchObject({ milestone: true, fixedDate: "2027-04-30", progress: 100 });
+    expect(summary.drivers).toMatchObject({
+      pinned: false, pinnedReason: null, fixedMilestoneBackward: false, sprintFloor: null, sprintFloorApplied: false,
+    });
+    const leaf = explain([parent, { ...child, parentId: null }]);
+    expect(leaf.schedule.schedFinish).toBe("2027-04-30");
+    expect(leaf.drivers.fixedMilestoneBackward).toBe(true);
+  });
+
   it("honors explicit leveling and only writes dates back with a bare reschedule flag", () => {
     const plan = buildProjectExport([
       { id: "a", name: "Design", order: 0, parentId: null, startDate: "2027-03-01", duration: 2 },

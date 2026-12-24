@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useImperativeHandle } from "react";
+import { ScheduleDateInput } from "./ScheduleDateInput.jsx";
 import {
   Plus, Trash2, ChevronRight, ChevronDown, Save, ZoomIn, ZoomOut,
   AlertTriangle, ArrowLeftRight, Info, Diamond, GripVertical, Zap, Flame,
@@ -7,7 +8,7 @@ import {
 import { toISO, parseISO, cal_addDaysISO, isWeekend, nonWorkdaySegments } from "../lib/calendar.js";
 import { idleSegments, consecutiveDateRuns, allocationProgressPoint, displayAllocationDays, DAILY_CAPACITY } from "../lib/workAllocation.js";
 import { isRecurringTask, isISODate, MAX_RECURRENCE_SPAN_DAYS } from "../lib/recurrence.js";
-import { uid, buildFlatList, allDescendantIds } from "../lib/taskTree.js";
+import { uid, buildFlatList, previousSibling, allDescendantIds } from "../lib/taskTree.js";
 import { compareVersion } from "../lib/versionComparison.js";
 import { sprintColorForId } from "../lib/sprints.js";
 import { formatDependencyIssueMessage, dependencyIssueLabel } from "../lib/i18n.js";
@@ -18,6 +19,7 @@ import {
   WBS_EDITABLE_COLUMNS, taskCellText, taskCellPatch, taskRowText, taskRowPatch, copiedTaskRowPatch,
   taskCellReference, copiedReferencePatch, taskRowSnapshot, copiedReferencesAvailable,
 } from "../lib/wbsEditing.js";
+import { resolveRowDrop } from "../lib/wbsRowDrop.js";
 import { startPointerDrag, svgPointFromRef, makeDateScale } from "../dom/pointerDrag.js";
 import { axisTier, buildTimeAxis, stepDayWidth, MIN_DAY_WIDTH, MAX_DAY_WIDTH } from "../lib/timeAxis.js";
 import {
@@ -59,7 +61,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   tasks, setTasks, editTasks, onCommitTaskEdit, resources, sprints, cal, schedule, projectEnd, todayISO, selectedId, setSelectedId,
   collapsed, setCollapsed, dayWidth, setDayWidth, requestConfirm,
   colWidths, setColWidths,
-  versions, baselineVersionId, setBaselineVersionId,
+  versions, versionNames, baselineVersionId, setBaselineVersionId,
   autoScheduleHighlightIds, taskContextRevision, projectRevision, clipboard, setClipboard,
   dependencyIssuesByTask,
   revealTaskRequest,
@@ -88,9 +90,10 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   const baselineVersion = useMemo(() => versions.find(v => v.id === baselineVersionId) || null, [versions, baselineVersionId]);
   const comparison = useMemo(() => baselineVersion ? compareVersion(baselineVersion, schedule) : null, [baselineVersion, schedule]);
   const compareOn = !!comparison;
+  const baselineName = baselineVersion && (versionNames?.get(baselineVersion.id) ?? baselineVersion.name);
   function baselineLabel(match) {
     if (!match) return tr("wbs.compare.notInBaseline");
-    return match.partial ? tr("wbs.compare.partial", { name: baselineVersion.name, count: match.occurrences.size }) : baselineVersion.name;
+    return match.partial ? tr("wbs.compare.partial", { name: baselineName, count: match.occurrences.size }) : baselineName;
   }
   function finishDifference(days) {
     if (days === 0) return tr("wbs.compare.same");
@@ -126,18 +129,39 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   // 左（WBS表）・右（ガントチャート）ペインの境界。null の間は列幅の合計（wbsTotalWidth）に
   // 自動追従し、ドラッグすると以後は指定した幅に固定される（ダブルクリックで自動追従に戻す）。
   const [paneLeftWidth, setPaneLeftWidth] = useState(null);
-  const effectiveLeftWidth = paneLeftWidth != null ? paneLeftWidth : wbsTotalWidth;
-  const PANE_MIN_WIDTH = 160;
-  const PANE_MAX_WIDTH = 1600;
+  const dividerRef = useRef(null);
+  const tableId = React.useId();
+  const [paneRoom, setPaneRoom] = useState(null);
+  // Cap only the rendered pane, keeping column sizes and the preferred split
+  // intact across rotation. The divider stays reachable even with a hidden chart.
+  const preferredLeftWidth = paneLeftWidth ?? wbsTotalWidth;
+  const effectiveLeftWidth = Math.min(preferredLeftWidth, paneRoom ?? Infinity);
+  const minPaneWidth = Math.min(160, paneRoom ?? Infinity);
+  const maxPaneWidth = Math.min(1600, paneRoom ?? Infinity);
+  function resizePane(width) {
+    setPaneLeftWidth(Math.max(minPaneWidth, Math.min(maxPaneWidth, Math.round(width))));
+  }
+  function resizePaneByKey(e) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    switch (e.key) {
+      case "ArrowLeft": resizePane(effectiveLeftWidth - 24); break;
+      case "ArrowRight": resizePane(effectiveLeftWidth + 24); break;
+      case "Home": resizePane(minPaneWidth); break;
+      case "End": resizePane(maxPaneWidth); break;
+      case "Enter": resetPaneWidth(); break;
+      default: return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  }
   function startPaneResize(e) {
     e.stopPropagation();
     e.preventDefault();
     const startX = e.clientX;
-    const baseWidth = effectiveLeftWidth;
+    const baseWidth = leftRef.current?.offsetWidth ?? effectiveLeftWidth;
     startPointerDrag(e, {
       onMove: (ev) => {
-        const next = Math.round(baseWidth + (ev.clientX - startX));
-        setPaneLeftWidth(Math.max(PANE_MIN_WIDTH, Math.min(PANE_MAX_WIDTH, next)));
+        resizePane(baseWidth + ev.clientX - startX);
       },
     });
   }
@@ -145,6 +169,9 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   const allFlat = useMemo(() => buildFlatList(tasks, new Set()), [tasks]);
   const idToNo = useMemo(() => Object.fromEntries(allFlat.map(t => [t.id, t.wbsNo])), [allFlat]);
   const noToId = useMemo(() => Object.fromEntries(allFlat.map(t => [t.wbsNo, t.id])), [allFlat]);
+  // All dependency fields refer to this same map, including collapsed rows.
+  // Share its value snapshot so editing one name doesn't serialize the whole WBS per row.
+  const dependencyMappingKey = useMemo(() => JSON.stringify(noToId), [noToId]);
   // 行ごとの担当者名表示（バー・基準行）で resources.find() を毎回線形探索しないよう、事前にMap化しておく。
   const assigneeOptions = useMemo(() => resourceChoices(resources, tr), [resources, tr]);
   function assigneeLabel(id) { return assigneeOptions.get(id)?.short ?? tr("wbs.missingAssignment", { id }); }
@@ -336,8 +363,24 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     activeSelectionRef.current = { kind: "cell", taskId, column };
     setSelectedId(taskId);
   }
-  function cellInputProps(taskId, column) {
+  // The WBS is a div-based grid. Expose the current row and field to keyboard users
+  // without recalculating the column translations for every task.
+  const cellLabels = {
+    name: tr("wbs.columns.name"),
+    startDate: tr("taskDetail.startDate"),
+    duration: tr("taskDetail.duration"),
+    assignee: tr("taskDetail.assignee"),
+    sprint: tr("wbs.columns.sprint"),
+    progress: tr("wbs.row.progressTitle"),
+    predecessors: tr("wbs.row.predecessors"),
+    dueDate: tr("taskDetail.dueDate"),
+    milestoneMode: tr("wbs.row.milestoneMode"),
+    completed: tr("taskDetail.completed"),
+    averageProgress: tr("wbs.row.averageProgress"),
+  };
+  function cellInputProps(taskId, column, label = cellLabels[column]) {
     return {
+      "aria-label": `WBS ${idToNo[taskId]} ${label}`,
       "data-wbs-cell": cellKey(taskId, column),
       "data-wbs-task-id": taskId,
       "data-wbs-column": column,
@@ -425,29 +468,40 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     el.scrollIntoView && el.scrollIntoView({ block: "center", inline: "nearest" });
     onRevealTaskHandled && onRevealTaskHandled();
   }, [revealTaskRequest, flat]);
-  useEffect(() => {
-    if (selectedId && !tasks.some(task => task.id === selectedId)) {
+  // 折りたたんだ子孫を貼り付け・削除の対象に残さない。選択を解除してもコピー内容は保持する。
+  useLayoutEffect(() => {
+    if (selectedId && !flat.some(task => task.id === selectedId)) {
       activeSelectionRef.current = null;
       setSelectedId(null);
     }
-  }, [tasks, selectedId, setSelectedId]);
+  }, [flat, selectedId, setSelectedId]);
 
   // 右ペイン（ガントのスクロール外枠）の表示幅。日付軸を「画面の描画領域いっぱい」まで
   // 伸ばすために使う。ウィンドウリサイズ・ペイン境界ドラッグ・左ペイン幅変更など、
   // 発火源を問わず ResizeObserver で拾える（chartWidth 側には依存しないのでループしない）。
   const [viewportWidth, setViewportWidth] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = rightRef.current;
-    if (!el) return;
-    if (typeof ResizeObserver === "undefined") { setViewportWidth(el.clientWidth); return; }
-    let raf = 0;
+    const divider = dividerRef.current;
+    if (!el || !divider) return;
+    const row = divider.parentElement;
     const measure = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => { if (rightRef.current) setViewportWidth(rightRef.current.clientWidth); });
+      setPaneRoom(Math.max(0, row.clientWidth - divider.offsetWidth));
+      setViewportWidth(el.clientWidth);
     };
-    const ro = new ResizeObserver(measure);
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(measure);
+    });
+    ro.observe(row);
+    ro.observe(divider);
     ro.observe(el);
-    setViewportWidth(el.clientWidth);
     return () => { cancelAnimationFrame(raf); ro.disconnect(); };
   }, []);
 
@@ -561,12 +615,14 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
       const reference = taskCellReference(task, selection.column);
       return { kind: "cell", column: selection.column, text, ...(reference ? { copyId: uid("cell"), reference } : {}) };
     }
-    return {
-      kind: "row",
-      text: taskRowText(task, context),
-      task: taskRowSnapshot(task, context),
-      hasChildren: context.hasChildren,
-    };
+    const row = { task: taskRowSnapshot(task, context), hasChildren: context.hasChildren };
+    const payload = { kind: "row", text: taskRowText(task, context) };
+    // A display number or a name may refer to a different task, resource or
+    // sprint after editing. Keep the original IDs in this plan, like a cell copy.
+    if (row.task.predecessors.length || row.task.assigneeId || row.task.sprintIds?.length) {
+      return { ...payload, copyId: uid("row"), reference: row };
+    }
+    return { ...payload, ...row };
   }
   function hasSelectedInputText(target) {
     return target?.tagName === "INPUT" && typeof target.selectionStart === "number" &&
@@ -591,11 +647,12 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     const payload = makeClipboardPayload(currentClipboardSelection());
     if (!payload || !e.clipboardData) return;
     e.preventDefault();
-    setClipboard(payload);
-    notifyCopied(payload, writeClipboardData(e.clipboardData, payload));
+    const typed = writeClipboardData(e.clipboardData, payload);
+    setClipboard({ ...payload, textOnly: !typed });
+    notifyCopied(payload, typed);
   }
   // ClipboardItem の web custom format は貼り付けイベントの独自形式と互換でない。
-  // 参照セルだけ、ボタン操作中の copy イベントに Ctrl+C と同じ形式を書き込む。
+  // 参照を含むセルと行は、ボタン操作中の copy イベントに Ctrl+C と同じ形式を書き込む。
   function copyReference(payload) {
     let typed = false;
     function onCopy(event) {
@@ -619,19 +676,26 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     // getData returns "" for both missing text (e.g. a screenshot) and an explicitly empty cell.
     if (!Array.from(e.clipboardData?.types || []).includes("text/plain")) return null;
     const text = e.clipboardData.getData("text/plain");
-    if (clipboard?.text === text && !clipboard.reference) return clipboard;
+    // Keep the existing same-text fallback for row copies only when the
+    // browser could not store the identifier in the first place.
+    if (clipboard?.text === text && (!clipboard.reference || (clipboard.kind === "row" && clipboard.textOnly))) return clipboard;
     return { kind: "text", text };
   }
   function resolveReference(payload, target) {
     const copied = clipboard;
-    const patch = copied?.reference && copied.copyId === payload.copyId && copied.column === payload.column
+    const patch = copied?.kind === "cell" && copied.reference && copied.copyId === payload.copyId && copied.column === payload.column
       ? copiedReferencePatch(target, copied.reference, clipboardContextFor(target.id))
       : null;
     if (!patch) onNotify?.(tr("wbs.toast.referenceUnavailable"));
     return patch;
   }
   function resolveCopiedRow(payload, target, context) {
-    const patch = copiedTaskRowPatch(payload.task, target, context.hasChildren, payload.hasChildren);
+    // A replacement or restore clears the local copy. Never bind its IDs to
+    // an unrelated plan, even if that plan happens to use the same IDs.
+    const source = payload.copyId
+      ? (clipboard?.kind === "row" && clipboard.copyId === payload.copyId ? clipboard.reference : null)
+      : payload;
+    const patch = source && copiedTaskRowPatch(source.task, target, context.hasChildren, source.hasChildren);
     if (patch && copiedReferencesAvailable(target, patch, context)) return patch;
     onNotify?.(tr("wbs.toast.referenceUnavailable"));
     return null;
@@ -734,9 +798,9 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   async function copySelection() {
     const payload = makeClipboardPayload(currentClipboardSelection());
     if (!payload) return;
-    setClipboard(payload);
+    const typed = payload.reference && copyReference(payload);
+    setClipboard({ ...payload, textOnly: !typed });
     try {
-      const typed = payload.reference && copyReference(payload);
       if (!typed) await copyTextToClipboard(payload.text);
       notifyCopied(payload, typed);
     } catch (err) {
@@ -749,86 +813,48 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   }
   // ドラッグ&ドロップによる行の入れ替え。order/parentId のみを変更し、predecessors（依存関係）は
   // タスクIDで参照されているため一切変更しない＝どの位置に移動しても依存関係は自動的に維持される。
-  const [rowDrag, setRowDrag] = useState(null); // { dragId, insertIndex }
+  const [rowDrag, setRowDrag] = useState(null); // { dragId, drop }
   // 行ドラッグ中はバーの上をポインタが横切りうるため、ツールチップを出さない。
   useEffect(() => { if (rowDrag) hideBarTooltip(); }, [rowDrag]);
 
-  // insertIndex（flat配列上で「この位置に挿入」を表すインデックス、0〜flat.length）から、
-  // 実際に採用すべき親タスクIDと、その兄弟内での挿入位置を求める。
-  function resolveDropTarget(dragId, insertIndex) {
-    const dragIdx = flat.findIndex(t => t.id === dragId);
-    if (dragIdx === -1) return null;
-    const descendantIds = new Set(allDescendantIds(tasks, dragId));
-    const dragBlockIds = new Set([dragId, ...descendantIds]);
-    let blockLen = 1;
-    while (dragIdx + blockLen < flat.length && dragBlockIds.has(flat[dragIdx + blockLen].id)) blockLen++;
-
-    const withoutBlock = [...flat.slice(0, dragIdx), ...flat.slice(dragIdx + blockLen)];
-    let adjIndex = insertIndex > dragIdx ? insertIndex - blockLen : insertIndex;
-    adjIndex = Math.max(0, Math.min(withoutBlock.length, adjIndex));
-
-    const before = withoutBlock[adjIndex - 1];
-    const after = withoutBlock[adjIndex];
-    let targetParentId;
-    if (!before) targetParentId = after ? after.parentId : null;
-    else if (!after) targetParentId = before.parentId;
-    else if (before.parentId === after.parentId) targetParentId = before.parentId;
-    else if (before.level < after.level) targetParentId = before.id; // 直前行の最初の子として入る
-    else targetParentId = after.parentId; // ネストから抜けて浅い階層へ戻る
-
-    if (isRecurringTask(tasks.find(t => t.id === targetParentId))) return null;
-    if (dragBlockIds.has(targetParentId)) return null; // 自分自身の配下には移動できない（安全側の保険）
-
-    let siblingInsertPos = 0;
-    for (let i = 0; i < adjIndex; i++) {
-      if (withoutBlock[i].parentId === targetParentId) siblingInsertPos++;
-    }
-    const level = targetParentId ? (flat.find(f => f.id === targetParentId)?.level ?? -1) + 1 : 0;
-    return { targetParentId, siblingInsertPos, level };
-  }
-
-  function reorderTask(dragId, insertIndex) {
-    const resolved = resolveDropTarget(dragId, insertIndex);
-    if (!resolved) return;
-    const { targetParentId, siblingInsertPos } = resolved;
-    const siblings = tasks.filter(t => t.parentId === (targetParentId || null) && t.id !== dragId).sort((a, b) => a.order - b.order);
+  function reorderTask(dragId, { targetParentId, siblingInsertPos }) {
+    const siblings = tasks.filter(t => t.parentId === targetParentId && t.id !== dragId).sort((a, b) => a.order - b.order);
     const newSiblingIds = siblings.map(s => s.id);
     newSiblingIds.splice(siblingInsertPos, 0, dragId);
+    const orderById = new Map(newSiblingIds.map((id, index) => [id, index]));
     setTasks(prev => prev.map(t => {
-      const idx = newSiblingIds.indexOf(t.id);
-      if (idx === -1) return t;
-      return t.id === dragId ? { ...t, parentId: targetParentId, order: idx } : { ...t, order: idx };
+      const order = orderById.get(t.id);
+      if (order == null) return t;
+      return t.id === dragId ? { ...t, parentId: targetParentId, order } : { ...t, order };
     }));
   }
 
   function startRowDrag(e, dragId) {
+    if (e.button !== 0 || !e.isPrimary) return;
     e.stopPropagation();
     e.preventDefault();
 
-    function computeInsertIndex(clientY) {
-      const paneEl = leftRef.current;
-      if (!paneEl) return null;
-      const rect = paneEl.getBoundingClientRect();
-      const relY = clientY - rect.top + paneEl.scrollTop - 60; // 60 = ヘッダー行の高さ（スプリント帯 + 月/日）
-      const idx = Math.round(relY / rowStride);
-      return Math.max(0, Math.min(flat.length, idx));
+    function dropAt(clientY) {
+      const pane = leftRef.current;
+      if (!pane) return null;
+      const offset = clientY - pane.getBoundingClientRect().top + pane.scrollTop - GANTT_HEADER_H;
+      return resolveRowDrop(flat, dragId, offset / rowStride);
     }
 
-    setRowDrag({ dragId, insertIndex: computeInsertIndex(e.clientY) });
+    setRowDrag({ dragId, drop: null });
     startPointerDrag(e, {
       onMove: (ev) => {
-        const idx = computeInsertIndex(ev.clientY);
-        setRowDrag(prev => (prev ? { ...prev, insertIndex: idx } : prev));
+        const drop = dropAt(ev.clientY);
+        setRowDrag(prev => !prev || prev.drop?.insertIndex === drop?.insertIndex ? prev : { ...prev, drop });
       },
       onEnd: (ev) => {
-        const idx = computeInsertIndex(ev.clientY);
-        if (idx != null) reorderTask(dragId, idx);
+        const drop = dropAt(ev.clientY);
+        if (drop) reorderTask(dragId, drop);
         setRowDrag(null);
       },
       onCancel: () => setRowDrag(null),
     });
   }
-
   function toggleMilestone(id) {
     if (isRecurringTask(tasks.find(t => t.id === id))) { onNotify?.(tr("recurrence.cannotConvert")); return; }
     setTasks(prev => prev.map(t => {
@@ -930,10 +956,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   function indentTask(explicitId) {
     const id = explicitId || selectedId;
     if (!id) return;
-    const idx = flat.findIndex(t => t.id === id);
-    if (idx <= 0) return;
-    const cur = flat[idx];
-    const prevSibling = [...flat.slice(0, idx)].reverse().find(t => t.level === cur.level);
+    const prevSibling = previousSibling(flat, id);
     if (!prevSibling) return;
     if (isRecurringTask(prevSibling)) { onNotify?.(tr("recurrence.cannotConvert")); return; }
     const newSiblings = tasks.filter(t => t.parentId === prevSibling.id);
@@ -1160,7 +1183,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
             className="text-[11px] border border-slate-200 rounded-sm px-1.5 py-1 bg-white text-slate-600 max-w-[150px]"
           >
             <option value="">{tr("wbs.compare.none")}</option>
-            {versions.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+            {versions.map(v => <option key={v.id} value={v.id}>{versionNames?.get(v.id) ?? v.name}</option>)}
           </select>
           {compareOn && (
             <span className="text-[10px] text-slate-500" title={tr("wbs.compare.title")}>
@@ -1172,8 +1195,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
         <IconBtn icon={Zap} label={tr("gantt.toolbar.inazuma")} onClick={() => setShowInazuma(v => !v)} small active={showInazuma} />
         {showInazuma && (
           <div className="flex items-center gap-1" title={tr("gantt.toolbar.baseDate")}>
-            <input
-              type="date"
+            <ScheduleDateInput
               aria-label={tr("gantt.toolbar.baseDate")}
               value={baseDateISO}
               onChange={e => setBaseDateOverride(e.target.value || null)}
@@ -1191,7 +1213,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
         )}
         <IconBtn icon={Flame} label={tr("gantt.toolbar.criticalPath")} onClick={() => setShowCritical(v => !v)} small active={showCritical} />
         <div className="w-px h-5 bg-slate-200 mx-1" />
-        <IconBtn icon={Save} label={tr("wbs.toolbar.saveVersion")} onClick={() => onSaveVersion(tr("versions.defaultName", { n: versions.length + 1 }))} small />
+        <IconBtn icon={Save} label={tr("wbs.toolbar.saveVersion")} onClick={() => onSaveVersion()} small />
         <div className="w-px h-5 bg-slate-200 mx-1" />
         <IconBtn icon={ZoomOut} label={tr("gantt.toolbar.zoomOut")} iconOnly onClick={() => setDayWidth(w => stepDayWidth(w, -1))} small disabled={dayWidth <= MIN_DAY_WIDTH} />
         <IconBtn icon={ZoomIn} label={tr("gantt.toolbar.zoomIn")} iconOnly onClick={() => setDayWidth(w => stepDayWidth(w, +1))} small disabled={dayWidth >= MAX_DAY_WIDTH} />
@@ -1204,11 +1226,14 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
         {/* 左：WBS テーブル */}
         <div
           ref={leftRef}
+          id={tableId}
           onScroll={onScrollLeft}
           onCopy={handleClipboardCopy}
           onPaste={handleClipboardPaste}
           className="overflow-y-auto overflow-x-auto bg-white relative"
-          style={{ width: effectiveLeftWidth, flexShrink: 0 }}
+          // Let flexbox cap the preferred width during layout, including the
+          // first frame of a resize before ResizeObserver updates the ARIA values.
+          style={{ width: preferredLeftWidth, minWidth: 0, flexShrink: 1 }}
         >
           {/* ペイン幅が列幅の合計より狭い場合でも列を縮めず、この内側ラッパーの幅（＝列幅の合計）を
               保ったまま、外側（leftRef）の横スクロールで見せる。 */}
@@ -1226,17 +1251,12 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
             <div style={{ width: colWidths.deps }} className="relative px-1 py-2 flex items-end" title={tr("wbs.columns.depsTitle")}>{tr("wbs.columns.deps")}<ColResizeHandle onResizeStart={e => startColResize(e, "deps")} onReset={e => { e.stopPropagation(); resetColWidth("deps"); }} /></div>
             <div style={{ width: colWidths.actions }} className="relative px-1 py-2 flex items-end justify-center" title={tr("common.delete")}><ColResizeHandle onResizeStart={e => startColResize(e, "actions")} onReset={e => { e.stopPropagation(); resetColWidth("actions"); }} /></div>
           </div>
-          {rowDrag && (() => {
-            const resolved = resolveDropTarget(rowDrag.dragId, rowDrag.insertIndex);
-            const level = resolved ? resolved.level : 0;
-            return (
-              <div
-                style={{ position: "absolute", left: 20 + level * 12, right: 8, top: GANTT_HEADER_H + rowDrag.insertIndex * rowStride - 1, height: 2 }}
-                className="bg-indigo-500 rounded-sm pointer-events-none z-20"
-              />
-            );
-          })()}
-          {flat.map(t => {
+          {rowDrag?.drop && (
+            <div
+              style={{ position: "absolute", left: 20 + rowDrag.drop.level * 12, right: 8, top: GANTT_HEADER_H + rowDrag.drop.insertIndex * rowStride - 1, height: 2 }}
+              className="bg-indigo-500 rounded-sm pointer-events-none z-20"
+            />
+          )}          {flat.map(t => {
             const sched = schedule.get(t.id);
             const isSelected = selectedId === t.id;
             const isSummary = sched?.isSummary && !isRecurringTask(t);
@@ -1289,6 +1309,8 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                   <span style={{ marginLeft: t.level * 12 }} className="flex items-center gap-1 truncate flex-1 min-w-0">
                     {t.hasChildren ? (
                       <button
+                        title={tr(collapsed.has(t.id) ? "wbs.row.expandGroup" : "wbs.row.collapseGroup", { number: t.wbsNo, name: t.name })}
+                        aria-expanded={!collapsed.has(t.id)}
                         onClick={(e) => { e.stopPropagation(); setCollapsed(prev => { const n = new Set(prev); n.has(t.id) ? n.delete(t.id) : n.add(t.id); return n; }); }}
                         className="text-slate-400 hover:text-slate-700"
                       >
@@ -1360,6 +1382,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     onClick={(e) => { e.stopPropagation(); setDetailId(t.id); }}
                     title={tr("wbs.row.openDetails")}
                     aria-label={tr("wbs.row.openDetails")}
+                    aria-description={`WBS ${t.wbsNo} ${t.name}`}
                     className="shrink-0 text-slate-300 hover:text-indigo-600"
                   >
                     <Info size={11} />
@@ -1368,13 +1391,13 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                 <div style={{ width: colWidths.start }} className="px-1">
                   {!isSummary && !t.hasChildren && (
                     t.milestone ? (
-                      <input type="date" value={t.milestoneMode === "fixed" ? (t.fixedDate || "") : (sched?.schedStart || "")}
+                      <ScheduleDateInput value={t.milestoneMode === "fixed" ? (t.fixedDate || "") : (sched?.schedStart || "")}
                         onChange={e => editTask(t.id, "startDate", { fixedDate: e.target.value, startDate: e.target.value })}
-                        ref={cellRefCallback(t.id, "startDate")} {...cellInputProps(t.id, "startDate")}
+                        ref={cellRefCallback(t.id, "startDate")} {...cellInputProps(t.id, "startDate", t.milestoneMode === "fixed" ? cellLabels.dueDate : cellLabels.startDate)}
                         onKeyDown={e => handleGridCellKeyDown(e, t.id, "startDate")}
                         className={"bg-transparent outline-hidden w-full rounded-sm font-mono text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300 " + (autoScheduleHighlightIds.has(t.id) ? "font-bold" : "")} />
                     ) : (
-                      <input type="date" value={t.startDate || ""} readOnly={isRecurringTask(t)} title={isRecurringTask(t) ? tr("recurrence.editOrigin") : undefined} onClick={() => { if (isRecurringTask(t)) setDetailId(t.id); }} onChange={e => editTask(t.id, "startDate", { startDate: e.target.value })}
+                      <ScheduleDateInput value={t.startDate || ""} readOnly={isRecurringTask(t)} title={isRecurringTask(t) ? tr("recurrence.editOrigin") : undefined} onClick={() => { if (isRecurringTask(t)) setDetailId(t.id); }} onChange={e => editTask(t.id, "startDate", { startDate: e.target.value })}
                         ref={cellRefCallback(t.id, "startDate")} {...cellInputProps(t.id, "startDate")}
                         onKeyDown={e => handleGridCellKeyDown(e, t.id, "startDate")}
                         className={"bg-transparent outline-hidden w-full rounded-sm font-mono text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300 " + (autoScheduleHighlightIds.has(t.id) ? "font-bold" : "")} />
@@ -1397,7 +1420,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     t.milestone ? (
                       <select value={t.milestoneMode || "flexible"} onChange={e => updateTask(t.id, { milestoneMode: e.target.value })}
                         title={tr("wbs.row.milestoneModeTitle")}
-                        ref={cellRefCallback(t.id, "assignee")} {...cellInputProps(t.id, "assignee")}
+                        ref={cellRefCallback(t.id, "assignee")} {...cellInputProps(t.id, "assignee", cellLabels.milestoneMode)}
                         onKeyDown={e => handleGridCellKeyDown(e, t.id, "assignee")}
                         className="bg-transparent outline-hidden w-full rounded-sm text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300">
                         <option value="flexible">{tr("wbs.milestoneMode.flexible")}</option>
@@ -1428,7 +1451,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     <div className="flex items-center gap-0.5">
                       <input type="text" readOnly value={sched?.recurrenceMetadata?.activeOccurrenceCount ? String(sched.progress) : "—"}
                         title={tr("recurrence.aggregateProgress") + ". " + tr("recurrence.aggregateNote")}
-                        ref={cellRefCallback(t.id, "progress")} {...cellInputProps(t.id, "progress")}
+                        ref={cellRefCallback(t.id, "progress")} {...cellInputProps(t.id, "progress", cellLabels.averageProgress)}
                         onClick={() => setDetailId(t.id)} onKeyDown={e => handleGridCellKeyDown(e, t.id, "progress")}
                         className="bg-transparent outline-hidden w-full rounded-sm font-mono text-[11px] text-slate-500 focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300" />
                       {!!sched?.recurrenceMetadata?.activeOccurrenceCount && <span className="text-[10px] text-slate-400 shrink-0">%</span>}
@@ -1437,7 +1460,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     t.milestone ? (
                       <MilestoneProgress progress={t.progress} title={tr("wbs.row.doneCheckTitle")}
                         onChange={e => updateTask(t.id, { progress: e.target.checked ? 100 : 0 })}
-                        ref={cellRefCallback(t.id, "progress")} {...cellInputProps(t.id, "progress")}
+                        ref={cellRefCallback(t.id, "progress")} {...cellInputProps(t.id, "progress", cellLabels.completed)}
                         onKeyDown={e => handleGridCellKeyDown(e, t.id, "progress")}
                         className="rounded-sm focus:ring-2 focus:ring-indigo-300" />
                     ) : (
@@ -1456,7 +1479,8 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                   )}
                 </div>
                 <div style={{ width: colWidths.deps }} className="px-1">
-                  <DepInput key={taskContextRevision} deps={t.predecessors} idToNo={idToNo} noToId={noToId} onChange={d => updateTask(t.id, { predecessors: d })}
+                  <DepInput key={taskContextRevision} deps={t.predecessors} idToNo={idToNo} noToId={noToId}
+                    mappingKey={dependencyMappingKey} onChange={d => updateTask(t.id, { predecessors: d })}
                     getPasteText={e => dependencyPasteText(e, t)}
                     inputRef={cellRefCallback(t.id, "predecessors")} inputProps={cellInputProps(t.id, "predecessors")}
                     onKeyDown={e => handleGridCellKeyDown(e, t.id, "predecessors")} />
@@ -1465,6 +1489,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                   <button
                     onClick={(e) => { e.stopPropagation(); deleteTask(t.id); }}
                     title={tr("common.delete")}
+                    aria-description={`WBS ${t.wbsNo} ${t.name}`}
                     className="text-slate-300 hover:text-red-500"
                   >
                     <Trash2 size={12} />
@@ -1478,7 +1503,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                   <div style={{ width: colWidths.name }} className="px-1 flex items-center gap-1.5 min-w-0">
                     <span style={{ marginLeft: t.level * 12 + 12 }} className="w-[3px] self-stretch my-0.5 rounded-xs bg-slate-300 shrink-0" />
                     <span className={match ? "truncate italic text-slate-500" : "truncate text-slate-500"}
-                      title={match?.partial ? tr("wbs.compare.partialTitle") : match ? tr("wbs.compare.baselineTitle", { name: baselineVersion.name }) : undefined}>
+                      title={match?.partial ? tr("wbs.compare.partialTitle") : match ? tr("wbs.compare.baselineTitle", { name: baselineName }) : undefined}>
                       {baselineLabel(match)}
                     </span>
                   </div>
@@ -1548,12 +1573,17 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
 
         {/* ペイン境界（WBS表とガントチャートの幅配分をドラッグで調整） */}
         <div
-          onPointerDown={startPaneResize}
+          ref={dividerRef} role="separator" tabIndex={0} aria-orientation="vertical"
+          aria-controls={tableId} aria-label={tr("wbs.paneLabel")} aria-description={tr("wbs.paneKeys")}
+          aria-valuemin={minPaneWidth} aria-valuemax={Math.max(maxPaneWidth, effectiveLeftWidth)} aria-valuenow={effectiveLeftWidth}
+          onPointerDown={startPaneResize} onKeyDown={resizePaneByKey}
           onDoubleClick={resetPaneWidth}
           title={tr("wbs.paneResizeTitle")}
-          className="w-1.5 shrink-0 cursor-col-resize bg-slate-200 hover:bg-indigo-400/60 active:bg-indigo-500/70"
+          className="w-1.5 max-lg:w-6 flex items-center justify-center shrink-0 cursor-col-resize bg-slate-200 hover:bg-indigo-400/60 active:bg-indigo-500/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600"
           style={{ touchAction: "none" }}
-        />
+        >
+          <span aria-hidden="true" className="lg:hidden w-1 h-8 rounded-full bg-slate-400" />
+        </div>
 
         {/* 右：ガントチャート */}
         <div ref={rightRef} onScroll={onScrollRight} className="overflow-auto flex-1 bg-white">
@@ -1646,7 +1676,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     })}</g>;
                     const bx1 = xOf(baselineRow.schedStart);
                     const bx2 = xOf(baselineRow.schedFinish) + dayWidth;
-                    if (baselineRow.milestone) {
+                    if (baselineRow.milestone && !baselineRow.hasChildren) {
                       const cx = bx1 + dayWidth / 2, cy = baseY + ROW_H_BASE / 2;
                       return <rect data-baseline-task={t.id} x={cx - 4} y={cy - 4} width={8} height={8} fill="#94A3B8" transform={`rotate(45 ${cx} ${cy})`} />;
                     }
@@ -1659,7 +1689,10 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                   if (!s || !s.schedStart) return baselineEl ? <React.Fragment key={t.id}>{baselineEl}</React.Fragment> : null;
                   const x1 = xOf(s.schedStart);
                   const x2 = xOf(s.schedFinish) + dayWidth;
-                  const color = t.milestone ? "#F59E0B" : (showCritical && s.critical) ? "#DC2626" : s.isSummary ? "#334155" : "#6366F1";
+                  // A milestone can become a group via Indent. Its leaf settings
+                  // are kept for Outdent, but its dates now describe the children.
+                  const isMilestone = t.milestone && !s.isSummary;
+                  const color = isMilestone ? "#F59E0B" : (showCritical && s.critical) ? "#DC2626" : s.isSummary ? "#334155" : "#6366F1";
                   // 依存関係の矛盾があるタスクは、塗り色を変えずに破線の枠線で囲む（クリティカル・マイルストーンと区別するため）。
                   // 折りたたみ中のグループは、配下に隠れている矛盾も含めて示す。
                   const issueSeverity = issueSeverityOf([...(issuesByTask.get(t.id) || []), ...(hiddenIssuesByGroup.get(t.id) || [])]);
@@ -1704,7 +1737,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                       {baselineEl}
                     </React.Fragment>;
                   }
-                  if (t.milestone) {
+                  if (isMilestone) {
                     const cx = x1 + dayWidth / 2, cy = y + ROW_H / 2;
                     return (
                       <React.Fragment key={t.id}>

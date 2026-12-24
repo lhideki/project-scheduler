@@ -25,8 +25,21 @@ export function SprintMultiSelect({ sprintIds, sprints, options, onChange, input
     onChange(ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]);
   }
   return (
-    <div ref={wrapRef} className="relative">
+    <div ref={wrapRef} className="relative"
+      onBlur={e => {
+        // A click on a checkbox label can briefly clear focus before the checkbox receives it.
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={e => {
+        if (!open || e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+        e.currentTarget.querySelector("button").focus();
+      }}>
       <button type="button" ref={inputRef} {...inputProps}
+        aria-expanded={open}
+        aria-label={inputProps?.["aria-label"] ? `${inputProps["aria-label"]} ${label}` : undefined}
         onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(o => !o); } onKeyDown && onKeyDown(e); }}
         onClick={() => setOpen(o => !o)}
         title={description || t("wbs.sprintSelectTitle")}
