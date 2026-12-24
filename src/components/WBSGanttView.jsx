@@ -149,7 +149,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   // Share its value snapshot so editing one name doesn't serialize the whole WBS per row.
   const dependencyMappingKey = useMemo(() => JSON.stringify(noToId), [noToId]);
   // 行ごとの担当者名表示（バー・基準行）で resources.find() を毎回線形探索しないよう、事前にMap化しておく。
-  const resourceNameById = useMemo(() => new Map(resources.map(r => [r.id, r.name])), [resources]);
+  function assigneeLabel(id) { return resourceById.get(id)?.name ?? tr("wbs.missingAssignment", { id }); }
   const resourceById = useMemo(() => new Map(resources.map(r => [r.id, r])), [resources]);
   const taskNameById = useMemo(() => {
     const names = new Map(tasks.map(task => [task.id, task.name]));
@@ -295,16 +295,16 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
       lines.push(t.milestoneMode === "fixed" ? tr("gantt.tooltip.fixedMilestone", { date: fmtDate(t.fixedDate) }) : tr("gantt.tooltip.flexibleMilestone"));
       if (t.progress > 0 && t.progress < 100) lines.push(tr("common.partialProgress", { progress: String(t.progress) }));
       else lines.push((t.progress || 0) >= 100 ? tr("taskDetail.completed") : tr("common.notDone"));
-      if (t.assigneeId) lines.push(tr("gantt.tooltip.assignee", { name: resourceNameById.get(t.assigneeId) || "" }));
+      if (t.assigneeId) lines.push(tr("gantt.tooltip.assignee", { name: assigneeLabel(t.assigneeId) }));
     } else {
       if (s.skipped) lines.push(tr("recurrence.skippedTooltip"));
       else lines.push(tr("gantt.tooltip.effortProgress", { duration: String(t.duration ?? 0), progress: Math.max(0, Math.min(100, s.occurrenceDate ? s.progress || 0 : t.progress || 0)) }));
-      if (t.assigneeId) lines.push(tr("gantt.tooltip.assignee", { name: resourceNameById.get(t.assigneeId) || "" }));
+      if (t.assigneeId) lines.push(tr("gantt.tooltip.assignee", { name: assigneeLabel(t.assigneeId) }));
       lines.push(...allocationTooltipLines(t, s.allocation));
       if (nonWorkdaySegments(cal, s.schedStart, s.schedFinish).length > 0) lines.push(tr("gantt.tooltip.includesNonWorkdays"));
     }
     if (t.sprintIds && t.sprintIds.length > 0) {
-      lines.push(tr("gantt.tooltip.sprints", { names: t.sprintIds.map(id => sprintNameById.get(id)).filter(Boolean).join(tr("gantt.tooltip.sprintSeparator")) }));
+      lines.push(tr("gantt.tooltip.sprints", { names: t.sprintIds.map(id => sprintNameById.get(id) ?? tr("wbs.missingAssignment", { id })).filter(Boolean).join(tr("gantt.tooltip.sprintSeparator")) }));
     }
     lines.push(tr(s.critical ? "gantt.tooltip.floatCritical" : "gantt.tooltip.float", { days: String(s.float) }));
     return lines;
@@ -1265,6 +1265,8 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
             const isSelected = selectedId === t.id;
             const isSummary = sched?.isSummary && !isRecurringTask(t);
             const isDragging = rowDrag && rowDrag.dragId === t.id;
+            const missingAssignee = t.assigneeId && !resourceById.has(t.assigneeId)
+              ? assigneeLabel(t.assigneeId) : undefined;
             const match = comparison?.rows.get(t.id);
             const baselineRow = match?.partial ? null : match?.saved;
             const savedAssigneeId = !baselineRow?.hasChildren && baselineRow?.assigneeId;
@@ -1429,11 +1431,12 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                         <option value="fixed">{tr("wbs.milestoneMode.fixed")}</option>
                       </select>
                     ) : (
-                      <select value={t.assigneeId || ""} onChange={e => updateTask(t.id, { assigneeId: e.target.value || null })}
+                      <select title={missingAssignee} value={t.assigneeId || ""} onChange={e => updateTask(t.id, { assigneeId: e.target.value || null })}
                         ref={cellRefCallback(t.id, "assignee")} {...cellInputProps(t.id, "assignee")}
                         onKeyDown={e => handleGridCellKeyDown(e, t.id, "assignee")}
                         className="bg-transparent outline-hidden w-full rounded-sm text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300">
                         <option value="">—</option>
+                        {missingAssignee && <option disabled value={t.assigneeId}>{missingAssignee}</option>}
                         {resources.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
                       </select>
                     )
@@ -1816,7 +1819,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                               clipPath={`url(#${clipId})`} fill="url(#ganttIdleHatch)" opacity={0.75} data-unallocated="capacity" />
                           );
                         })}
-                        <text x={x2 + 6} y={y + ROW_H / 2 + 4} fontSize={10} fill="#475569">{t.name}{t.assigneeId ? ` · ${resourceNameById.get(t.assigneeId) || ""}` : ""}{prog > 0 ? ` (${prog}%)` : ""}</text>
+                        <text x={x2 + 6} y={y + ROW_H / 2 + 4} fontSize={10} fill="#475569">{t.name}{t.assigneeId ? ` · ${assigneeLabel(t.assigneeId)}` : ""}{prog > 0 ? ` (${prog}%)` : ""}</text>
                         {issueOutline && <rect x={x1 - 3} y={y + 3} width={barW + 6} height={ROW_H - 6} rx={6} {...issueOutline} />}
                         {handle(x2, y + ROW_H / 2)}
                       </g>
