@@ -899,7 +899,6 @@ function levelResources(tasks, cpmResult, resources, cal, sprints) {
   const ledger = createCapacityLedger();
   const placed = {};
   const allocations = {};
-  const remaining = new Set(leaves.map((t) => t.id));
   const warnings = [];
   const fixed = leaves.filter((t) => isOccurrenceTask(t));
   fixed.forEach((task) => {
@@ -907,7 +906,6 @@ function levelResources(tasks, cpmResult, resources, cal, sprints) {
     const alloc = occurrenceLoads(task);
     if (task.duration > 0) allocations[task.id] = { alloc, idle: [] };
     if (task.assigneeId && resById[task.assigneeId]) commitAllocation(ledger, task.assigneeId, task.id, alloc);
-    remaining.delete(task.id);
   });
   fixed.forEach((task) => {
     const resource = resById[task.assigneeId];
@@ -963,18 +961,20 @@ function levelResources(tasks, cpmResult, resources, cal, sprints) {
       }
     });
   }
-  let guardOuter = 0;
-  while (remaining.size && guardOuter < leaves.length + 5) {
-    guardOuter++;
-    let ready = [...remaining].filter(isReady);
-    if (ready.length === 0) ready = [...remaining];
-    ready.sort((a, b) => {
-      const fa = cpmResult.get(a)?.float ?? 0, fb = cpmResult.get(b)?.float ?? 0;
-      if (fa !== fb) return fa - fb;
-      const wa = wbsOrder[a] ?? 999999, wb = wbsOrder[b] ?? 999999;
-      return wa - wb;
-    });
-    const id = ready[0];
+  const remaining = new Set(leaves.filter((t) => !isOccurrenceTask(t)).map((t) => t.id).sort((a, b) => {
+    const fa = cpmResult.get(a)?.float ?? 0, fb = cpmResult.get(b)?.float ?? 0;
+    if (fa !== fb) return fa - fb;
+    return (wbsOrder[a] ?? 999999) - (wbsOrder[b] ?? 999999);
+  }));
+  while (remaining.size) {
+    let id = remaining.values().next().value;
+    for (const candidate of remaining) {
+      if (isReady(candidate)) {
+        id = candidate;
+        break;
+      }
+    }
+    remaining.delete(id);
     const task = byId[id];
     const hasProgress = (task.progress || 0) > 0;
     const fixedDate = fixedMilestoneDate(task);
@@ -982,7 +982,6 @@ function levelResources(tasks, cpmResult, resources, cal, sprints) {
       const start2 = snapTaskStart(cal, task.startDate, fixedDate, hasProgress);
       if (usesCapacity(task)) placeWithCapacity(task, start2, true);
       else placeContiguous(task, start2);
-      remaining.delete(id);
       continue;
     }
     let minStart = null;
@@ -1011,7 +1010,6 @@ function levelResources(tasks, cpmResult, resources, cal, sprints) {
     const start = minStart === fixedDate ? fixedDate : cal.snapForward(minStart);
     if (usesCapacity(task)) placeWithCapacity(task, start, false);
     else placeContiguous(task, start);
-    remaining.delete(id);
   }
   return { placed, warnings, allocations };
 }
@@ -1056,7 +1054,7 @@ function computeAutoSchedule(tasks, cal, projectStart, sprints, resources, opts 
   const auto = runCPM(tasks, cal, projectStart, sprints, { respectManualPins: false });
   const out = /* @__PURE__ */ new Map();
   tasks.forEach((t) => {
-    if (isRecurringTask(t) || isOccurrenceTask(t) || isGroupId(tasks, t.id)) return;
+    if (isRecurringTask(t) || isOccurrenceTask(t)) return;
     const s = auto.result.get(t.id);
     if (s && s.schedStart && !s.isSummary) out.set(t.id, s.schedStart);
   });
@@ -4342,6 +4340,7 @@ var IntlMessageFormat = class IntlMessageFormat2 {
 // src/messages/ja.json
 var ja_default = {
   common: {
+    completeYear: "\u5E74\u306F4\u6841\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002\u5165\u529B\u9014\u4E2D\u3067\u6B04\u3092\u96E2\u308C\u308B\u3068\u76F4\u524D\u306E\u65E5\u4ED8\u306B\u623B\u308A\u307E\u3059\u3002",
     close: "\u9589\u3058\u308B",
     cancel: "\u30AD\u30E3\u30F3\u30BB\u30EB",
     delete: "\u524A\u9664",
@@ -4351,6 +4350,7 @@ var ja_default = {
     listSeparator: "\u3001",
     bullet: "\u30FB",
     done: "\u5B8C\u4E86",
+    partialProgress: "\u9032\u6357\u7387 {progress}%",
     notDone: "\u672A\u5B8C\u4E86"
   },
   header: {
@@ -4626,6 +4626,11 @@ var ja_default = {
     },
     row: {
       dragTitle: "\u30C9\u30E9\u30C3\u30B0\u3067\u4E26\u3079\u66FF\u3048",
+      expandGroup: "WBS {number} {name} \u3092\u5C55\u958B",
+      collapseGroup: "WBS {number} {name} \u3092\u6298\u308A\u305F\u305F\u3080",
+      predecessors: "\u5148\u884C\u30BF\u30B9\u30AF",
+      averageProgress: "\u5E73\u5747\u9032\u6357\u7387\uFF08%\uFF09",
+      milestoneMode: "\u30DE\u30A4\u30EB\u30B9\u30C8\u30FC\u30F3\u306E\u30E2\u30FC\u30C9",
       selectTitle: "\u884C\u3092\u9078\u629E\uFF08\u30B3\u30D4\u30FC\uFF0F\u8CBC\u308A\u4ED8\u3051\u5BFE\u8C61\uFF09",
       toTask: "\u30AF\u30EA\u30C3\u30AF\u3067\u30BF\u30B9\u30AF\u306B\u5909\u66F4",
       toMilestone: "\u30AF\u30EA\u30C3\u30AF\u3067\u30DE\u30A4\u30EB\u30B9\u30C8\u30FC\u30F3\u306B\u5909\u66F4",
@@ -4804,6 +4809,7 @@ var ja_default = {
     incompleteTitle: "\u5225\u306E\u30BF\u30D6\u3067\u4FDD\u5B58\u304C\u4E2D\u65AD\u3055\u308C\u307E\u3057\u305F",
     incompleteRead: "\u8A08\u753B\u3068\u5C65\u6B74\u304C\u4E00\u81F4\u3057\u306A\u3044\u53EF\u80FD\u6027\u304C\u3042\u308B\u305F\u3081\u3001\u8AAD\u307F\u8FBC\u307F\u3092\u6B62\u3081\u307E\u3057\u305F\u3002\u5143\u306E\u30BF\u30D6\u3067JSON\u3078\u9000\u907F\u3057\u3001\u4FDD\u5B58\u3092\u518D\u8A66\u884C\u3057\u3066\u304F\u3060\u3055\u3044\u3002\u4FDD\u5B58\u304C\u5B8C\u4E86\u3057\u305F\u3089\u3001\u3053\u306E\u753B\u9762\u3092\u8AAD\u307F\u8FBC\u307F\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
     reload: "\u8AAD\u307F\u8FBC\u307F\u76F4\u3059",
+    reloadUnsaved: "\u518D\u8AAD\u307F\u8FBC\u307F\u524D\u306E\u672A\u4FDD\u5B58\u306E\u7DE8\u96C6\u306F\u53CD\u6620\u3057\u3066\u3044\u307E\u305B\u3093\u3002\u3053\u306E\u753B\u9762\u3092\u96E2\u308C\u308B\u524D\u306B\u3001\u7DE8\u96C6\u3068\u5C65\u6B74\u3092\u5225\u306EJSON\u306B\u9000\u907F\u3067\u304D\u307E\u3059\u3002",
     reloadConflict: "\u4FDD\u5B58\u5148\u306E\u5185\u5BB9\u304C\u5909\u308F\u3063\u305F\u305F\u3081\u3001\u518D\u8AAD\u307F\u8FBC\u307F\u524D\u306E\u7DE8\u96C6\u306F\u53CD\u6620\u3057\u3066\u3044\u307E\u305B\u3093\u3002\u3053\u306E\u753B\u9762\u3092\u96E2\u308C\u308B\u524D\u306B\u3001\u7DE8\u96C6\u3068\u5C65\u6B74\u3092\u5225\u306EJSON\u306B\u9000\u907F\u3067\u304D\u307E\u3059\u3002",
     currentBackupHelp: "\u3053\u306EJSON\u306B\u306F\u73FE\u5728\u306E\u753B\u9762\u306E\u5185\u5BB9\u3060\u3051\u304C\u5165\u308A\u307E\u3059\u3002\u518D\u8AAD\u307F\u8FBC\u307F\u524D\u306E\u7DE8\u96C6\u306F\u5225\u306B\u9000\u907F\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
     reloadUnrestored: "\u4FDD\u5B58\u30C7\u30FC\u30BF\u3092\u5FA9\u5143\u3067\u304D\u306A\u304B\u3063\u305F\u305F\u3081\u3001\u518D\u8AAD\u307F\u8FBC\u307F\u524D\u306E\u7DE8\u96C6\u306F\u53CD\u6620\u3057\u3066\u3044\u307E\u305B\u3093\u3002\u3053\u306E\u753B\u9762\u3092\u96E2\u308C\u308B\u524D\u306B\u3001\u7DE8\u96C6\u3068\u5C65\u6B74\u3092\u5225\u306EJSON\u306B\u9000\u907F\u3067\u304D\u307E\u3059\u3002",
@@ -4984,6 +4990,7 @@ var ja_default = {
 // src/messages/en.json
 var en_default = {
   common: {
+    completeYear: "Enter a four-digit year. Leaving an incomplete year restores the previous date.",
     close: "Close",
     cancel: "Cancel",
     delete: "Delete",
@@ -4993,6 +5000,7 @@ var en_default = {
     listSeparator: ", ",
     bullet: "\u2022 ",
     done: "Done",
+    partialProgress: "In progress ({progress}%)",
     notDone: "Not done"
   },
   header: {
@@ -5268,6 +5276,11 @@ var en_default = {
     },
     row: {
       dragTitle: "Drag to reorder",
+      expandGroup: "Expand WBS {number} {name}",
+      collapseGroup: "Collapse WBS {number} {name}",
+      predecessors: "Predecessors",
+      averageProgress: "Average progress (%)",
+      milestoneMode: "Milestone mode",
       selectTitle: "Select the row (for copy/paste)",
       toTask: "Click to change to a task",
       toMilestone: "Click to change to a milestone",
@@ -5446,6 +5459,7 @@ var en_default = {
     incompleteTitle: "A save was interrupted in another tab",
     incompleteRead: "Loading paused because the plan and version history may not match. In the original tab, back up as JSON and retry saving. Reload this page once the save succeeds.",
     reload: "Reload this page",
+    reloadUnsaved: "Your unsaved edits from before the reload were not applied. You can download them with their history as a separate JSON file before leaving this page.",
     reloadConflict: "The saved data changed, so your edits from before the reload were not applied. You can back up those edits and their history separately before leaving this page.",
     currentBackupHelp: "This backup contains only what is on screen. Download your earlier edits separately.",
     reloadUnrestored: "The saved data could not be restored. Your edits from before the reload were not applied. You can download them with their history as a separate JSON before leaving this page.",
