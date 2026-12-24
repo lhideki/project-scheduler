@@ -2,7 +2,7 @@ import { toISO } from "./calendar.js";
 import { decimalRatio } from "./effortPrecision.js";
 import { expandRecurringTasks, isRecurringTask, isOccurrenceTask, isRecurringSummaryTask, occurrenceLoads } from "./recurrence.js";
 
-import { isGroupId, buildFlatList, effectivePredecessors } from "./taskTree.js";
+import { buildFlatList, effectivePredecessors } from "./taskTree.js";
 import {
   dailyLoads, createCapacityLedger, allocateWork, commitAllocation,
   DAILY_CAPACITY, ALLOCATION_SEARCH_WORKDAYS, allocationExceedsCapacity,
@@ -154,7 +154,7 @@ export function earliestSprintFloor(sprintIds, sprintById, cal) {
   return floor;
 }
 
-function fixedMilestoneDate(task) {
+export function fixedMilestoneDate(task) {
   return task.milestone && task.milestoneMode === "fixed" && task.fixedDate ? task.fixedDate : null;
 }
 
@@ -482,7 +482,6 @@ export function levelResources(tasks, cpmResult, resources, cal, sprints) {
 
   const placed = {};
   const allocations = {};
-  const remaining = new Set(leaves.map(t => t.id));
   const warnings = [];
   // Fixed calendar occurrences reserve their full load before movable work, regardless
   // of WBS order, float, progress, dependencies, sprints or the workday calendar.
@@ -492,7 +491,6 @@ export function levelResources(tasks, cpmResult, resources, cal, sprints) {
     const alloc = occurrenceLoads(task);
     if (task.duration > 0) allocations[task.id] = { alloc, idle: [] };
     if (task.assigneeId && resById[task.assigneeId]) commitAllocation(ledger, task.assigneeId, task.id, alloc);
-    remaining.delete(task.id);
   });
   fixed.forEach(task => {
     const resource = resById[task.assigneeId];
@@ -554,18 +552,19 @@ export function levelResources(tasks, cpmResult, resources, cal, sprints) {
     });
   }
 
-  let guardOuter = 0;
-  while (remaining.size && guardOuter < leaves.length + 5) {
-    guardOuter++;
-    let ready = [...remaining].filter(isReady);
-    if (ready.length === 0) ready = [...remaining]; // 循環時のフォールバック
-    ready.sort((a, b) => {
-      const fa = cpmResult.get(a)?.float ?? 0, fb = cpmResult.get(b)?.float ?? 0;
-      if (fa !== fb) return fa - fb; // フロートが小さい（＝クリティカルに近い）タスクを優先
-      const wa = wbsOrder[a] ?? 999999, wb = wbsOrder[b] ?? 999999;
-      return wa - wb; // 同じフロートならWBSの早い順で確定させる
-    });
-    const id = ready[0];
+  // この平準化中にフロートとWBS順は変わらない。未配置の優先順を一度だけ決め、
+  // 配置のたびに先頭から依存条件を再確認する。循環で全件が待機中なら先頭を採用する。
+  const remaining = new Set(leaves.filter(t => !isOccurrenceTask(t)).map(t => t.id).sort((a, b) => {
+    const fa = cpmResult.get(a)?.float ?? 0, fb = cpmResult.get(b)?.float ?? 0;
+    if (fa !== fb) return fa - fb;
+    return (wbsOrder[a] ?? 999999) - (wbsOrder[b] ?? 999999);
+  }));
+  while (remaining.size) {
+    let id = remaining.values().next().value;
+    for (const candidate of remaining) {
+      if (isReady(candidate)) { id = candidate; break; }
+    }
+    remaining.delete(id);
     const task = byId[id];
     // 進捗率が入力済み（着手済み）のタスクは、依存関係・スプリント・手入力開始日による調整を行わず
     // 現在の開始日に固定する。工数は開始日から稼働上限内で割り当てる（他タスクと同じ優先順で確定し、
@@ -576,7 +575,6 @@ export function levelResources(tasks, cpmResult, resources, cal, sprints) {
       const start = snapTaskStart(cal, task.startDate, fixedDate, hasProgress);
       if (usesCapacity(task)) placeWithCapacity(task, start, true);
       else placeContiguous(task, start);
-      remaining.delete(id);
       continue;
     }
     // まず依存関係から候補日を求める（CPMのforward passと同じ扱い）。
@@ -616,7 +614,6 @@ export function levelResources(tasks, cpmResult, resources, cal, sprints) {
     const start = minStart === fixedDate ? fixedDate : cal.snapForward(minStart);
     if (usesCapacity(task)) placeWithCapacity(task, start, false);
     else placeContiguous(task, start);
-    remaining.delete(id);
   }
 
   // 固定マイルストーンの期日超過は、平準化の ON/OFF に関わらず detectDependencyIssues
@@ -743,7 +740,8 @@ export function computeAutoSchedule(tasks, cal, projectStart, sprints, resources
   const auto = runCPM(tasks, cal, projectStart, sprints, { respectManualPins: false });
   const out = new Map();
   tasks.forEach(t => {
-    if (isRecurringTask(t) || isOccurrenceTask(t) || isGroupId(tasks, t.id)) return;
+    // 親行はCPMの isSummary で判定し、各行から全タスクを再走査しない。
+    if (isRecurringTask(t) || isOccurrenceTask(t)) return;
     const s = auto.result.get(t.id);
     if (s && s.schedStart && !s.isSummary) out.set(t.id, s.schedStart);
   });

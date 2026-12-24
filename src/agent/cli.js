@@ -23,7 +23,7 @@ import {
   toISO, buildHolidayMap, makeCalendar,
   expandRecurringTasks, occurrenceId, isOccurrenceTask,
   runCPM, buildDisplaySchedule, deriveProjectStart,
-  candidateFromDep, earliestSprintFloor, computeAutoSchedule,
+  candidateFromDep, earliestSprintFloor, fixedMilestoneDate, computeAutoSchedule,
   idleSegments, forecastEffort, isISODate,
   detectSprintConflicts,
   detectDependencyIssues, SCHEDULE_DEPENDENCY_ISSUE_CODES,
@@ -583,7 +583,9 @@ function cmdExplain(positional, opts) {
   (data.sprints || []).forEach(sp => (sprintById[sp.id] = sp));
 
   let predecessors = [];
-  if (!isGroupId(expandedTasks, selectedId)) {
+  const hasChildren = isGroupId(expandedTasks, selectedId);
+  const fixedDate = fixedMilestoneDate(task);
+  if (!hasChildren) {
     predecessors = effectivePredecessors(byId, task).map(dep => {
       const ps = r.schedule.get(dep.id) || {};
       let candidate = null, requiredDate = null;
@@ -591,11 +593,12 @@ function cmdExplain(positional, opts) {
       if (ps.schedStart && ps.schedFinish) {
         const dates = { start: ps.schedStart, finish: ps.schedFinish };
         // Finish constraints keep their actual endpoint, including fixed weekends.
-        // candidateFromDep computes a movable start and snaps FF/SF to a workday.
+        // Use the same fixed-date exception for FF/SF as the scheduler.
         requiredDate = side === "finish"
           ? r.cal.shift(dep.type === "FF" ? dates.finish : dates.start, dep.lag)
           : candidateFromDep(r.cal, dep, dates, 0).start;
-        candidate = isOccurrenceTask(task) && side === "finish" ? null : candidateFromDep(r.cal, dep, dates, task.duration || 0).start;
+        candidate = isOccurrenceTask(task) && side === "finish"
+          ? null : candidateFromDep(r.cal, dep, dates, task.duration || 0, fixedDate).start;
       }
       return {
         id: dep.occurrenceSeriesId || dep.id,
@@ -615,12 +618,16 @@ function cmdExplain(positional, opts) {
     return best;
   }, null);
 
-  const sprintFloor = earliestSprintFloor(task.sprintIds, sprintById, r.cal);
-  const isPinned = (task.progress || 0) > 0 || !!task.startDate;
+  // A WBS parent retains its original leaf fields for Outdent. They do not
+  // constrain the child rollup. Recurring series keep their fixed-date rules.
+  const isWbsParent = hasChildren && !storedTask.recurrence;
+  const sprintFloor = isWbsParent ? null : earliestSprintFloor(task.sprintIds, sprintById, r.cal);
+  // Progress can preserve a recorded start, but cannot pin an empty date.
+  const isPinned = !isWbsParent && !!task.startDate;
   // スプリントフロアが「効いた」＝ピン留めされておらず、依存関係が示す開始日よりフロアが後で、
   // かつ最終的な schedStart がフロアと一致している場合のみ true（依存とフロアがたまたま同日の誤検出を避ける）。
   const sprintFloorApplied = !!(
-    sprintFloor && s.schedStart && sprintFloor === s.schedStart && !isPinned
+    !fixedDate && sprintFloor && s.schedStart && sprintFloor === s.schedStart && !isPinned
     && (!bindingPred || !bindingPred.impliedStart || sprintFloor > bindingPred.impliedStart)
   );
 
@@ -653,13 +660,13 @@ function cmdExplain(positional, opts) {
     },
     drivers: {
       pinned: isPinned,
-      pinnedReason: storedTask.recurrence ? "繰り返しの各回は固定暦日（自動スケジューリングでも移動しない）" : (task.progress || 0) > 0
+      pinnedReason: !isPinned ? null : storedTask.recurrence ? "繰り返しの各回は固定暦日（自動スケジューリングでも移動しない）" : (task.progress || 0) > 0
         ? "進捗率が入力済み（着手済み）のため開始日に固定"
-        : (task.startDate ? "開始日が手入力されているため通常表示では固定（自動スケジューリング実行では無視）" : null),
+        : "開始日が手入力されているため通常表示では固定（自動スケジューリング実行では無視）",
       bindingPredecessor: bindingPred ? { id: bindingPred.id, ...(bindingPred.occurrenceDate ? { occurrenceDate: bindingPred.occurrenceDate } : {}), name: bindingPred.name, impliedStart: bindingPred.impliedStart } : null,
       sprintFloor,
       sprintFloorApplied,
-      fixedMilestoneBackward: !!(task.milestone && task.milestoneMode === "fixed"),
+      fixedMilestoneBackward: !!(!isWbsParent && task.milestone && task.milestoneMode === "fixed"),
     },
     predecessors,
     // 日別割当（平準化ONでは担当者の稼働上限に合わせて延長した割当、OFFでは開始日からの連続配分）。

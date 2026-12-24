@@ -1,5 +1,6 @@
 {
   "common": {
+    "completeYear": "年は4桁で入力してください。入力途中で欄を離れると直前の日付に戻ります。",
     "close": "閉じる",
     "cancel": "キャンセル",
     "delete": "削除",
@@ -9,6 +10,7 @@
     "listSeparator": "、",
     "bullet": "・",
     "done": "完了",
+    "partialProgress": "進捗率 {progress}%",
     "notDone": "未完了"
   },
   "header": {
@@ -217,6 +219,8 @@
     "depsPlaceholder": "例: 1.2FS+1",
     "colResizeTitle": "ドラッグで列幅を変更（ダブルクリックで既定幅に戻す）",
     "sprintSelectTitle": "紐付けるスプリント",
+    "missingAssignment": "未登録（{id}）",
+    "removeMissingSprint": "参照先のないスプリント（{id}）を解除",
     "noSprints": "スプリントがありません",
     "milestoneMode": {
       "fixed": "固定",
@@ -284,6 +288,11 @@
     },
     "row": {
       "dragTitle": "ドラッグで並べ替え",
+      "expandGroup": "WBS {number} {name} を展開",
+      "collapseGroup": "WBS {number} {name} を折りたたむ",
+      "predecessors": "先行タスク",
+      "averageProgress": "平均進捗率（%）",
+      "milestoneMode": "マイルストーンのモード",
       "selectTitle": "行を選択（コピー／貼り付け対象）",
       "toTask": "クリックでタスクに変更",
       "toMilestone": "クリックでマイルストーンに変更",
@@ -463,6 +472,7 @@
     "incompleteTitle": "別のタブで保存が中断されました",
     "incompleteRead": "計画と履歴が一致しない可能性があるため、読み込みを止めました。元のタブでJSONへ退避し、保存を再試行してください。保存が完了したら、この画面を読み込み直してください。",
     "reload": "読み込み直す",
+    "reloadUnsaved": "再読み込み前の未保存の編集は反映していません。この画面を離れる前に、編集と履歴を別のJSONに退避できます。",
     "reloadConflict": "保存先の内容が変わったため、再読み込み前の編集は反映していません。この画面を離れる前に、編集と履歴を別のJSONに退避できます。",
     "currentBackupHelp": "このJSONには現在の画面の内容だけが入ります。再読み込み前の編集は別に退避してください。",
     "reloadUnrestored": "保存データを復元できなかったため、再読み込み前の編集は反映していません。この画面を離れる前に、編集と履歴を別のJSONに退避できます。",
@@ -514,6 +524,7 @@
     "parentCycle": "親子関係が循環しています: {route}",
     "parentMissing": "親タスク「{id}」が存在しません",
     "assigneeMissing": "担当者「{id}」が存在しません",
+    "legacySprintId": "旧形式の sprintId が{count}件あります（先頭は「{name}」、ID「{id}」）。JSONを読み込んだ直後やCLIでは日程に反映されません。ブラウザ保存からの復元で日程が変わる場合があります。WBSで割り当てを確認するか、JSONのコピーで sprintIds 配列に移してください。",
     "sprintMissing": "スプリント「{id}」が存在しません",
     "groupPredecessors": "グループ「{name}」に先行タスクが設定されています（依存はリーフタスクに付けてください）",
     "sprintOverlap": "期間が重複しているスプリントがあります: {ids}",

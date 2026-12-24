@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { ScheduleDateInput } from "./ScheduleDateInput.jsx";
 import { Plus, Trash2, AlertTriangle } from "lucide-react";
 import { toISO, isWeekendStr } from "../lib/calendar.js";
 import { IconBtn } from "./IconBtn.jsx";
@@ -98,7 +99,7 @@ export function CalendarExceptionsEditor({ exceptions, setExceptions, cal, reque
                 <tr key={index} className={"border-t border-slate-100" + (hint ? " bg-amber-50/50" : "")}>
                   <td className="px-3 py-1.5">
                     <div className="flex items-center gap-1.5">
-                      <input type="date" value={e.date || ""} onChange={ev => update(index, { date: ev.target.value })}
+                      <ScheduleDateInput value={e.date || ""} onChange={ev => update(index, { date: ev.target.value })}
                         className="bg-transparent outline-hidden font-mono" />
                       <span className="text-slate-400">{dowLabel(e.date)}</span>
                     </div>
