@@ -2,6 +2,11 @@ import { describe, it, expect } from "vitest";
 import { buildExportFilename, sanitizeExportName } from "./exportFilename.js";
 
 describe("export filename defaults", () => {
+  it("gives compatible history copies a separate name even for unnamed projects", () => {
+    expect(buildExportFilename("Roadmap", "compatible", "2027-04-01")).toBe("Roadmap-compatible_2027-04-01.json");
+    expect(buildExportFilename("", "compatible", "2027-04-01")).toBe("project-scheduler-compatible_2027-04-01.json");
+  });
+
   it("keeps current-only downloads distinct from full backups", () => {
     const opt = { currentOnly: true };
     expect(buildExportFilename("Plan", "json", "2026-10-08", opt)).toBe("Plan-current_2026-10-08.json");

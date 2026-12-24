@@ -1,7 +1,9 @@
 import React, { useMemo } from "react";
+import { ScheduleDateInput } from "./ScheduleDateInput.jsx";
 import { Plus, Trash2, AlertTriangle } from "lucide-react";
 import { toISO, isWeekendStr } from "../lib/calendar.js";
 import { IconBtn } from "./IconBtn.jsx";
+import { ScrollableTable } from "./ScrollableTable.jsx";
 import { useI18n } from "./I18nProvider.jsx";
 
 /* =========================================================================================
@@ -78,13 +80,13 @@ export function CalendarExceptionsEditor({ exceptions, setExceptions, cal, reque
         <h3 className="text-sm font-semibold text-slate-700">{t("calendar.exceptions.title")}</h3>
         <IconBtn icon={Plus} label={t("calendar.exceptions.add")} onClick={add} small />
       </div>
-      <div className="border border-slate-200 rounded-lg overflow-hidden">
-        <table className="w-full text-xs">
+      <ScrollableTable label={t("calendar.exceptions.title")} hasRows={rows.length > 0}>
+        <table className="w-full text-xs max-lg:min-w-[34rem]">
           <thead className="bg-slate-50 text-slate-500">
             <tr>
-              <th className="text-left px-3 py-2 font-medium w-40">{t("calendar.exceptions.columns.date")}</th>
-              <th className="text-left px-3 py-2 font-medium w-32">{t("calendar.exceptions.columns.type")}</th>
-              <th className="text-left px-3 py-2 font-medium">{t("calendar.exceptions.columns.name")}</th>
+              <th scope="col" id="calendar-col-date" className="text-left px-3 py-2 font-medium w-40">{t("calendar.exceptions.columns.date")}</th>
+              <th scope="col" id="calendar-col-type" className="text-left px-3 py-2 font-medium w-32">{t("calendar.exceptions.columns.type")}</th>
+              <th scope="col" id="calendar-col-name" className="text-left px-3 py-2 font-medium">{t("calendar.exceptions.columns.name")}</th>
               <th className="w-10" />
             </tr>
           </thead>
@@ -98,15 +100,15 @@ export function CalendarExceptionsEditor({ exceptions, setExceptions, cal, reque
                 <tr key={index} className={"border-t border-slate-100" + (hint ? " bg-amber-50/50" : "")}>
                   <td className="px-3 py-1.5">
                     <div className="flex items-center gap-1.5">
-                      <input type="date" value={e.date || ""} onChange={ev => update(index, { date: ev.target.value })}
-                        className="bg-transparent outline-hidden font-mono" />
+                      <ScheduleDateInput value={e.date || ""} onChange={ev => update(index, { date: ev.target.value })}
+                        aria-labelledby="calendar-col-date" className="bg-transparent outline-hidden font-mono focus:ring-1 focus:ring-indigo-400" />
                       <span className="text-slate-400">{dowLabel(e.date)}</span>
                     </div>
                   </td>
                   <td className="px-3 py-1.5">
                     <select value={e.type === "workday" ? "workday" : e.type === "holiday" ? "holiday" : ""}
                       onChange={ev => update(index, { type: ev.target.value })}
-                      className="bg-transparent outline-hidden">
+                      aria-labelledby="calendar-col-type" className="bg-transparent outline-hidden focus:ring-1 focus:ring-indigo-400">
                       {e.type !== "workday" && e.type !== "holiday" && (
                         <option value="" disabled>{t("calendar.exceptions.invalidType")}</option>
                       )}
@@ -116,9 +118,9 @@ export function CalendarExceptionsEditor({ exceptions, setExceptions, cal, reque
                   </td>
                   <td className="px-3 py-1.5">
                     <div className="flex items-center gap-1.5">
-                      <input value={e.name || ""} onChange={ev => update(index, { name: ev.target.value })}
+                      <input aria-labelledby="calendar-col-name" title={e.name} value={e.name || ""} onChange={ev => update(index, { name: ev.target.value })}
                         placeholder={e.type === "workday" ? t("calendar.exceptions.placeholder.workday") : t("calendar.exceptions.placeholder.holiday")}
-                        className="bg-transparent outline-hidden w-full placeholder-slate-300" />
+                        className="bg-transparent outline-hidden w-full placeholder-slate-300 max-lg:min-w-40 focus:ring-1 focus:ring-indigo-400" />
                       {hint && (
                         <span title={hint} role="img" aria-label={hint}>
                           <AlertTriangle size={12} className="text-amber-500 shrink-0" />
@@ -127,14 +129,14 @@ export function CalendarExceptionsEditor({ exceptions, setExceptions, cal, reque
                     </div>
                   </td>
                   <td className="px-1">
-                    <button onClick={() => remove(index)} title={t("common.delete")} aria-label={t("common.delete")} className="text-slate-300 hover:text-red-500"><Trash2 size={13} /></button>
+                    <button onClick={() => remove(index)} title={t("common.delete")} aria-label={t("common.delete")} className="text-slate-300 hover:text-red-500 max-lg:p-2"><Trash2 size={13} /></button>
                   </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
-      </div>
+      </ScrollableTable>
       <p className="text-[11px] text-slate-400 mt-1">
         {t("calendar.exceptions.note")}
       </p>

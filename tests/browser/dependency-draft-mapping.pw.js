@@ -10,6 +10,7 @@ const dependency = page => cell(page, "d", "predecessors");
 
 async function load(page, tasks, extra = {}) {
   await page.addInitScript(({ tasks, extra }) => {
+    if (localStorage.getItem("pm_project") !== null) return;
     localStorage.setItem("pm_project", JSON.stringify({
       tasks, resources: [], sprints: [], calendarExceptions: [], levelingOn: false, ...extra,
     }));
@@ -181,7 +182,9 @@ test("structured row copies omit private notes and retain the same predecessor a
   await load(page, tasks);
   const copied = await copyStructuredRow(page, "c");
   expect(JSON.stringify(copied)).not.toContain(tasks[2].notes);
-  expect(JSON.parse(copied["application/x-project-scheduler-wbs"]).task).not.toHaveProperty("id");
+  expect(JSON.parse(copied["application/x-project-scheduler-wbs"])).toEqual({
+    kind: "row", text: copied["text/plain"], copyId: expect.any(String),
+  });
   await reorderBefore(page, "b", "a");
   expect(await pasteStructuredRow(rowNumber(page, "d"), copied)).toBe(true);
   await expectSavedDeps(page, [fsA]);
@@ -480,4 +483,96 @@ test("the dependency draft survives a rejected TSV but a valid row can still rep
   await expect(dependency(page)).not.toHaveAttribute("aria-invalid");
   await expectSavedDeps(page, [{ id: "b", type: "SS", lag: 0 }]);
   await expect(cell(page, "d", "name")).toHaveValue("Changed");
+});
+
+test("a toolbar row copy followed by Resources and native paste keeps the predecessor after renumbering", async ({ page, context }, testInfo) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const tasks = plan();
+  tasks[2].notes = "Private source note";
+  tasks[3].notes = "Destination note";
+  await load(page, tasks);
+  await rowNumber(page, "c").click();
+  await button(page, "Copy").click();
+  await expect(page.getByText("Copied the row to the clipboard", { exact: true })).toBeVisible();
+  await button(page, "Resources").click();
+  await button(page, "WBS / Gantt").click();
+  await reorderBefore(page, "b", "a");
+  await rowNumber(page, "d").click();
+  await page.keyboard.press("Control+v");
+  await expect(cell(page, "d", "name")).toHaveValue("Task c");
+  await button(page, "Run auto-scheduling").click();
+  await expect(cell(page, "d", "startDate")).toHaveValue("2027-04-12");
+  await expect(dependency(page)).toHaveValue("2FS");
+  await expectSavedDeps(page, [fsA]);
+  await testInfo.attach("row-after-view-change", { body: await page.screenshot(), contentType: "image/png" });
+  await page.reload();
+  await expectSavedDeps(page, [fsA]);
+  const result = await page.evaluate(() => JSON.parse(localStorage.pm_project).tasks.find(t => t.id === "d"));
+  expect(result).toMatchObject({ name: "Task c", notes: "Destination note", startDate: "2027-04-12" });
+});
+
+test("keyboard row copy survives a view change and is cleared by importing a different plan", async ({ page }) => {
+  await load(page, plan());
+  const copy = await copyStructuredRow(page, "c");
+  await button(page, "Resources").click();
+  await button(page, "WBS / Gantt").click();
+  await rowNumber(page, "d").click();
+  await expect(button(page, "Paste")).toBeEnabled();
+  await button(page, "Paste").click();
+  await expectSavedDeps(page, [fsA]);
+  const replacement = plan();
+  replacement[0].name = "Different task with the same ID";
+  await page.locator('input[type="file"][aria-label="Import"]').setInputFiles({
+    name: "replacement.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ schemaVersion: 1, exportedAt: "2027-04-01T03:00:00.000Z", tasks: replacement, resources: [], sprints: [], versions: [] })),
+  });
+  await button(page.getByRole("dialog"), "Import").click();
+  await expect(cell(page, "a", "name")).toHaveValue(replacement[0].name);
+  await expect(button(page, "Paste")).toBeDisabled();
+  await invalidDraft(page, "99FS");
+  expect(await pasteStructuredRow(dependency(page), copy)).toBe(true);
+  await expect(page.getByText(/The copied references/)).toBeVisible();
+  await expect(dependency(page)).toHaveValue("99FS");
+  await expect(cell(page, "d", "name")).toHaveValue("Task d");
+  await expectSavedDeps(page, []);
+});
+
+test("a text-only clipboard retains a row's actual IDs for toolbar paste across view changes", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await load(page, plan());
+  await page.evaluate(() => { document.execCommand = () => false; });
+  await rowNumber(page, "c").click();
+  await button(page, "Copy").click();
+  await expect(page.getByText(/Only text was copied/)).toBeVisible();
+  await button(page, "Resources").click();
+  await button(page, "WBS / Gantt").click();
+  await reorderBefore(page, "b", "a");
+  await rowNumber(page, "d").click();
+  await button(page, "Paste").click();
+  await expectSavedDeps(page, [fsA]);
+  await expect(dependency(page)).toHaveValue("2FS");
+});
+
+test("plain TSV uses current row numbers while a 1.5.4 structured row retains the original IDs", async ({ page }) => {
+  await load(page, plan());
+  const copy = await copyStructuredRow(page, "c");
+  await reorderBefore(page, "b", "a");
+  const text = copy["text/plain"];
+  const dest = rowNumber(page, "d");
+  expect(await pasteStructuredRow(dest, { "text/plain": text })).toBe(true);
+  await expectSavedDeps(page, [{ ...fsA, id: "b" }]);
+  await expect(dependency(page)).toHaveValue("1FS");
+
+  const legacy = {
+    kind: "row", text, hasChildren: false,
+    task: {
+      name: "Task c", startDate: "2027-04-01", duration: 2, assigneeId: null,
+      progress: 0, sprintIds: [], predecessors: [fsA],
+    },
+  };
+  expect(await pasteStructuredRow(dest, {
+    "text/plain": text, "application/x-project-scheduler-wbs": JSON.stringify(legacy),
+  })).toBe(true);
+  await expectSavedDeps(page, [fsA]);
+  await expect(dependency(page)).toHaveValue("2FS");
 });

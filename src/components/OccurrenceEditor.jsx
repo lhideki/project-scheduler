@@ -18,7 +18,7 @@ export function OccurrenceEditor({ task, occurrence, idToNo, noToId, onUpdate, o
     setDateDraft(previous => ({ ...(previous || { startDate: occurrence.startDate, endDate: occurrence.endDate }), [field]: value }));
     setError(null);
   }
-  const [deps, setDeps] = useState(formatDeps(occurrence.predecessors || task.predecessors, idToNo));
+  const [deps, setDeps] = useState(() => formatDeps(occurrence.predecessors || task.predecessors, idToNo, { editing: true }));
   const [error, setError] = useState(null);
   const originalOverride = task.occurrenceOverrides?.[occurrence.occurrenceDate] || {};
   const [dependenciesDirty, setDependenciesDirty] = useState(false);
@@ -31,13 +31,12 @@ export function OccurrenceEditor({ task, occurrence, idToNo, noToId, onUpdate, o
     if (Math.abs(Date.parse(startDate) - Date.parse(originalDate)) / 86400000 > MAX_RECURRENCE_MOVE_DAYS) { setError("moveTooFar"); return; }
     if ((Date.parse(endDate) - Date.parse(startDate)) / 86400000 + 1 > MAX_RECURRENCE_SPAN_DAYS) { setError("spanInvalid"); return; }
     const edits = dateDraft ? { startDate, endDate } : {};
-    // Leave untouched dependency arrays out of the edit, including unresolved
-    // references that cannot be represented by the current WBS text formatter.
+    // Do not reparse the non-WBS markers when saving a date-only edit.
     if (dependenciesDirty && inheritDeps) edits.predecessors = undefined;
     else if (dependenciesDirty) {
       const parsed = parseDepInput(deps, noToId);
       if (parsed.errors.length) { setError("dependenciesInvalid"); return; }
-      const inheritedUnchanged = !Object.hasOwn(originalOverride, "predecessors") && formatDeps(parsed.deps, idToNo) === formatDeps(task.predecessors, idToNo);
+      const inheritedUnchanged = !Object.hasOwn(originalOverride, "predecessors") && formatDeps(parsed.deps, idToNo) === formatDeps(task.predecessors, idToNo, { editing: true });
       if (!inheritedUnchanged) edits.predecessors = parsed.deps;
     }
     const patch = buildOccurrenceOverridePatch(task, occurrence, edits);
@@ -57,7 +56,8 @@ export function OccurrenceEditor({ task, occurrence, idToNo, noToId, onUpdate, o
       <label className="text-xs text-slate-600">{t("recurrence.occurrenceEnd")}<input type="date" className={inputClass} aria-label={t("recurrence.occurrenceEnd")} value={endDate} onChange={e => editDate("endDate", e.target.value)} /></label>
     </div>
     <label className="block text-xs text-slate-600">{t("taskDetail.predecessors")}<input className={inputClass} aria-label={t("recurrence.occurrenceDeps")} value={deps} onChange={e => { setDeps(e.target.value); setDependenciesDirty(true); setInheritDeps(false); setError(null); }} /></label>
-    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500"><span>{t(inheritDeps ? "recurrence.inheritedDeps" : "recurrence.customDeps")}</span>{!inheritDeps && <button type="button" className="text-indigo-600 hover:underline" onClick={() => { setDeps(formatDeps(task.predecessors, idToNo)); setDependenciesDirty(true); setInheritDeps(true); }}>{t("recurrence.useSeriesDeps")}</button>}</div>
+    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500"><span>{t(inheritDeps ? "recurrence.inheritedDeps" : "recurrence.customDeps")}</span>{!inheritDeps && <button type="button" className="text-indigo-600 hover:underline" onClick={() => { setDeps(formatDeps(task.predecessors, idToNo, { editing: true })); setDependenciesDirty(true); setInheritDeps(true); }}>{t("recurrence.useSeriesDeps")}</button>}</div>
+    {deps.includes("?[") && <p className="text-[11px] text-amber-800">{t("dependencyInput.missingTask")}</p>}
     <p className="text-[11px] text-slate-500">{t("recurrence.dependencyHelp")}</p>
     {error && <p role="alert" className="text-xs text-red-700">{t(`recurrence.errors.${error}`)}</p>}
     <div className="flex flex-wrap justify-end gap-2">

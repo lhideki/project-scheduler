@@ -9,6 +9,31 @@ import {
 const cal = makeCalendar(buildHolidayMap(2024, 2024));
 const res = (weeklyCapacity, monthlyCapacity) => ({ id: "r1", name: "R1", weeklyCapacity, monthlyCapacity });
 
+describe("dailyLoads", () => {
+  it("端数を日数に含めない境界でも最終日の1人日を落とさない", () => {
+    for (const whole of [1, 2, 5, 10]) {
+      const duration = whole + 1e-9;
+      const loads = dailyLoads(cal, "2024-01-15", duration);
+      expect(loads.map(a => a.load)).toEqual(Array(whole).fill(1));
+      expect(loads.at(-1).date).toBe(cal.endFromStart("2024-01-15", duration));
+    }
+  });
+
+  it("初日のごく小さな正の工数を1人日へ切り上げない", () => {
+    for (const duration of [Number.MIN_VALUE, 0.1 + 0.2 - 0.3, 1e-10, 1e-9, 1e-6]) {
+      expect(dailyLoads(cal, "2024-01-15", duration)).toEqual([{ date: "2024-01-15", load: duration }]);
+    }
+  });
+
+  it("日数をまたいだ端数だけを週末明けに配分し、元の工数を保つ", () => {
+    for (const duration of [1.000000002, 1.005, 1.999999999, 2]) {
+      const loads = dailyLoads(cal, "2024-01-19", duration);
+      expect(loads.map(a => a.date)).toEqual(["2024-01-19", "2024-01-22"]);
+      expect(loads.map(a => a.load)).toEqual([1, duration - 1]);
+    }
+  });
+});
+
 describe("displayAllocationDays", () => {
   it("日別割当と週合計の端数を保持し、加減算の誤差を表示しない", () => {
     const loads = dailyLoads(cal, "2024-01-15", 1.005);
