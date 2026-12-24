@@ -5,6 +5,7 @@ import {
 } from "recharts";
 import { uid } from "../lib/taskTree.js";
 import { weekKey } from "../lib/calendar.js";
+import { resourceChoices } from "../lib/assignmentChoices.js";
 import { displayAllocationDays } from "../lib/workAllocation.js";
 import { IconBtn } from "./IconBtn.jsx";
 import { useI18n } from "./I18nProvider.jsx";
@@ -18,6 +19,7 @@ export function ResourceView({ resources, setResources, removeResource, tasks, s
   // Keep the whole column open after focus moves to a limit. Collapsing
   // on blur can move a different control under a tap before click fires.
   const [editingNames, setEditingNames] = useState(false);
+  const assigneeOptions = useMemo(() => resourceChoices(resources, t), [resources, t]);
   const [selRes, setSelRes] = useState(resources[0]?.id || null);
   useEffect(() => { if (!resources.find(r => r.id === selRes)) setSelRes(resources[0]?.id || null); }, [resources]);
 
@@ -91,8 +93,8 @@ export function ResourceView({ resources, setResources, removeResource, tasks, s
       <div>
         <div className="flex items-center gap-2 mb-2">
           <h3 className="text-sm font-semibold text-slate-700">{t("resources.weeklyLoad")}</h3>
-          <select value={selRes || ""} aria-label={t("resources.selectAssignee")} onChange={e => setSelRes(e.target.value)} className="text-xs border border-slate-200 rounded-sm px-2 py-1">
-            {resources.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+          <select value={selRes || ""} aria-label={t("resources.selectAssignee")} title={assigneeOptions.get(selRes)?.label} onChange={e => setSelRes(e.target.value)} className="min-w-0 text-xs border border-slate-200 rounded-sm px-2 py-1">
+            {resources.map(r => <option key={r.id} value={r.id}>{assigneeOptions.get(r.id).label}</option>)}
           </select>
         </div>
         <div className="border border-slate-200 rounded-lg p-3" style={{ height: 260 }}>

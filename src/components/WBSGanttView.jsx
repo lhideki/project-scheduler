@@ -25,6 +25,7 @@ import {
 } from "../constants.js";
 import { IconBtn } from "./IconBtn.jsx";
 import { ColResizeHandle } from "./ColResizeHandle.jsx";
+import { resourceChoices, sprintChoices } from "../lib/assignmentChoices.js";
 import { SprintMultiSelect } from "./SprintMultiSelect.jsx";
 import { DepInput } from "./DepInput.jsx";
 import { GanttDeps } from "./GanttDeps.jsx";
@@ -145,7 +146,8 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   const idToNo = useMemo(() => Object.fromEntries(allFlat.map(t => [t.id, t.wbsNo])), [allFlat]);
   const noToId = useMemo(() => Object.fromEntries(allFlat.map(t => [t.wbsNo, t.id])), [allFlat]);
   // 行ごとの担当者名表示（バー・基準行）で resources.find() を毎回線形探索しないよう、事前にMap化しておく。
-  function assigneeLabel(id) { return resourceById.get(id)?.name ?? tr("wbs.missingAssignment", { id }); }
+  const assigneeOptions = useMemo(() => resourceChoices(resources, tr), [resources, tr]);
+  function assigneeLabel(id) { return assigneeOptions.get(id)?.short ?? tr("wbs.missingAssignment", { id }); }
   const resourceById = useMemo(() => new Map(resources.map(r => [r.id, r])), [resources]);
   const taskNameById = useMemo(() => {
     const names = new Map(tasks.map(task => [task.id, task.name]));
@@ -159,7 +161,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     });
     return names;
   }, [tasks, schedule, tr]);
-  const sprintNameById = useMemo(() => new Map(sprints.map(sp => [sp.id, sp.name])), [sprints]);
+  const sprintOptions = useMemo(() => sprintChoices(sprints, tr), [sprints, tr]);
   // 依存関係の矛盾（App.jsx で detectDependencyIssues した結果をタスクIDで引けるようにしたもの）。
   const issuesByTask = dependencyIssuesByTask || EMPTY_ISSUES_BY_TASK;
   // 折りたたまれたグループの配下に隠れている矛盾（グループ行のアイコンで知らせる）。
@@ -300,7 +302,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
       if (nonWorkdaySegments(cal, s.schedStart, s.schedFinish).length > 0) lines.push(tr("gantt.tooltip.includesNonWorkdays"));
     }
     if (t.sprintIds && t.sprintIds.length > 0) {
-      lines.push(tr("gantt.tooltip.sprints", { names: t.sprintIds.map(id => sprintNameById.get(id) ?? tr("wbs.missingAssignment", { id })).filter(Boolean).join(tr("gantt.tooltip.sprintSeparator")) }));
+      lines.push(tr("gantt.tooltip.sprints", { names: t.sprintIds.map(id => sprintOptions.get(id)?.label ?? tr("wbs.missingAssignment", { id })).filter(Boolean).join(tr("gantt.tooltip.sprintSeparator")) }));
     }
     lines.push(tr(s.critical ? "gantt.tooltip.floatCritical" : "gantt.tooltip.float", { days: String(s.float) }));
     return lines;
@@ -1055,7 +1057,8 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     return m.weekday != null ? format.dateTime(parseISO(m.key), "weekdayNarrow") : "";
   }
   function sprintBandLabel(sprint) {
-    return sprint.theme ? tr("gantt.sprintBandLabel", { name: sprint.name, theme: sprint.theme }) : sprint.name;
+    const name = sprintOptions.get(sprint.id)?.short ?? sprint.name;
+    return sprint.theme ? tr("gantt.sprintBandLabel", { name, theme: sprint.theme }) : name;
   }
 
   // PNGコピー用に日付ヘッダー（スプリント帯・日付軸）をSVGネイティブ要素だけで組み立てる。
@@ -1401,20 +1404,20 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                         <option value="fixed">{tr("wbs.milestoneMode.fixed")}</option>
                       </select>
                     ) : (
-                      <select title={missingAssignee} value={t.assigneeId || ""} onChange={e => updateTask(t.id, { assigneeId: e.target.value || null })}
+                      <select title={missingAssignee ?? assigneeOptions.get(t.assigneeId)?.label} value={t.assigneeId || ""} onChange={e => updateTask(t.id, { assigneeId: e.target.value || null })}
                         ref={cellRefCallback(t.id, "assignee")} {...cellInputProps(t.id, "assignee")}
                         onKeyDown={e => handleGridCellKeyDown(e, t.id, "assignee")}
                         className="bg-transparent outline-hidden w-full rounded-sm text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300">
                         <option value="">—</option>
                         {missingAssignee && <option disabled value={t.assigneeId}>{missingAssignee}</option>}
-                        {resources.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+                        {resources.map(r => <option key={r.id} value={r.id}>{assigneeOptions.get(r.id).label}</option>)}
                       </select>
                     )
                   )}
                 </div>
                 <div style={{ width: colWidths.sprint }} className="px-1">
                   {!isSummary && !t.hasChildren && (
-                    <SprintMultiSelect sprintIds={t.sprintIds} sprints={sprints}
+                    <SprintMultiSelect sprintIds={t.sprintIds} sprints={sprints} options={sprintOptions}
                       onChange={next => updateTask(t.id, { sprintIds: next })}
                       inputRef={cellRefCallback(t.id, "sprint")} inputProps={cellInputProps(t.id, "sprint")}
                       onKeyDown={e => handleGridCellKeyDown(e, t.id, "sprint")} />

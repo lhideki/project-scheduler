@@ -7,6 +7,7 @@ import { useI18n } from "./I18nProvider.jsx";
 import { MilestoneProgress } from "./MilestoneProgress.jsx";
 import { RecurrenceEditor } from "./RecurrenceEditor.jsx";
 import { MissingSprintButtons } from "./MissingSprintButtons.jsx";
+import { resourceChoices, sprintChoices } from "../lib/assignmentChoices.js";
 import { splitSprintAssignments } from "../lib/sprints.js";
 import { isRecurringTask, generateOccurrences, MAX_RECURRENCE_SPAN_DAYS } from "../lib/recurrence.js";
 import { DepInput } from "./DepInput.jsx";
@@ -34,6 +35,8 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
   const progressLabelId = React.useId();
   const assigneeInputId = React.useId();
   const sprintGroup = React.useRef(null);
+  const assigneeOptions = React.useMemo(() => resourceChoices(resources, t), [resources, t]);
+  const sprintOptions = React.useMemo(() => sprintChoices(sprints, t), [sprints, t]);
   useEffect(() => {
     function onKey(e) { if (e.key === "Escape" && !e.isComposing && e.keyCode !== 229) onClose(); }
     window.addEventListener("keydown", onKey);
@@ -141,7 +144,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
                 className="w-full border border-slate-200 rounded-md px-2.5 py-1.5 text-sm outline-hidden focus:border-indigo-400">
                 <option value="">{t("taskDetail.unassigned")}</option>
                 {missingAssignee && <option disabled value={task.assigneeId}>{t("wbs.missingAssignment", { id: task.assigneeId })}</option>}
-                {resources.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+                {resources.map(r => <option key={r.id} value={r.id}>{assigneeOptions.get(r.id).label}</option>)}
               </select>
             </div>
           )}
@@ -159,6 +162,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
                   }} />
                   {sprints.map(sp => {
                     const checked = (task.sprintIds || []).includes(sp.id);
+                    const choice = sprintOptions.get(sp.id);
                     return (
                       <label key={sp.id} className="flex items-center gap-2 px-2.5 py-1.5 text-sm cursor-pointer hover:bg-slate-50">
                         <input type="checkbox" checked={checked} onChange={e => {
@@ -167,8 +171,8 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
                           onUpdate({ sprintIds: next });
                         }} />
                         <span>
-                          {sp.name}
-                          {sp.startDate && sp.endDate && (
+                          {choice.label}
+                          {!choice.detail && sp.startDate && sp.endDate && (
                             <span className="text-slate-400">{t("taskDetail.sprintRange", { start: fmtMonthDay(sp.startDate), end: fmtMonthDay(sp.endDate) })}</span>
                           )}
                         </span>

@@ -4,7 +4,7 @@ import { splitSprintAssignments } from "../lib/sprints.js";
 import { MissingSprintButtons } from "./MissingSprintButtons.jsx";
 
 /** WBS表のスプリント欄用のコンパクトな複数選択ドロップダウン（ボタン＋チェックボックス一覧）。 */
-export function SprintMultiSelect({ sprintIds, sprints, onChange, inputRef, inputProps, onKeyDown }) {
+export function SprintMultiSelect({ sprintIds, sprints, options, onChange, inputRef, inputProps, onKeyDown }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
@@ -16,7 +16,10 @@ export function SprintMultiSelect({ sprintIds, sprints, onChange, inputRef, inpu
   }, [open]);
   const ids = sprintIds || [];
   const { selected, missing } = splitSprintAssignments(sprints, ids);
-  const names = [...missing.map(id => t("wbs.missingAssignment", { id })), ...selected.map(sp => sp.name)];
+  const unavailable = missing.map(id => t("wbs.missingAssignment", { id }));
+  const choices = selected.map(sp => options.get(sp.id));
+  const names = [...unavailable, ...choices.map(choice => choice.short)];
+  const description = [...unavailable, ...choices.map(choice => choice.label)].join("\n");
   const label = names.length ? names.join(", ") : "—";
   function toggle(id) {
     onChange(ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]);
@@ -26,7 +29,7 @@ export function SprintMultiSelect({ sprintIds, sprints, onChange, inputRef, inpu
       <button type="button" ref={inputRef} {...inputProps}
         onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(o => !o); } onKeyDown && onKeyDown(e); }}
         onClick={() => setOpen(o => !o)}
-        title={names.length ? names.join("\n") : t("wbs.sprintSelectTitle")}
+        title={description || t("wbs.sprintSelectTitle")}
         className="w-full text-left bg-transparent outline-hidden text-[11px] truncate hover:bg-slate-100 rounded-sm px-0.5 text-slate-700 focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300">
         {label}
       </button>
@@ -42,7 +45,10 @@ export function SprintMultiSelect({ sprintIds, sprints, onChange, inputRef, inpu
           {sprints.map(sp => (
             <label key={sp.id} className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] hover:bg-slate-50 cursor-pointer">
               <input type="checkbox" checked={ids.includes(sp.id)} onChange={() => toggle(sp.id)} />
-              <span className="truncate">{sp.name}</span>
+              <span className="min-w-0">
+                <span className="block truncate">{options.get(sp.id).short}</span>
+                {options.get(sp.id).detail && <span className="block text-[10px] text-slate-600">{options.get(sp.id).detail}</span>}
+              </span>
             </label>
           ))}
         </div>
