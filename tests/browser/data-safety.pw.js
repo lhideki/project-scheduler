@@ -854,6 +854,59 @@ test("a failed history write keeps the prior plan intact while the imported copy
   expect(restored.versions).toEqual(backup.versions);
 });
 
+for (const key of ["pm_project", "pm_versions"]) {
+  test(`a settled ${key} save failure allows a separate download after reload without retrying`, async ({ page, context }, testInfo) => {
+    const other = await openLocalTabs(page, context);
+    const before = await readStored(other);
+    await page.bringToFront();
+    await page.evaluate(key => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (name, value) {
+        if (this === localStorage && name === key) throw new DOMException("Simulated quota", "QuotaExceededError");
+        return set.call(this, name, value);
+      };
+    }, key);
+    await page.locator('[data-wbs-cell="design:name"]').fill("Only in this edit");
+    await page.getByRole("button", { name: "Save version", exact: true }).click();
+    await expect(page.getByTestId("save-status")).toHaveText("Could not save");
+    expect(await readStored(other)).toEqual(before);
+    page.on("dialog", dialog => dialog.accept());
+    await page.reload();
+    await saved(page);
+    const notice = page.getByTestId("reload-backup");
+    await expect(notice).toContainText("unsaved edits");
+    await expect(page.locator('[data-wbs-cell="design:name"]')).toHaveValue("Design");
+    const event = page.waitForEvent("download");
+    await notice.getByRole("button", { name: "Download earlier edits as JSON" }).click();
+    const copy = JSON.parse(await readFile(await (await event).path(), "utf8"));
+    expect(copy.tasks[0].name).toBe("Only in this edit");
+    expect(copy.versions[0].rawTasks).toEqual(copy.tasks);
+    expect(copy.versions.slice(1)).toEqual(before.versions);
+    expect(await readStored(other)).toEqual(before);
+    await screenshot(page, testInfo, `unsaved-${key}.png`);
+    await page.reload();
+    await saved(page);
+    await expect(notice).toHaveCount(0);
+    expect(await readStored(page)).toEqual(before);
+  });
+}
+
+test("a reload after a conflict does not offer an already saved edit as unsaved", async ({ page, context }) => {
+  const other = await openLocalTabs(page, context);
+  await page.locator('[data-wbs-cell="design:name"]').fill("Already saved");
+  await saved(page);
+  await other.reload();
+  await saved(other);
+  await other.locator('[data-wbs-cell="design:name"]').fill("Updated elsewhere");
+  await saved(other);
+  await expect(page.getByTestId("save-status")).toContainText("Browser data changed elsewhere");
+  page.on("dialog", dialog => dialog.accept());
+  await page.reload();
+  await saved(page);
+  await expect(page.locator('[data-wbs-cell="design:name"]')).toHaveValue("Updated elsewhere");
+  await expect(page.getByTestId("reload-backup")).toHaveCount(0);
+});
+
 test("overlapping native saves keep the winning plan and history together and the other edit exportable", async ({ page, context }, testInfo) => {
   const other = await openLocalTabs(page, context);
   const before = await readStored(page);
@@ -927,6 +980,12 @@ test("a stale tab keeps its edits available for backup without replacing another
   await page.reload();
   await expect(page.getByTestId("save-status")).toHaveText("このブラウザに保存済み");
   await expect(page.locator('[data-wbs-cell="design:name"]')).toHaveValue("New design");
+  const notice = page.getByTestId("reload-backup");
+  await expect(notice).toContainText("再読み込み前");
+  const event = page.waitForEvent("download");
+  await notice.getByRole("button", { name: "再読み込み前の編集をJSONへ退避" }).click();
+  const copy = JSON.parse(await readFile(await (await event).path(), "utf8"));
+  expect(stripped(copy)).toEqual(stripped(withLocalVersion));
   expect(await readStored(page)).toEqual(latest);
 });
 
@@ -982,6 +1041,30 @@ test("a history-only update blocks a pending edit even if the storage event is m
   await expect(page.getByTestId("save-status")).toContainText("Browser data changed elsewhere");
   expect(await readStored(page)).toEqual(latest);
   expect((await exportJSON(page, true)).tasks[0].name).toBe("Stale name");
+});
+
+test("a paused restore can offer new edits after reload without authorization to replace the damaged history", async ({ page }) => {
+  const setup = await page.addInitScript(({ tasks, resources, sprints }) => {
+    localStorage.pm_project = JSON.stringify({ tasks, resources, sprints });
+    localStorage.pm_versions = "{broken";
+  }, fixture());
+  await page.goto("/project_scheduler.html");
+  await setup.dispose();
+  const original = () => page.evaluate(() => [localStorage.pm_project, localStorage.pm_versions]);
+  const before = await original();
+  await expect(page.getByTestId("save-status")).toContainText("automatic saving paused");
+  await page.locator('[data-wbs-cell="design:name"]').fill("Only in this tab");
+  await page.getByRole("button", { name: "Save version", exact: true }).click();
+  page.on("dialog", dialog => dialog.accept());
+  await page.reload();
+  await expect(page.getByTestId("save-status")).toContainText("automatic saving paused");
+  await expect(page.locator('[data-wbs-cell="design:name"]')).toHaveValue("Design");
+  const event = page.waitForEvent("download");
+  await page.getByTestId("reload-backup").getByRole("button", { name: "Download earlier edits as JSON" }).click();
+  const copy = JSON.parse(await readFile(await (await event).path(), "utf8"));
+  expect(copy.tasks[0].name).toBe("Only in this tab");
+  expect(copy.versions[0].rawTasks).toEqual(copy.tasks);
+  expect(await original()).toEqual(before);
 });
 
 test("a pending replacement of unreadable data can be backed up after reload without applying it", async ({ page, context }, testInfo) => {

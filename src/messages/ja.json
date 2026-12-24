@@ -1,5 +1,6 @@
 {
   "common": {
+    "completeYear": "年は4桁で入力してください。入力途中で欄を離れると直前の日付に戻ります。",
     "close": "閉じる",
     "cancel": "キャンセル",
     "delete": "削除",
@@ -285,6 +286,11 @@
     },
     "row": {
       "dragTitle": "ドラッグで並べ替え",
+      "expandGroup": "WBS {number} {name} を展開",
+      "collapseGroup": "WBS {number} {name} を折りたたむ",
+      "predecessors": "先行タスク",
+      "averageProgress": "平均進捗率（%）",
+      "milestoneMode": "マイルストーンのモード",
       "selectTitle": "行を選択（コピー／貼り付け対象）",
       "toTask": "クリックでタスクに変更",
       "toMilestone": "クリックでマイルストーンに変更",
@@ -463,6 +469,7 @@
     "incompleteTitle": "別のタブで保存が中断されました",
     "incompleteRead": "計画と履歴が一致しない可能性があるため、読み込みを止めました。元のタブでJSONへ退避し、保存を再試行してください。保存が完了したら、この画面を読み込み直してください。",
     "reload": "読み込み直す",
+    "reloadUnsaved": "再読み込み前の未保存の編集は反映していません。この画面を離れる前に、編集と履歴を別のJSONに退避できます。",
     "reloadConflict": "保存先の内容が変わったため、再読み込み前の編集は反映していません。この画面を離れる前に、編集と履歴を別のJSONに退避できます。",
     "currentBackupHelp": "このJSONには現在の画面の内容だけが入ります。再読み込み前の編集は別に退避してください。",
     "reloadUnrestored": "保存データを復元できなかったため、再読み込み前の編集は反映していません。この画面を離れる前に、編集と履歴を別のJSONに退避できます。",

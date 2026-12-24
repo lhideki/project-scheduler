@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useImperativeHandle } from "react";
+import { ScheduleDateInput } from "./ScheduleDateInput.jsx";
 import {
   Plus, Trash2, ChevronRight, ChevronDown, Save, ZoomIn, ZoomOut,
   AlertTriangle, ArrowLeftRight, Info, Diamond, GripVertical, Zap, Flame,
@@ -7,7 +8,7 @@ import {
 import { toISO, parseISO, cal_addDaysISO, isWeekend, nonWorkdaySegments } from "../lib/calendar.js";
 import { idleSegments, consecutiveDateRuns, allocationProgressPoint, displayAllocationDays, DAILY_CAPACITY } from "../lib/workAllocation.js";
 import { isRecurringTask, isISODate, MAX_RECURRENCE_SPAN_DAYS } from "../lib/recurrence.js";
-import { uid, buildFlatList, allDescendantIds } from "../lib/taskTree.js";
+import { uid, buildFlatList, previousSibling, allDescendantIds } from "../lib/taskTree.js";
 import { compareVersion } from "../lib/versionComparison.js";
 import { sprintColorForId } from "../lib/sprints.js";
 import { formatDependencyIssueMessage, dependencyIssueLabel } from "../lib/i18n.js";
@@ -144,6 +145,9 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   const allFlat = useMemo(() => buildFlatList(tasks, new Set()), [tasks]);
   const idToNo = useMemo(() => Object.fromEntries(allFlat.map(t => [t.id, t.wbsNo])), [allFlat]);
   const noToId = useMemo(() => Object.fromEntries(allFlat.map(t => [t.wbsNo, t.id])), [allFlat]);
+  // All dependency fields refer to this same map, including collapsed rows.
+  // Share its value snapshot so editing one name doesn't serialize the whole WBS per row.
+  const dependencyMappingKey = useMemo(() => JSON.stringify(noToId), [noToId]);
   // 行ごとの担当者名表示（バー・基準行）で resources.find() を毎回線形探索しないよう、事前にMap化しておく。
   const resourceNameById = useMemo(() => new Map(resources.map(r => [r.id, r.name])), [resources]);
   const resourceById = useMemo(() => new Map(resources.map(r => [r.id, r])), [resources]);
@@ -334,8 +338,24 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     activeSelectionRef.current = { kind: "cell", taskId, column };
     setSelectedId(taskId);
   }
-  function cellInputProps(taskId, column) {
+  // The WBS is a div-based grid. Expose the current row and field to keyboard users
+  // without recalculating the column translations for every task.
+  const cellLabels = {
+    name: tr("wbs.columns.name"),
+    startDate: tr("taskDetail.startDate"),
+    duration: tr("taskDetail.duration"),
+    assignee: tr("taskDetail.assignee"),
+    sprint: tr("wbs.columns.sprint"),
+    progress: tr("wbs.row.progressTitle"),
+    predecessors: tr("wbs.row.predecessors"),
+    dueDate: tr("taskDetail.dueDate"),
+    milestoneMode: tr("wbs.row.milestoneMode"),
+    completed: tr("taskDetail.completed"),
+    averageProgress: tr("wbs.row.averageProgress"),
+  };
+  function cellInputProps(taskId, column, label = cellLabels[column]) {
     return {
+      "aria-label": `WBS ${idToNo[taskId]} ${label}`,
       "data-wbs-cell": cellKey(taskId, column),
       "data-wbs-task-id": taskId,
       "data-wbs-column": column,
@@ -423,12 +443,13 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     el.scrollIntoView && el.scrollIntoView({ block: "center", inline: "nearest" });
     onRevealTaskHandled && onRevealTaskHandled();
   }, [revealTaskRequest, flat]);
-  useEffect(() => {
-    if (selectedId && !tasks.some(task => task.id === selectedId)) {
+  // 折りたたんだ子孫を貼り付け・削除の対象に残さない。選択を解除してもコピー内容は保持する。
+  useLayoutEffect(() => {
+    if (selectedId && !flat.some(task => task.id === selectedId)) {
       activeSelectionRef.current = null;
       setSelectedId(null);
     }
-  }, [tasks, selectedId, setSelectedId]);
+  }, [flat, selectedId, setSelectedId]);
 
   // 右ペイン（ガントのスクロール外枠）の表示幅。日付軸を「画面の描画領域いっぱい」まで
   // 伸ばすために使う。ウィンドウリサイズ・ペイン境界ドラッグ・左ペイン幅変更など、
@@ -928,10 +949,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   function indentTask(explicitId) {
     const id = explicitId || selectedId;
     if (!id) return;
-    const idx = flat.findIndex(t => t.id === id);
-    if (idx <= 0) return;
-    const cur = flat[idx];
-    const prevSibling = [...flat.slice(0, idx)].reverse().find(t => t.level === cur.level);
+    const prevSibling = previousSibling(flat, id);
     if (!prevSibling) return;
     if (isRecurringTask(prevSibling)) { onNotify?.(tr("recurrence.cannotConvert")); return; }
     const newSiblings = tasks.filter(t => t.parentId === prevSibling.id);
@@ -1169,8 +1187,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
         <IconBtn icon={Zap} label={tr("gantt.toolbar.inazuma")} onClick={() => setShowInazuma(v => !v)} small active={showInazuma} />
         {showInazuma && (
           <div className="flex items-center gap-1" title={tr("gantt.toolbar.baseDate")}>
-            <input
-              type="date"
+            <ScheduleDateInput
               aria-label={tr("gantt.toolbar.baseDate")}
               value={baseDateISO}
               onChange={e => setBaseDateOverride(e.target.value || null)}
@@ -1284,6 +1301,8 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                   <span style={{ marginLeft: t.level * 12 }} className="flex items-center gap-1 truncate flex-1 min-w-0">
                     {t.hasChildren ? (
                       <button
+                        title={tr(collapsed.has(t.id) ? "wbs.row.expandGroup" : "wbs.row.collapseGroup", { number: t.wbsNo, name: t.name })}
+                        aria-expanded={!collapsed.has(t.id)}
                         onClick={(e) => { e.stopPropagation(); setCollapsed(prev => { const n = new Set(prev); n.has(t.id) ? n.delete(t.id) : n.add(t.id); return n; }); }}
                         className="text-slate-400 hover:text-slate-700"
                       >
@@ -1355,6 +1374,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     onClick={(e) => { e.stopPropagation(); setDetailId(t.id); }}
                     title={tr("wbs.row.openDetails")}
                     aria-label={tr("wbs.row.openDetails")}
+                    aria-description={`WBS ${t.wbsNo} ${t.name}`}
                     className="shrink-0 text-slate-300 hover:text-indigo-600"
                   >
                     <Info size={11} />
@@ -1363,13 +1383,13 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                 <div style={{ width: colWidths.start }} className="px-1">
                   {!isSummary && !t.hasChildren && (
                     t.milestone ? (
-                      <input type="date" value={t.milestoneMode === "fixed" ? (t.fixedDate || "") : (sched?.schedStart || "")}
+                      <ScheduleDateInput value={t.milestoneMode === "fixed" ? (t.fixedDate || "") : (sched?.schedStart || "")}
                         onChange={e => editTask(t.id, "startDate", { fixedDate: e.target.value, startDate: e.target.value })}
-                        ref={cellRefCallback(t.id, "startDate")} {...cellInputProps(t.id, "startDate")}
+                        ref={cellRefCallback(t.id, "startDate")} {...cellInputProps(t.id, "startDate", t.milestoneMode === "fixed" ? cellLabels.dueDate : cellLabels.startDate)}
                         onKeyDown={e => handleGridCellKeyDown(e, t.id, "startDate")}
                         className={"bg-transparent outline-hidden w-full rounded-sm font-mono text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300 " + (autoScheduleHighlightIds.has(t.id) ? "font-bold" : "")} />
                     ) : (
-                      <input type="date" value={t.startDate || ""} readOnly={isRecurringTask(t)} title={isRecurringTask(t) ? tr("recurrence.editOrigin") : undefined} onClick={() => { if (isRecurringTask(t)) setDetailId(t.id); }} onChange={e => editTask(t.id, "startDate", { startDate: e.target.value })}
+                      <ScheduleDateInput value={t.startDate || ""} readOnly={isRecurringTask(t)} title={isRecurringTask(t) ? tr("recurrence.editOrigin") : undefined} onClick={() => { if (isRecurringTask(t)) setDetailId(t.id); }} onChange={e => editTask(t.id, "startDate", { startDate: e.target.value })}
                         ref={cellRefCallback(t.id, "startDate")} {...cellInputProps(t.id, "startDate")}
                         onKeyDown={e => handleGridCellKeyDown(e, t.id, "startDate")}
                         className={"bg-transparent outline-hidden w-full rounded-sm font-mono text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300 " + (autoScheduleHighlightIds.has(t.id) ? "font-bold" : "")} />
@@ -1392,7 +1412,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     t.milestone ? (
                       <select value={t.milestoneMode || "flexible"} onChange={e => updateTask(t.id, { milestoneMode: e.target.value })}
                         title={tr("wbs.row.milestoneModeTitle")}
-                        ref={cellRefCallback(t.id, "assignee")} {...cellInputProps(t.id, "assignee")}
+                        ref={cellRefCallback(t.id, "assignee")} {...cellInputProps(t.id, "assignee", cellLabels.milestoneMode)}
                         onKeyDown={e => handleGridCellKeyDown(e, t.id, "assignee")}
                         className="bg-transparent outline-hidden w-full rounded-sm text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300">
                         <option value="flexible">{tr("wbs.milestoneMode.flexible")}</option>
@@ -1422,7 +1442,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     <div className="flex items-center gap-0.5">
                       <input type="text" readOnly value={sched?.recurrenceMetadata?.activeOccurrenceCount ? String(sched.progress) : "—"}
                         title={tr("recurrence.aggregateProgress") + ". " + tr("recurrence.aggregateNote")}
-                        ref={cellRefCallback(t.id, "progress")} {...cellInputProps(t.id, "progress")}
+                        ref={cellRefCallback(t.id, "progress")} {...cellInputProps(t.id, "progress", cellLabels.averageProgress)}
                         onClick={() => setDetailId(t.id)} onKeyDown={e => handleGridCellKeyDown(e, t.id, "progress")}
                         className="bg-transparent outline-hidden w-full rounded-sm font-mono text-[11px] text-slate-500 focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300" />
                       {!!sched?.recurrenceMetadata?.activeOccurrenceCount && <span className="text-[10px] text-slate-400 shrink-0">%</span>}
@@ -1431,7 +1451,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     t.milestone ? (
                       <MilestoneProgress progress={t.progress} title={tr("wbs.row.doneCheckTitle")}
                         onChange={e => updateTask(t.id, { progress: e.target.checked ? 100 : 0 })}
-                        ref={cellRefCallback(t.id, "progress")} {...cellInputProps(t.id, "progress")}
+                        ref={cellRefCallback(t.id, "progress")} {...cellInputProps(t.id, "progress", cellLabels.completed)}
                         onKeyDown={e => handleGridCellKeyDown(e, t.id, "progress")}
                         className="rounded-sm focus:ring-2 focus:ring-indigo-300" />
                     ) : (
@@ -1450,7 +1470,8 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                   )}
                 </div>
                 <div style={{ width: colWidths.deps }} className="px-1">
-                  <DepInput key={taskContextRevision} deps={t.predecessors} idToNo={idToNo} noToId={noToId} onChange={d => updateTask(t.id, { predecessors: d })}
+                  <DepInput key={taskContextRevision} deps={t.predecessors} idToNo={idToNo} noToId={noToId}
+                    mappingKey={dependencyMappingKey} onChange={d => updateTask(t.id, { predecessors: d })}
                     getPasteText={e => dependencyPasteText(e, t)}
                     inputRef={cellRefCallback(t.id, "predecessors")} inputProps={cellInputProps(t.id, "predecessors")}
                     onKeyDown={e => handleGridCellKeyDown(e, t.id, "predecessors")} />
@@ -1459,6 +1480,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                   <button
                     onClick={(e) => { e.stopPropagation(); deleteTask(t.id); }}
                     title={tr("common.delete")}
+                    aria-description={`WBS ${t.wbsNo} ${t.name}`}
                     className="text-slate-300 hover:text-red-500"
                   >
                     <Trash2 size={12} />
