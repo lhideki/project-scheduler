@@ -198,6 +198,7 @@ export default function App() {
   const [levelingOn, setLevelingOn] = useState(initialProject.levelingOn);
   const [loaded, setLoaded] = useState(false);
   const [incompleteRead, setIncompleteRead] = useState(false);
+  const [missingSavedFile, setMissingSavedFile] = useState(false);
   const [reloadBackup, setReloadBackup] = useState(null);
   const [toast, setToast] = useState(null);
   const toastId = useRef(0);
@@ -447,6 +448,7 @@ export default function App() {
           });
         }
       } else {
+        const hadSavedFile = projectStorage.takeSavedFileHint();
         const [projectRead, versionsRead] = await projectStorage.read();
         if (projectRead.status === "incomplete") {
           setIncompleteRead(true);
@@ -470,6 +472,9 @@ export default function App() {
         // keys during a pending reload. Do not repopulate them with the sample.
         deferSampleRef.current = (projectStorage.directFile || !!backup) && !retry &&
           projectRead.status === "missing" && versionsRead.status === "missing";
+        // A file: reload can temporarily hide BOTH keys. Show a choice
+        // before making the sample editable. Never hide a recoverable edit.
+        if (hadSavedFile && deferSampleRef.current && !backup) setMissingSavedFile(true);
         let restored = data;
         if (recovery) {
           // Only an explicit, confirmed retry can replace the original pair.
@@ -551,6 +556,15 @@ export default function App() {
     }
     autoSaverRef.current.update(saveSnapshot);
   }, [saveSnapshot, loaded, autoSaveDisabled, restoreBlocked, saveConflict]);
+
+  // A successful save has no pending retry. Warn only about a previously
+  // visible local plan disappearing, including on a second unsuccessful reload.
+  useLayoutEffect(() => {
+    if (!projectStorage.directFile || !loaded || autoSaveDisabled || saveConflict ||
+        (saveStatus !== "saved" && !missingSavedFile)) return;
+    window.addEventListener("pageswap", projectStorage.rememberSavedFile);
+    return () => window.removeEventListener("pageswap", projectStorage.rememberSavedFile);
+  }, [projectStorage, loaded, autoSaveDisabled, saveConflict, saveStatus, missingSavedFile]);
 
   // Begin a pending write while the page can still run. A host storage API may
   // be asynchronous, so keep the browser's leave warning until both keys succeed.
@@ -892,19 +906,25 @@ export default function App() {
 
   // Do not expose editable seed data while an asynchronous host is still restoring
   // the stored project: a late read must never overwrite edits or an import.
-  if (incompleteRead) return (
+  if (incompleteRead || missingSavedFile) return (
     <main className="min-h-screen flex items-center justify-center bg-slate-50 p-4 text-slate-800">
       <div className="max-w-md rounded-xl border border-amber-200 bg-white p-5 shadow-xs">
         <div role="alert">
           <h1 className="flex items-center gap-2 text-base font-semibold">
-            <AlertTriangle size={18} className="shrink-0 text-amber-600" />{t("save.incompleteTitle")}
+            <AlertTriangle size={18} className="shrink-0 text-amber-600" />{t(missingSavedFile ? "save.fileMissingTitle" : "save.incompleteTitle")}
           </h1>
-          <p className="mt-3 text-sm leading-relaxed">{t("save.incompleteRead")}</p>
+          <p className="mt-3 text-sm leading-relaxed">{t(missingSavedFile ? "save.fileMissingHelp" : "save.incompleteRead")}</p>
         </div>
         <button type="button" onClick={() => window.location.reload()}
           className="mt-4 flex items-center gap-2 rounded-md bg-indigo-600 px-3 py-2 text-sm text-white">
           <RefreshCw size={14} />{t("save.reload")}
         </button>
+        {missingSavedFile && (
+          <button type="button" onClick={() => setMissingSavedFile(false)}
+            className="mt-3 rounded-md border border-slate-300 px-3 py-2 text-sm">
+            {t("save.viewSample")}
+          </button>
+        )}
       </div>
     </main>
   );

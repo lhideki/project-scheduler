@@ -628,3 +628,70 @@ describe("native project storage across tabs", () => {
     expect(sessionAccess).not.toHaveBeenCalled();
   });
 });
+
+describe("a saved local HTML becomes unreadable on reload", () => {
+  const reload = { isTrusted: true, activation: { navigationType: "reload" } };
+  async function setup(protocol = "file:", host) {
+    const { createProjectStorage } = await withStorage(host);
+    const data = new Map();
+    const session = {
+      getItem: key => data.get(key) ?? null,
+      setItem: vi.fn((key, raw) => data.set(key, raw)),
+      removeItem: key => data.delete(key),
+    };
+    Object.assign(window, {
+      location: { protocol }, sessionStorage: session,
+      navigation: { currentEntry: { id: "entry" } },
+      performance: { getEntriesByType: () => [{ type: "reload" }] },
+    });
+    return { store: createProjectStorage(), session, data };
+  }
+
+  it("keeps only a one-use hint, independent of the edit retry", async () => {
+    const { store, data } = await setup();
+    data.set("pm_reload_pending_v1", "an independent retry");
+    store.rememberSavedFile(reload);
+    const hint = JSON.parse(data.get("pm_saved_file_reload_v1"));
+    expect(hint).toEqual({ entry: "entry", at: expect.any(Number) });
+    expect(store.takeSavedFileHint()).toBe(true);
+    expect(store.takeSavedFileHint()).toBe(false);
+    expect([...data]).toEqual([["pm_reload_pending_v1", "an independent retry"]]);
+  });
+
+  it.each([
+    ["https:", undefined, reload],
+    ["file:", {}, reload],
+    ["file:", undefined, { ...reload, isTrusted: false }],
+    ["file:", undefined, { isTrusted: true, activation: { navigationType: "push" } }],
+    ["file:", undefined, { isTrusted: true }],
+  ])("does not mark hosts, ordinary pages or unconfirmed departures (%s, %j, %j)", async (protocol, host, event) => {
+    const { store, session } = await setup(protocol, host);
+    store.rememberSavedFile(event);
+    expect(session.setItem).not.toHaveBeenCalled();
+  });
+
+  it.each(["old", "future", "other page", "history traversal", "broken"])("discards a %s hint", async reason => {
+    const { store, data } = await setup();
+    const key = "pm_saved_file_reload_v1";
+    store.rememberSavedFile(reload);
+    const hint = JSON.parse(data.get(key));
+    if (reason === "old") hint.at -= 31000;
+    if (reason === "future") hint.at += 5000;
+    if (reason === "other page") window.navigation.currentEntry.id = "different";
+    if (reason === "history traversal") window.performance.getEntriesByType = () => [{ type: "back_forward" }];
+    data.set(key, reason === "broken" ? "{" : JSON.stringify(hint));
+    expect(store.takeSavedFileHint()).toBe(false);
+    expect(data.has(key)).toBe(false);
+  });
+
+  it("also works without a hint when storage or navigation is unavailable", async () => {
+    const { store, session } = await setup();
+    delete window.navigation;
+    store.rememberSavedFile(reload);
+    expect(session.setItem).not.toHaveBeenCalled();
+    window.navigation = { currentEntry: { id: "entry" } };
+    Object.defineProperty(window, "sessionStorage", { get: () => { throw new Error("blocked"); } });
+    expect(() => store.rememberSavedFile(reload)).not.toThrow();
+    expect(store.takeSavedFileHint()).toBe(false);
+  });
+});
