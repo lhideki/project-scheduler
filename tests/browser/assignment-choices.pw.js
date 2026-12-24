@@ -89,3 +89,24 @@ test("assignee and sprint labels agree in details and workload, and react to ren
   await expect(cell(page, "a", "assignee")).toHaveValue("r2");
   await expect(cell(page, "a", "assignee").locator("option:checked")).toHaveText("Alex");
 });
+
+test("a deletion confirmation identifies the same-named choice before any links are removed", async ({ page }, testInfo) => {
+  await cell(page, "a", "assignee").selectOption("r2");
+  await cell(page, "b", "sprint").click();
+  await page.getByRole("checkbox", { name: /#2 · Release/ }).check();
+  await saved(page);
+  const read = () => page.evaluate(() => JSON.parse(localStorage.pm_project));
+  const before = await read();
+  for (const [tab, pattern] of [[/^Resources/, /#2 · Alex.*5 d\/wk/], [/^Sprints/, /#2 · Release.*2027-04-12/]]) {
+    await page.getByRole("button", { name: tab }).first().click();
+    const remove = button(page.getByRole("table"), "Delete").nth(1);
+    await expect(remove).toHaveAccessibleDescription(pattern);
+    await remove.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText(pattern);
+    await testInfo.attach("confirm-" + tab.source.slice(1) + ".png", { body: await page.screenshot(), contentType: "image/png" });
+    await button(dialog, "Cancel").click();
+    await saved(page);
+    expect(await read()).toEqual(before);
+  }
+});

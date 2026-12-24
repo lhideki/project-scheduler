@@ -97,7 +97,7 @@ Full exports include the retained versions. Different projects can reuse IDs, so
 
 ### Choosing between identical names
 
-If assignees or sprints have the same name, the WBS and task details show their row numbers in Resources or Sprints. Check the weekly and monthly limits or the sprint dates before choosing. Blank names and names that look like an empty or missing choice also get a number. The numbers can change when rows are removed. Saved names and IDs stay intact. Use IDs for plain-text pastes when names are ambiguous.
+If assignees or sprints have the same name, the WBS and task details show their row numbers in Resources or Sprints. Check the weekly and monthly limits or the sprint dates before choosing. The same details appear before you confirm deletion of a duplicate name. Blank names and names that look like an empty or missing choice also get a number. The numbers can change when rows are removed. Saved names and IDs stay intact. Use IDs for plain-text pastes when names are ambiguous.
 
 ### Sprint definition
 

@@ -26,7 +26,9 @@ export function ResourceView({ resources, setResources, removeResource, tasks, s
   function update(id, patch) { setResources(prev => prev.map(r => (r.id === id ? { ...r, ...patch } : r))); }
   function add() { const id = uid("res"); setResources(prev => [...prev, { id, name: t("resources.newName"), weeklyCapacity: 5, monthlyCapacity: 20 }]); setSelRes(id); }
   function remove(id) {
-    requestConfirm(t("resources.confirmDelete"), () => removeResource(id), t("common.deleteConfirm"));
+    const choice = assigneeOptions.get(id);
+    const prompt = t("resources.confirmDelete");
+    requestConfirm(choice.detail ? prompt + "\n\n" + choice.label : prompt, () => removeResource(id), t("common.deleteConfirm"));
   }
 
   const weeklyData = useMemo(() => {
@@ -82,7 +84,7 @@ export function ResourceView({ resources, setResources, removeResource, tasks, s
                   </td>
                   <td className="px-3 py-1.5"><input aria-labelledby={id + "-weekly"} type="number" min={0} max={7} step="any" value={r.weeklyCapacity} onChange={e => update(r.id, { weeklyCapacity: parseFloat(e.target.value || "0") })} className="bg-transparent outline-hidden w-20 font-mono focus:ring-1 focus:ring-indigo-400" /></td>
                   <td className="px-3 py-1.5"><input aria-labelledby={id + "-monthly"} type="number" min={0} step="any" value={r.monthlyCapacity} onChange={e => update(r.id, { monthlyCapacity: parseFloat(e.target.value || "0") })} className="bg-transparent outline-hidden w-20 font-mono focus:ring-1 focus:ring-indigo-400" /></td>
-                  <td className="px-1"><button onClick={() => remove(r.id)} title={t("common.delete")} aria-label={t("common.delete")} className="text-slate-300 hover:text-red-500"><Trash2 size={13} /></button></td>
+                  <td className="px-1"><button onClick={() => remove(r.id)} title={t("common.delete")} aria-label={t("common.delete")} aria-description={assigneeOptions.get(r.id).label} className="text-slate-300 hover:text-red-500"><Trash2 size={13} /></button></td>
                 </tr>
               ))}
             </tbody>
