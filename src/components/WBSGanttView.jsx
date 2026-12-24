@@ -580,12 +580,14 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
       const reference = taskCellReference(task, selection.column);
       return { kind: "cell", column: selection.column, text, ...(reference ? { copyId: uid("cell"), reference } : {}) };
     }
-    return {
-      kind: "row",
-      text: taskRowText(task, context),
-      task: taskRowSnapshot(task, context),
-      hasChildren: context.hasChildren,
-    };
+    const row = { task: taskRowSnapshot(task, context), hasChildren: context.hasChildren };
+    const payload = { kind: "row", text: taskRowText(task, context) };
+    // A display number or a name may refer to a different task, resource or
+    // sprint after editing. Keep the original IDs in this plan, like a cell copy.
+    if (row.task.predecessors.length || row.task.assigneeId || row.task.sprintIds?.length) {
+      return { ...payload, copyId: uid("row"), reference: row };
+    }
+    return { ...payload, ...row };
   }
   function hasSelectedInputText(target) {
     return target?.tagName === "INPUT" && typeof target.selectionStart === "number" &&
@@ -610,11 +612,12 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     const payload = makeClipboardPayload(currentClipboardSelection());
     if (!payload || !e.clipboardData) return;
     e.preventDefault();
-    setClipboard(payload);
-    notifyCopied(payload, writeClipboardData(e.clipboardData, payload));
+    const typed = writeClipboardData(e.clipboardData, payload);
+    setClipboard({ ...payload, textOnly: !typed });
+    notifyCopied(payload, typed);
   }
   // ClipboardItem の web custom format は貼り付けイベントの独自形式と互換でない。
-  // 参照セルだけ、ボタン操作中の copy イベントに Ctrl+C と同じ形式を書き込む。
+  // 参照を含むセルと行は、ボタン操作中の copy イベントに Ctrl+C と同じ形式を書き込む。
   function copyReference(payload) {
     let typed = false;
     function onCopy(event) {
@@ -638,19 +641,26 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     // getData returns "" for both missing text (e.g. a screenshot) and an explicitly empty cell.
     if (!Array.from(e.clipboardData?.types || []).includes("text/plain")) return null;
     const text = e.clipboardData.getData("text/plain");
-    if (clipboard?.text === text && !clipboard.reference) return clipboard;
+    // Keep the existing same-text fallback for row copies only when the
+    // browser could not store the identifier in the first place.
+    if (clipboard?.text === text && (!clipboard.reference || (clipboard.kind === "row" && clipboard.textOnly))) return clipboard;
     return { kind: "text", text };
   }
   function resolveReference(payload, target) {
     const copied = clipboard;
-    const patch = copied?.reference && copied.copyId === payload.copyId && copied.column === payload.column
+    const patch = copied?.kind === "cell" && copied.reference && copied.copyId === payload.copyId && copied.column === payload.column
       ? copiedReferencePatch(target, copied.reference, clipboardContextFor(target.id))
       : null;
     if (!patch) onNotify?.(tr("wbs.toast.referenceUnavailable"));
     return patch;
   }
   function resolveCopiedRow(payload, target, context) {
-    const patch = copiedTaskRowPatch(payload.task, target, context.hasChildren, payload.hasChildren);
+    // A replacement or restore clears the local copy. Never bind its IDs to
+    // an unrelated plan, even if that plan happens to use the same IDs.
+    const source = payload.copyId
+      ? (clipboard?.kind === "row" && clipboard.copyId === payload.copyId ? clipboard.reference : null)
+      : payload;
+    const patch = source && copiedTaskRowPatch(source.task, target, context.hasChildren, source.hasChildren);
     if (patch && copiedReferencesAvailable(target, patch, context)) return patch;
     onNotify?.(tr("wbs.toast.referenceUnavailable"));
     return null;
@@ -753,9 +763,9 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   async function copySelection() {
     const payload = makeClipboardPayload(currentClipboardSelection());
     if (!payload) return;
-    setClipboard(payload);
+    const typed = payload.reference && copyReference(payload);
+    setClipboard({ ...payload, textOnly: !typed });
     try {
-      const typed = payload.reference && copyReference(payload);
       if (!typed) await copyTextToClipboard(payload.text);
       notifyCopied(payload, typed);
     } catch (err) {
