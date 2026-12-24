@@ -240,11 +240,11 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
   return (
     <div ref={containerRef} className="h-full overflow-auto bg-slate-50 relative">
       <div className="sticky top-0 left-0 z-10 bg-white border-b border-slate-200 px-3 py-2 text-xs text-slate-500 flex">
-        <div className="flex min-w-0 items-start gap-2.5 ml-auto">
-          <div className="shrink-0"><IconBtn icon={LayoutGrid} label={tr("network.tidy")} onClick={tidyLayout} small /></div>
+        <div className="flex min-w-0 items-center gap-2.5 ml-auto [&>button]:min-w-max">
+          <IconBtn icon={LayoutGrid} label={tr("network.tidy")} onClick={tidyLayout} small />
           {rootGroups.length > 1 && (
             <div role="region" aria-label={tr("network.legend")} tabIndex={0}
-              className="min-w-0 flex flex-wrap items-center gap-2.5 max-h-[min(5rem,20vh)] overflow-auto overscroll-contain py-1 focus-visible:outline-2 focus-visible:outline-indigo-600">
+              className="min-w-0 flex flex-wrap items-center gap-2.5 max-h-[min(5rem,20vh)] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-indigo-600">
               {rootGroups.map(g => (
                 <span key={g.id} className="max-w-full flex items-center gap-1 text-[11px] wrap-anywhere">
                   <span style={{ width: 8, height: 8, borderRadius: 2, background: outlineColor[g.id] }} className="shrink-0" />
