@@ -83,6 +83,18 @@ export function buildFlatList(tasks, collapsed) {
   return flat;
 }
 
+/** インデント先は、同じ親の直前の行。手前の兄弟の子孫は読み飛ばし、親の行で止まる。 */
+export function previousSibling(flat, id) {
+  const index = flat.findIndex(t => t.id === id);
+  if (index <= 0) return null;
+  const level = flat[index].level;
+  for (let i = index - 1; i >= 0; i--) {
+    if (flat[i].level < level) break;
+    if (flat[i].level === level) return flat[i];
+  }
+  return null;
+}
+
 export function allDescendantIds(tasks, rootId) {
   const out = [];
   const stack = [rootId];

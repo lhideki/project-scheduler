@@ -1,9 +1,11 @@
 import React, { useEffect } from "react";
+import { ScheduleDateInput } from "./ScheduleDateInput.jsx";
 import { X, Diamond } from "lucide-react";
 import { formatDepLabel, dependencyKey } from "../lib/deps.js";
 import { effortHundredths } from "../lib/effortPrecision.js";
 import { IconBtn } from "./IconBtn.jsx";
 import { useI18n } from "./I18nProvider.jsx";
+import { MilestoneProgress } from "./MilestoneProgress.jsx";
 import { RecurrenceEditor } from "./RecurrenceEditor.jsx";
 import { isRecurringTask, generateOccurrences, MAX_RECURRENCE_SPAN_DAYS } from "../lib/recurrence.js";
 import { DepInput } from "./DepInput.jsx";
@@ -94,7 +96,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] text-slate-500 mb-1">{t("taskDetail.dueDate")}</label>
-                <input type="date" value={task.milestoneMode === "fixed" ? (task.fixedDate || "") : (sched?.schedStart || "")}
+                <ScheduleDateInput value={task.milestoneMode === "fixed" ? (task.fixedDate || "") : (sched?.schedStart || "")}
                   onChange={e => onEdit("startDate", { fixedDate: e.target.value, startDate: e.target.value })}
                   className={"w-full border border-slate-200 rounded-md px-2.5 py-1.5 text-sm font-mono outline-hidden focus:border-indigo-400 " + (autoScheduleHighlightIds.has(task.id) ? "font-bold" : "")} />
               </div>
@@ -113,7 +115,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] text-slate-500 mb-1">{t("taskDetail.startDate")}</label>
-                <input type="date" value={task.startDate || ""} readOnly={recurring} title={recurring ? t("recurrence.editOrigin") : undefined} onChange={e => onEdit("startDate", { startDate: e.target.value })}
+                <ScheduleDateInput value={task.startDate || ""} readOnly={recurring} title={recurring ? t("recurrence.editOrigin") : undefined} onChange={e => onEdit("startDate", { startDate: e.target.value })}
                   className={"w-full border border-slate-200 rounded-md px-2.5 py-1.5 text-sm font-mono outline-hidden focus:border-indigo-400 " + (autoScheduleHighlightIds.has(task.id) ? "font-bold" : "")} />
               </div>
               <div>
@@ -179,7 +181,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
               <div className="w-full border border-slate-100 bg-slate-50 rounded-md px-2.5 py-1.5 text-sm font-mono text-slate-500">{sched?.progress ?? 0}%</div>
             ) : task.milestone ? (
               <label className="flex items-center gap-2 text-sm text-slate-600">
-                <input type="checkbox" checked={(task.progress || 0) >= 100}
+                <MilestoneProgress progress={progress}
                   onChange={e => onUpdate({ progress: e.target.checked ? 100 : 0 })} />
                 {t("taskDetail.completed")}
               </label>
