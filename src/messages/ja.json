@@ -390,6 +390,17 @@
       "note": "日本の祝日（振替休日・国民の休日を含む）は自動で非稼働日として扱われます。 ここに無い休日（会社独自の休日など）や、土日・祝日に稼働する日だけを上の表で追加してください。"
     }
   },
+  "assignment": {
+    "unnamed": "（名前なし）",
+    "numbered": "#{n} · {name}",
+    "option": "{name}（{detail}）",
+    "week": "週{n}日",
+    "month": "月{n}日",
+    "noWeek": "週上限なし",
+    "noMonth": "月上限なし",
+    "capacity": "{week}・{month}",
+    "period": "{start} 〜 {end}"
+  },
   "sprints": {
     "title": "スプリント一覧",
     "add": "スプリントを追加",

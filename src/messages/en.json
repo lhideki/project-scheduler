@@ -390,6 +390,17 @@
       "note": "Japanese public holidays (including substitute and citizens' holidays) are treated as non-working days automatically. Add only other holidays (such as company holidays) and working days on weekends or public holidays in the table above."
     }
   },
+  "assignment": {
+    "unnamed": "(unnamed)",
+    "numbered": "#{n} · {name}",
+    "option": "{name} ({detail})",
+    "week": "{n} d/wk",
+    "month": "{n} d/mo",
+    "noWeek": "no weekly limit",
+    "noMonth": "no monthly limit",
+    "capacity": "{week}, {month}",
+    "period": "{start} – {end}"
+  },
   "sprints": {
     "title": "Sprints",
     "add": "Add sprint",

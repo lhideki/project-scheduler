@@ -4729,6 +4729,17 @@ var ja_default = {
       note: "\u65E5\u672C\u306E\u795D\u65E5\uFF08\u632F\u66FF\u4F11\u65E5\u30FB\u56FD\u6C11\u306E\u4F11\u65E5\u3092\u542B\u3080\uFF09\u306F\u81EA\u52D5\u3067\u975E\u7A3C\u50CD\u65E5\u3068\u3057\u3066\u6271\u308F\u308C\u307E\u3059\u3002 \u3053\u3053\u306B\u7121\u3044\u4F11\u65E5\uFF08\u4F1A\u793E\u72EC\u81EA\u306E\u4F11\u65E5\u306A\u3069\uFF09\u3084\u3001\u571F\u65E5\u30FB\u795D\u65E5\u306B\u7A3C\u50CD\u3059\u308B\u65E5\u3060\u3051\u3092\u4E0A\u306E\u8868\u3067\u8FFD\u52A0\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
     }
   },
+  assignment: {
+    unnamed: "\uFF08\u540D\u524D\u306A\u3057\uFF09",
+    numbered: "#{n} \xB7 {name}",
+    option: "{name}\uFF08{detail}\uFF09",
+    week: "\u9031{n}\u65E5",
+    month: "\u6708{n}\u65E5",
+    noWeek: "\u9031\u4E0A\u9650\u306A\u3057",
+    noMonth: "\u6708\u4E0A\u9650\u306A\u3057",
+    capacity: "{week}\u30FB{month}",
+    period: "{start} \u301C {end}"
+  },
   sprints: {
     title: "\u30B9\u30D7\u30EA\u30F3\u30C8\u4E00\u89A7",
     add: "\u30B9\u30D7\u30EA\u30F3\u30C8\u3092\u8FFD\u52A0",
@@ -5392,6 +5403,17 @@ var en_default = {
       empty: "No upcoming calculated public holidays.",
       note: "Japanese public holidays (including substitute and citizens' holidays) are treated as non-working days automatically. Add only other holidays (such as company holidays) and working days on weekends or public holidays in the table above."
     }
+  },
+  assignment: {
+    unnamed: "(unnamed)",
+    numbered: "#{n} \xB7 {name}",
+    option: "{name} ({detail})",
+    week: "{n} d/wk",
+    month: "{n} d/mo",
+    noWeek: "no weekly limit",
+    noMonth: "no monthly limit",
+    capacity: "{week}, {month}",
+    period: "{start} \u2013 {end}"
   },
   sprints: {
     title: "Sprints",

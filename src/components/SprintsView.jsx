@@ -4,6 +4,7 @@ import { Plus, Trash2, AlertTriangle } from "lucide-react";
 import { uid } from "../lib/taskTree.js";
 import { toISO, parseISO, cal_addDaysISO } from "../lib/calendar.js";
 import { computeOverlappingSprintIds, sprintColorForId } from "../lib/sprints.js";
+import { sprintChoices } from "../lib/assignmentChoices.js";
 import { makeDateScale } from "../dom/pointerDrag.js";
 import { IconBtn } from "./IconBtn.jsx";
 import { ScrollableTable } from "./ScrollableTable.jsx";
@@ -14,6 +15,7 @@ import { useI18n } from "./I18nProvider.jsx";
    ========================================================================================= */
 export function SprintsView({ sprints, setSprints, removeSprint, tasks, requestConfirm }) {
   const { t, fmtMonthDay } = useI18n();
+  const sprintOptions = useMemo(() => sprintChoices(sprints, t), [sprints, t]);
   function update(id, patch) { setSprints(prev => prev.map(s => (s.id === id ? { ...s, ...patch } : s))); }
   function add() {
     const id = uid("sprint");
@@ -24,7 +26,9 @@ export function SprintsView({ sprints, setSprints, removeSprint, tasks, requestC
     ]);
   }
   function remove(id) {
-    requestConfirm(t("sprints.confirmDelete"), () => removeSprint(id), t("common.deleteConfirm"));
+    const choice = sprintOptions.get(id);
+    const prompt = t("sprints.confirmDelete");
+    requestConfirm(choice.detail ? prompt + "\n\n" + choice.label : prompt, () => removeSprint(id), t("common.deleteConfirm"));
   }
 
   const taskCountOf = useMemo(() => {
@@ -110,7 +114,7 @@ export function SprintsView({ sprints, setSprints, removeSprint, tasks, requestC
                       </div>
                     </td>
                     <td className="px-3 py-1.5 font-mono text-slate-500">{t("sprints.taskCount", { count: taskCountOf.get(sp.id) || 0 })}</td>
-                    <td className="px-1"><button onClick={() => remove(sp.id)} title={t("common.delete")} aria-label={t("common.delete")} className="text-slate-300 hover:text-red-500 max-lg:p-2"><Trash2 size={13} /></button></td>
+                    <td className="px-1"><button onClick={() => remove(sp.id)} title={t("common.delete")} aria-label={t("common.delete")} aria-description={sprintOptions.get(sp.id).label} className="text-slate-300 hover:text-red-500 max-lg:p-2"><Trash2 size={13} /></button></td>
                   </tr>
                 );
               })}
@@ -134,9 +138,9 @@ export function SprintsView({ sprints, setSprints, removeSprint, tasks, requestC
               const x = xOf(sp.startDate), w = Math.max(2, xOf(sp.endDate) + dayWidth - x);
               return (
                 <div key={sp.id} className="flex items-center" style={{ height: 26 }}>
-                  <div style={{ width: 100, color: c.text }} className="text-[11px] shrink-0 truncate font-medium">{sp.name}</div>
+                  <div style={{ width: 100, color: c.text }} className="text-[11px] shrink-0 truncate font-medium">{sprintOptions.get(sp.id).short}</div>
                   <div style={{ position: "relative", width: timelineWidth, height: 18, background: "#F8FAFC", borderRadius: 4, flexShrink: 0 }}>
-                    <div title={sp.theme || sp.name} style={{ position: "absolute", left: x, width: w, top: 0, height: 18, background: c.band, border: `1px solid ${c.tagBorder}`, borderRadius: 4 }} />
+                    <div title={sp.theme || sprintOptions.get(sp.id).label} style={{ position: "absolute", left: x, width: w, top: 0, height: 18, background: c.band, border: `1px solid ${c.tagBorder}`, borderRadius: 4 }} />
                   </div>
                 </div>
               );
