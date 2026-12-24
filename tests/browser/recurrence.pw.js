@@ -104,7 +104,8 @@ test("oversized internal row paste into a recurring name cell is consumed withou
       row: clipboardData.getData("application/x-project-scheduler-wbs"),
     };
   });
-  expect(JSON.parse(copied.row).task.duration).toBe(3661);
+  expect(copied.text.split("\t")[2]).toBe("3661");
+  expect(JSON.parse(copied.row)).toEqual({ kind: "row", text: copied.text, copyId: expect.any(String) });
   const name = cell(page, "series", "name");
   await name.click();
   const prevented = await name.evaluate((element, copied) => {

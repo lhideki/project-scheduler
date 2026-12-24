@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  migrateSprintIds, isGroupId, buildFlatList, allDescendantIds, ancestorChain, effectivePredecessors,
+  migrateSprintIds, isGroupId, buildFlatList, previousSibling, allDescendantIds, ancestorChain, effectivePredecessors,
 } from "./taskTree.js";
 
 function makeTasks() {
@@ -27,6 +27,25 @@ describe("isGroupId", () => {
     expect(isGroupId(tasks, "t2")).toBe(true); // t2aの親でもある
     expect(isGroupId(tasks, "t1")).toBe(false);
     expect(isGroupId(tasks, "t2a")).toBe(false);
+  });
+});
+
+describe("previousSibling", () => {
+  it("先頭の子は、別グループに同じ深さの行があっても移動できない", () => {
+    const flat = buildFlatList(makeTasks(), new Set());
+    expect(previousSibling(flat, "t3")).toBeNull();
+    expect(previousSibling(flat, "g1")).toBeNull();
+    expect(previousSibling(flat, "missing")).toBeNull();
+    expect(previousSibling(flat, "t2")?.id).toBe("t1");
+  });
+
+  it("展開状態やルートのparentIdの省略にかかわらず、直前の兄弟を選ぶ", () => {
+    const tasks = makeTasks();
+    delete tasks[0].parentId;
+    for (const collapsed of [new Set(), new Set(["g1"])]) {
+      const flat = buildFlatList(tasks, collapsed);
+      expect(previousSibling(flat, "g2")?.id).toBe("g1");
+    }
   });
 });
 
