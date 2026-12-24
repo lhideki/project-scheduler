@@ -83,6 +83,7 @@
     "versionRestoreUnsupported": "このバージョンは復元に対応していません（古い形式で保存されています）",
     "versionRestored": "バージョン「{name}」の状態に戻しました",
     "exportedJson": "プロジェクトをJSONファイルに書き出しました",
+    "exportedCompatibleJson": "履歴{total}件のうち{kept}件を含む別のJSONを書き出しました",
     "exportedSharedHtml": "共有用HTMLを書き出しました（このファイルを開くと書き出し時点のスケジュールが表示されます）",
     "exportSharedHtmlFailed": "共有用HTMLの書き出しに失敗しました",
     "mermaidCopied": "Mermaid記法のガントチャートをクリップボードにコピーしました",
@@ -477,6 +478,8 @@
     "html": "共有用HTMLを作成できません",
     "repair": "以下の項目を修正し、再度書き出してください。編集中の計画と履歴は画面に残っています。",
     "history": "保存したバージョンに修正が必要な項目があります。画面の履歴をすべて残したまま、現在の計画だけを別ファイルに書き出せます。",
+    "compatibleSummary": "現在の計画と読み込める{kept}件の履歴を別のJSONに書き出せます。以下の{skipped}件は含まれません。全履歴を残すために元の退避用JSONも保管してください。",
+    "jsonCompatible": "読み込める履歴付きのJSONを別に書き出す",
     "jsonCurrent": "履歴なしでJSONを書き出す",
     "htmlCurrent": "履歴なしでHTMLを書き出す"
   },

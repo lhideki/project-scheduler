@@ -4425,6 +4425,7 @@ var ja_default = {
     versionRestoreUnsupported: "\u3053\u306E\u30D0\u30FC\u30B8\u30E7\u30F3\u306F\u5FA9\u5143\u306B\u5BFE\u5FDC\u3057\u3066\u3044\u307E\u305B\u3093\uFF08\u53E4\u3044\u5F62\u5F0F\u3067\u4FDD\u5B58\u3055\u308C\u3066\u3044\u307E\u3059\uFF09",
     versionRestored: "\u30D0\u30FC\u30B8\u30E7\u30F3\u300C{name}\u300D\u306E\u72B6\u614B\u306B\u623B\u3057\u307E\u3057\u305F",
     exportedJson: "\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u3092JSON\u30D5\u30A1\u30A4\u30EB\u306B\u66F8\u304D\u51FA\u3057\u307E\u3057\u305F",
+    exportedCompatibleJson: "\u5C65\u6B74{total}\u4EF6\u306E\u3046\u3061{kept}\u4EF6\u3092\u542B\u3080\u5225\u306EJSON\u3092\u66F8\u304D\u51FA\u3057\u307E\u3057\u305F",
     exportedSharedHtml: "\u5171\u6709\u7528HTML\u3092\u66F8\u304D\u51FA\u3057\u307E\u3057\u305F\uFF08\u3053\u306E\u30D5\u30A1\u30A4\u30EB\u3092\u958B\u304F\u3068\u66F8\u304D\u51FA\u3057\u6642\u70B9\u306E\u30B9\u30B1\u30B8\u30E5\u30FC\u30EB\u304C\u8868\u793A\u3055\u308C\u307E\u3059\uFF09",
     exportSharedHtmlFailed: "\u5171\u6709\u7528HTML\u306E\u66F8\u304D\u51FA\u3057\u306B\u5931\u6557\u3057\u307E\u3057\u305F",
     mermaidCopied: "Mermaid\u8A18\u6CD5\u306E\u30AC\u30F3\u30C8\u30C1\u30E3\u30FC\u30C8\u3092\u30AF\u30EA\u30C3\u30D7\u30DC\u30FC\u30C9\u306B\u30B3\u30D4\u30FC\u3057\u307E\u3057\u305F",
@@ -4819,6 +4820,8 @@ var ja_default = {
     html: "\u5171\u6709\u7528HTML\u3092\u4F5C\u6210\u3067\u304D\u307E\u305B\u3093",
     repair: "\u4EE5\u4E0B\u306E\u9805\u76EE\u3092\u4FEE\u6B63\u3057\u3001\u518D\u5EA6\u66F8\u304D\u51FA\u3057\u3066\u304F\u3060\u3055\u3044\u3002\u7DE8\u96C6\u4E2D\u306E\u8A08\u753B\u3068\u5C65\u6B74\u306F\u753B\u9762\u306B\u6B8B\u3063\u3066\u3044\u307E\u3059\u3002",
     history: "\u4FDD\u5B58\u3057\u305F\u30D0\u30FC\u30B8\u30E7\u30F3\u306B\u4FEE\u6B63\u304C\u5FC5\u8981\u306A\u9805\u76EE\u304C\u3042\u308A\u307E\u3059\u3002\u753B\u9762\u306E\u5C65\u6B74\u3092\u3059\u3079\u3066\u6B8B\u3057\u305F\u307E\u307E\u3001\u73FE\u5728\u306E\u8A08\u753B\u3060\u3051\u3092\u5225\u30D5\u30A1\u30A4\u30EB\u306B\u66F8\u304D\u51FA\u305B\u307E\u3059\u3002",
+    compatibleSummary: "\u73FE\u5728\u306E\u8A08\u753B\u3068\u8AAD\u307F\u8FBC\u3081\u308B{kept}\u4EF6\u306E\u5C65\u6B74\u3092\u5225\u306EJSON\u306B\u66F8\u304D\u51FA\u305B\u307E\u3059\u3002\u4EE5\u4E0B\u306E{skipped}\u4EF6\u306F\u542B\u307E\u308C\u307E\u305B\u3093\u3002\u5168\u5C65\u6B74\u3092\u6B8B\u3059\u305F\u3081\u306B\u5143\u306E\u9000\u907F\u7528JSON\u3082\u4FDD\u7BA1\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+    jsonCompatible: "\u8AAD\u307F\u8FBC\u3081\u308B\u5C65\u6B74\u4ED8\u304D\u306EJSON\u3092\u5225\u306B\u66F8\u304D\u51FA\u3059",
     jsonCurrent: "\u5C65\u6B74\u306A\u3057\u3067JSON\u3092\u66F8\u304D\u51FA\u3059",
     htmlCurrent: "\u5C65\u6B74\u306A\u3057\u3067HTML\u3092\u66F8\u304D\u51FA\u3059"
   },
@@ -5067,6 +5070,7 @@ var en_default = {
     versionRestoreUnsupported: "This version cannot be restored (it was saved in an old format)",
     versionRestored: 'Restored version "{name}"',
     exportedJson: "Exported the project to a JSON file",
+    exportedCompatibleJson: "Exported a separate JSON with {kept} of {total} versions",
     exportedSharedHtml: "Exported a shareable HTML file (opening it shows the schedule as of the export)",
     exportSharedHtmlFailed: "Failed to export the shareable HTML",
     mermaidCopied: "Copied the Gantt chart in Mermaid syntax to the clipboard",
@@ -5461,6 +5465,8 @@ var en_default = {
     html: "Could not create a shareable HTML file",
     repair: "Correct the fields below and export again. Your edits and version history are still on this screen.",
     history: "The current plan is valid, but a saved version needs corrections. You can export a separate copy of the current plan. All versions will stay on this screen.",
+    compatibleSummary: "A separate JSON can include the current plan and {kept, plural, one {# importable version} other {# versions that can be imported}}. It leaves out {skipped, plural, one {this version} other {these # versions}}. Keep the full backup for the omitted history.",
+    jsonCompatible: "Export JSON with importable versions",
     jsonCurrent: "Export JSON without version history",
     htmlCurrent: "Export HTML without version history"
   },

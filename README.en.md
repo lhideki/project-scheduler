@@ -140,6 +140,8 @@ Standard JSON and shareable HTML exports include saved versions. A version kept 
 
 When you have saved versions, choose **JSON without history** or **HTML without history** to share just the current plan. The new file has `-current` before the date. Your saved versions stay in the browser. Check the current notes and assignee names before sharing, as these remain in the file.
 
+If a saved version contains an unfinished edit such as a blank calendar date, keep the full JSON backup. When the current plan and some of the versions can be imported, the warning lists the versions that would be left out of a separate copy. Choose **Export JSON with importable versions** to download that copy with `-compatible` before the date. It can include older project data and comparison-only versions. The original backup and the history in your browser stay intact.
+
 ## Share a snapshot as HTML
 
 Select `Export shareable HTML` from the `Export` menu to download a self-contained HTML file with the current plan embedded. Anyone can open it in a browser without the JSON file. It shows the plan as it was when you exported it.

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normalizeImportedProject, normalizeProjectVersions, prepareProjectImport, buildProjectExport, getExportProblem } from "./exportUtils.js";
+import { normalizeImportedProject, normalizeProjectVersions, prepareProjectImport, buildProjectExport, getExportProblem, buildCompatibleHistoryCopy } from "./exportUtils.js";
 import { analyzeIntegrity, checkFieldShapes, validateProjectData, isBlockingProjectIssue } from "./projectValidation.js";
 import { createAppTranslator, formatProjectIssue } from "./i18n.js";
 import { seedData } from "./seedData.js";
@@ -414,5 +414,45 @@ describe("occurrence progress and skip validation", () => {
       expect(validateProjectData(data)).toEqual([]);
       expect(normalizeImportedProject(data).tasks).toEqual(data.tasks);
     }
+  });
+});
+
+describe("a separate JSON copy with importable version history", () => {
+  const compatible = snapshot({ id: "saved", name: "Valid", rawLevelingOn: false, rawCalendarExceptions: [],
+    rawTasks: [task({ assigneeId: "gone", extra: { original: true } })] });
+  const comparison = version({ id: "legacy", hasFullSnapshot: false, extension: "retain" });
+  const unfinished = snapshot({ id: "editing", name: "Editing", rawCalendarExceptions: [{ type: "holiday", date: "" }] });
+
+  it("omits editing snapshots as a whole without altering the original or losing comparison-only versions and warnings", () => {
+    const data = project({ versions: [
+      compatible, unfinished, comparison,
+      snapshot({ id: "rev", name: "Editing", rawSprints: [sprint({ endDate: "2026-09-30" })] }),
+      snapshot({ id: "neg", name: "", rawResources: [resource({ weeklyCapacity: -1 })] }),
+    ] });
+    const original = JSON.stringify(data);
+    const copy = buildCompatibleHistoryCopy(data);
+    expect(copy.excluded).toEqual([{ index: 1, name: "Editing" }, { index: 3, name: "Editing" }, { index: 4, name: "" }]);
+    expect(copy.data).toEqual({ ...data, versions: [compatible, comparison] });
+    const prepared = prepareProjectImport(copy.data);
+    expect(prepared.data.versions).toEqual([compatible, comparison]);
+    expect(prepared.issues.map(i => i.code)).toContain("assignee-missing");
+    expect(JSON.stringify(data)).toBe(original);
+  });
+
+  it("does not propose partial history for valid, empty or entirely unfinished collections", () => {
+    for (const versions of [[], [compatible, comparison], [unfinished], [unfinished, { ...unfinished, id: "other" }]]) {
+      expect(buildCompatibleHistoryCopy(project({ versions }))).toBeNull();
+    }
+  });
+
+  it("requires a valid current plan and refuses ambiguous IDs or corruption outside supported local edits", () => {
+    const versions = [compatible, unfinished];
+    for (const patch of [
+      { versions, calendarExceptions: [{ type: "holiday", date: "" }] },
+      { versions, tasks: [task({ parentId: "unknown" })] },
+      { versions: [compatible, { ...unfinished, id: compatible.id }] },
+      { versions: [comparison, unfinished, null] },
+      { versions: [comparison, { ...unfinished, rawTasks: [task({ duration: -1 })] }] },
+    ]) expect(buildCompatibleHistoryCopy(project(patch))).toBeNull();
   });
 });
