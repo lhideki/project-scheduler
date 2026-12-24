@@ -45,3 +45,29 @@ for (const width of [390, 1040]) {
     expect(await page.evaluate(() => JSON.parse(localStorage.pm_project))).toEqual(original);
   });
 }
+
+test("only a legend that actually scrolls adds a keyboard stop, including after resize", async ({ page }) => {
+  await page.addInitScript(() => {
+    const tasks = Array.from({ length: 14 }, (_, order) => ({
+      id: "t" + order, name: "Workstream " + order, order, parentId: null, duration: 1, startDate: "2027-04-01",
+    }));
+    localStorage.pm_project = JSON.stringify({ tasks, resources: [], sprints: [], levelingOn: false });
+    localStorage.pm_versions = "[]";
+  });
+  await page.goto("/project_scheduler.html");
+  await page.getByRole("button", { name: "Network", exact: true }).click();
+  const tidy = page.getByRole("button", { name: "Auto layout", exact: true });
+  const legend = page.getByRole("region", { name: "Network legend", exact: true });
+  await expect(legend).toBeVisible();
+  await expect(legend).not.toHaveAttribute("tabindex", "0");
+  await page.setViewportSize({ width: 390, height: 770 });
+  await expect(legend).toHaveAttribute("tabindex", "0");
+  await tidy.focus();
+  await tidy.press("Tab");
+  await expect(legend).toBeFocused();
+  await legend.press("End");
+  await expect(legend.getByText("Workstream 13")).toBeInViewport();
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await expect(legend).not.toHaveAttribute("tabindex", "0");
+  await expect(legend.getByText("Workstream 0")).toBeInViewport();
+});
