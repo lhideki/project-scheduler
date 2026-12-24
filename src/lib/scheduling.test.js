@@ -196,6 +196,46 @@ describe("rollupSummaries", () => {
 });
 
 describe("levelResources", () => {
+  it("優先度は毎回並べ替えず、先行の完了後は高優先の後続をすぐ配置する", () => {
+    const tasks = [
+      { id: "last", order: 3, predecessors: [] },
+      { id: "gate", order: 1, predecessors: [] },
+      { id: "predecessor", order: 0, parentId: "gate", predecessors: [] },
+      { id: "urgent", order: 2, predecessors: [{ id: "gate", type: "FS", lag: 0 }] },
+    ].map(t => ({ name: t.id, parentId: null, startDate: "2024-01-09", duration: 1, assigneeId: "r", ...t }));
+    const cpm = new Map(tasks.map(t => [t.id, { float: t.id === "urgent" ? -2 : 1 }]));
+    const { placed } = levelResources(tasks, cpm, [{ id: "r", name: "R" }], cal, []);
+    expect(Object.keys(placed)).toEqual(["predecessor", "urgent", "last"]);
+    expect(placed.urgent.start).toBe("2024-01-10");
+    expect(placed.last.start).toBe("2024-01-11");
+  });
+
+  it("循環時も配置可能なタスクを優先し、候補が尽きたら最も優先度の高い残りから処理する", () => {
+    const tasks = [
+      { id: "a", order: 1, predecessors: [{ id: "b", type: "FS", lag: 0 }] },
+      { id: "b", order: 0, predecessors: [{ id: "a", type: "FS", lag: 0 }] },
+      { id: "free", order: 2, predecessors: [] },
+    ].map(t => ({ name: t.id, parentId: null, startDate: "2024-01-09", duration: 1, ...t }));
+    const cpm = new Map(tasks.map(t => [t.id, { float: t.id === "free" ? 5 : 0 }]));
+    const { placed } = levelResources(tasks, cpm, [], cal, []);
+    expect(Object.keys(placed)).toEqual(["free", "b", "a"]);
+    expect(placed.a.start).toBe("2024-01-10");
+  });
+
+  it("多数の独立した行で全候補のフロートを配置ごとに読み直さない", () => {
+    const tasks = Array.from({ length: 512 }, (_, i) => ({
+      id: "t" + i, name: "Work", parentId: null, order: i,
+      startDate: "2024-01-09", duration: 1, predecessors: [],
+    }));
+    let reads = 0;
+    const cpm = new Map(tasks.map((t, i) => [t.id, { get float() { reads++; return i % 17; } }]));
+    const { placed } = levelResources(tasks, cpm, [], cal, []);
+    expect(Object.keys(placed)).toHaveLength(tasks.length);
+    expect(Object.keys(placed).slice(0, 3)).toEqual(["t0", "t17", "t34"]);
+    // 同じ処理でも実行環境によって所要時間は違うため、順位の参照回数で退行を検出する。
+    expect(reads).toBeLessThan(tasks.length * 64);
+  });
+
   it.each([
     ["週次", 1, 20],
     ["月次", 5, 1],
