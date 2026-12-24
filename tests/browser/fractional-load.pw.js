@@ -45,3 +45,38 @@ for (const leveling of [false, true]) {
     expect(await stored()).toBe(original);
   });
 }
+
+test("an imported fraction near a whole day does not hide a fixed occurrence capacity conflict", async ({ page }, testInfo) => {
+  await page.addInitScript(() => {
+    const fields = { parentId: null, startDate: "2027-04-01", progress: 0, predecessors: [], assigneeId: "r" };
+    localStorage.pm_project = JSON.stringify({
+      tasks: [
+        { ...fields, id: "work", name: "Work", order: 0, duration: 1.000000001 },
+        { ...fields, id: "meeting", name: "Meeting", order: 1, duration: 0.25,
+          recurrence: { frequency: "daily", interval: 1, endDate: "2027-04-01" } },
+        { ...fields, id: "small", name: "Remainder", order: 2, startDate: "2027-04-06", duration: 1e-10 },
+      ],
+      resources: [{ id: "r", name: "Team", weeklyCapacity: 1, monthlyCapacity: 0 }],
+      sprints: [], calendarExceptions: [], levelingOn: false,
+    });
+    localStorage.pm_versions = "[]";
+  });
+  await page.goto("/project_scheduler.html");
+  await expect(page.getByTestId("save-status")).toHaveText("Saved in this browser");
+  const warning = page.getByTestId("level-warning-banner");
+  await expect(warning).toContainText("Meeting");
+  await expect(warning).toContainText("exceeds resource capacity");
+  await page.getByRole("button", { name: "Resources", exact: true }).click();
+  const chart = page.locator(".recharts-wrapper");
+  const bars = chart.locator(".recharts-bar-rectangle path");
+  await expect(bars).toHaveCount(2);
+  await expect(bars.first()).toHaveAttribute("fill", "#DC2626");
+  const bounds = await chart.boundingBox();
+  for (const [i, days] of ["1.25", "1e-10"].entries()) {
+    await page.mouse.move(bounds.x + bounds.width * (i + 0.5) / 2, bounds.y + bounds.height / 2);
+    await expect(chart.locator(".recharts-tooltip-wrapper")).toContainText(days + " person-days");
+    if (!i) await testInfo.attach("whole-day-load", { body: await page.screenshot(), contentType: "image/png" });
+  }
+  const stored = await page.evaluate(() => JSON.parse(localStorage.pm_project).tasks.map(t => t.duration));
+  expect(stored).toEqual([1.000000001, 0.25, 1e-10]);
+});
