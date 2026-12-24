@@ -444,6 +444,7 @@
     "milestone": "Milestone",
     "float": "Float {days}d",
     "lagTitle": "Lag (workdays)",
+    "invalidLag": "Enter whole workdays, such as 2 or -1. The lag has not changed.",
     "removeEdge": "Remove dependency",
     "editDependency": "Edit dependency from {from} to {to}: {label}",
     "dependencyType": "Dependency type"
