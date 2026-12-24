@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "react";
 import { LayoutGrid } from "lucide-react";
 import { buildFlatList } from "../lib/taskTree.js";
 import { formatDepLabel, dependencyKey } from "../lib/deps.js";
@@ -28,6 +28,22 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
     return top.id;
   }, [byId]);
   const rootGroups = useMemo(() => tasks.filter(t => !t.parentId), [tasks]);
+  const hasLegend = rootGroups.length > 1;
+  const legendRef = useRef(null);
+  const [legendOverflows, setLegendOverflows] = useState(true);
+  // Only a scrollable legend needs a tab stop and a separate scrolling layer.
+  // Observe the full list too: changing names can reflow rows under a fixed cap.
+  useLayoutEffect(() => {
+    const el = legendRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = () => setLegendOverflows(el.scrollHeight > el.clientHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, [hasLegend]);
+
   const outlineColor = useMemo(() => {
     const map = {};
     rootGroups.forEach((t, i) => { map[t.id] = NETWORK_PALETTE[i % NETWORK_PALETTE.length]; });
@@ -279,15 +295,24 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
 
   return (
     <div ref={containerRef} className="h-full overflow-auto bg-slate-50 relative">
-      <div className="sticky top-0 z-10 bg-white border-b border-slate-200 px-3 py-2 text-xs text-slate-500 flex items-center gap-2 flex-wrap">
-        <div className="flex items-center gap-2.5 flex-wrap ml-auto">
+      <div className="sticky top-0 left-0 z-10 bg-white border-b border-slate-200 px-3 py-2 text-xs text-slate-500 flex">
+        <div className="flex min-w-0 items-center gap-2.5 ml-auto [&>button]:min-w-max">
           <IconBtn icon={LayoutGrid} label={tr("network.tidy")} onClick={tidyLayout} small />
-          {rootGroups.length > 1 && rootGroups.map(g => (
-            <span key={g.id} className="flex items-center gap-1 text-[11px] text-slate-500 whitespace-nowrap">
-              <span style={{ width: 8, height: 8, borderRadius: 2, background: outlineColor[g.id] }} className="shrink-0" />
-              {g.name}
-            </span>
-          ))}
+          {hasLegend && (
+            <div ref={legendRef} role="region" aria-label={tr("network.legend")} tabIndex={legendOverflows ? 0 : undefined}
+              className={"min-w-0 max-h-[min(5rem,20vh)] " + (legendOverflows
+                ? "overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-indigo-600"
+                : "overflow-hidden")}>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {rootGroups.map(g => (
+                  <span key={g.id} className="max-w-full flex items-center gap-1 text-[11px] wrap-anywhere">
+                    <span style={{ width: 8, height: 8, borderRadius: 2, background: outlineColor[g.id] }} className="shrink-0" />
+                    {g.name}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
       {/* Anchor the editor at the SVG origin, even when the legend wraps. */}

@@ -448,6 +448,7 @@
   },
   "network": {
     "tidy": "整頓表示",
+    "legend": "ネットワーク図の凡例",
     "group": "グループ（配下 {count}件）",
     "fixedMilestone": "固定マイルストーン",
     "milestone": "マイルストーン",
