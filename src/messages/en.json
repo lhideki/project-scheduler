@@ -420,6 +420,8 @@
   },
   "versions": {
     "defaultName": "Version {n}",
+    "rowName": "#{row} · {name}",
+    "untitled": "(untitled version)",
     "namePlaceholder": "Version name (e.g. Initial plan)",
     "nameLabel": "Version name",
     "save": "Save current schedule",

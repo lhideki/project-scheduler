@@ -81,6 +81,8 @@ All three pages are served from the same site, so they share the plan saved in y
 
 ### Version comparison
 
+Automatic names skip existing versions. If the list includes a blank name, repeated names, or the label for no comparison, the app shows `#1`, `#2`, and so on in list order. Match the number to the Versions table before comparing, restoring or deleting. These numbers can change as rows are added or removed. Saved names and IDs stay intact.
+
 Compare snapshots of the **same project**. Both the WBS/Gantt baseline (including PNG) and the Versions tab match tasks by ID. Moving or renaming a task keeps its history. A matching WBS number or name alone is insufficient. A snapshot without WBS numbers can still supply dates for matching IDs.
 
 Recurring tasks use the series ID and original occurrence date, even after a move or skip. If only some dates match, the WBS shows the number of matches and omits the whole-series difference. Hover over or focus on a current occurrence to see its own comparison. An unmatched row shows **No match in baseline**.

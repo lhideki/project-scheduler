@@ -4762,6 +4762,8 @@ var ja_default = {
   },
   versions: {
     defaultName: "\u30D0\u30FC\u30B8\u30E7\u30F3 {n}",
+    rowName: "#{row} \xB7 {name}",
+    untitled: "\uFF08\u540D\u524D\u306A\u3057\uFF09",
     namePlaceholder: "\u30D0\u30FC\u30B8\u30E7\u30F3\u540D\uFF08\u4F8B: \u521D\u671F\u8A08\u753B\uFF09",
     nameLabel: "\u30D0\u30FC\u30B8\u30E7\u30F3\u540D",
     save: "\u73FE\u5728\u306E\u30B9\u30B1\u30B8\u30E5\u30FC\u30EB\u3092\u4FDD\u5B58",
@@ -5404,6 +5406,8 @@ var en_default = {
   },
   versions: {
     defaultName: "Version {n}",
+    rowName: "#{row} \xB7 {name}",
+    untitled: "(untitled version)",
     namePlaceholder: "Version name (e.g. Initial plan)",
     nameLabel: "Version name",
     save: "Save current schedule",

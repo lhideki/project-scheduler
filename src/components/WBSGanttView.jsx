@@ -57,7 +57,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   tasks, setTasks, editTasks, onCommitTaskEdit, resources, sprints, cal, schedule, projectEnd, todayISO, selectedId, setSelectedId,
   collapsed, setCollapsed, dayWidth, setDayWidth, requestConfirm,
   colWidths, setColWidths,
-  versions, baselineVersionId, setBaselineVersionId,
+  versions, versionNames, baselineVersionId, setBaselineVersionId,
   autoScheduleHighlightIds, taskContextRevision, projectRevision, clipboard, setClipboard,
   dependencyIssuesByTask,
   revealTaskRequest,
@@ -86,9 +86,10 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   const baselineVersion = useMemo(() => versions.find(v => v.id === baselineVersionId) || null, [versions, baselineVersionId]);
   const comparison = useMemo(() => baselineVersion ? compareVersion(baselineVersion, schedule) : null, [baselineVersion, schedule]);
   const compareOn = !!comparison;
+  const baselineName = baselineVersion && (versionNames?.get(baselineVersion.id) ?? baselineVersion.name);
   function baselineLabel(match) {
     if (!match) return tr("wbs.compare.notInBaseline");
-    return match.partial ? tr("wbs.compare.partial", { name: baselineVersion.name, count: match.occurrences.size }) : baselineVersion.name;
+    return match.partial ? tr("wbs.compare.partial", { name: baselineName, count: match.occurrences.size }) : baselineName;
   }
   function finishDifference(days) {
     if (days === 0) return tr("wbs.compare.same");
@@ -1155,7 +1156,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
             className="text-[11px] border border-slate-200 rounded-sm px-1.5 py-1 bg-white text-slate-600 max-w-[150px]"
           >
             <option value="">{tr("wbs.compare.none")}</option>
-            {versions.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+            {versions.map(v => <option key={v.id} value={v.id}>{versionNames?.get(v.id) ?? v.name}</option>)}
           </select>
           {compareOn && (
             <span className="text-[10px] text-slate-500" title={tr("wbs.compare.title")}>
@@ -1186,7 +1187,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
         )}
         <IconBtn icon={Flame} label={tr("gantt.toolbar.criticalPath")} onClick={() => setShowCritical(v => !v)} small active={showCritical} />
         <div className="w-px h-5 bg-slate-200 mx-1" />
-        <IconBtn icon={Save} label={tr("wbs.toolbar.saveVersion")} onClick={() => onSaveVersion(tr("versions.defaultName", { n: versions.length + 1 }))} small />
+        <IconBtn icon={Save} label={tr("wbs.toolbar.saveVersion")} onClick={() => onSaveVersion()} small />
         <div className="w-px h-5 bg-slate-200 mx-1" />
         <IconBtn icon={ZoomOut} label={tr("gantt.toolbar.zoomOut")} iconOnly onClick={() => setDayWidth(w => stepDayWidth(w, -1))} small disabled={dayWidth <= MIN_DAY_WIDTH} />
         <IconBtn icon={ZoomIn} label={tr("gantt.toolbar.zoomIn")} iconOnly onClick={() => setDayWidth(w => stepDayWidth(w, +1))} small disabled={dayWidth >= MAX_DAY_WIDTH} />
@@ -1471,7 +1472,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                   <div style={{ width: colWidths.name }} className="px-1 flex items-center gap-1.5 min-w-0">
                     <span style={{ marginLeft: t.level * 12 + 12 }} className="w-[3px] self-stretch my-0.5 rounded-xs bg-slate-300 shrink-0" />
                     <span className={match ? "truncate italic text-slate-500" : "truncate text-slate-500"}
-                      title={match?.partial ? tr("wbs.compare.partialTitle") : match ? tr("wbs.compare.baselineTitle", { name: baselineVersion.name }) : undefined}>
+                      title={match?.partial ? tr("wbs.compare.partialTitle") : match ? tr("wbs.compare.baselineTitle", { name: baselineName }) : undefined}>
                       {baselineLabel(match)}
                     </span>
                   </div>
