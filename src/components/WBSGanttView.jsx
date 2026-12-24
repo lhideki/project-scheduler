@@ -7,7 +7,7 @@ import {
 import { toISO, parseISO, cal_addDaysISO, isWeekend, nonWorkdaySegments } from "../lib/calendar.js";
 import { idleSegments, consecutiveDateRuns, allocationProgressPoint, displayAllocationDays, DAILY_CAPACITY } from "../lib/workAllocation.js";
 import { isRecurringTask, isISODate, MAX_RECURRENCE_SPAN_DAYS } from "../lib/recurrence.js";
-import { uid, buildFlatList, allDescendantIds } from "../lib/taskTree.js";
+import { uid, buildFlatList, previousSibling, allDescendantIds } from "../lib/taskTree.js";
 import { compareVersion } from "../lib/versionComparison.js";
 import { sprintColorForId } from "../lib/sprints.js";
 import { formatDependencyIssueMessage, dependencyIssueLabel } from "../lib/i18n.js";
@@ -421,12 +421,13 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     el.scrollIntoView && el.scrollIntoView({ block: "center", inline: "nearest" });
     onRevealTaskHandled && onRevealTaskHandled();
   }, [revealTaskRequest, flat]);
-  useEffect(() => {
-    if (selectedId && !tasks.some(task => task.id === selectedId)) {
+  // 折りたたんだ子孫を貼り付け・削除の対象に残さない。選択を解除してもコピー内容は保持する。
+  useLayoutEffect(() => {
+    if (selectedId && !flat.some(task => task.id === selectedId)) {
       activeSelectionRef.current = null;
       setSelectedId(null);
     }
-  }, [tasks, selectedId, setSelectedId]);
+  }, [flat, selectedId, setSelectedId]);
 
   // 右ペイン（ガントのスクロール外枠）の表示幅。日付軸を「画面の描画領域いっぱい」まで
   // 伸ばすために使う。ウィンドウリサイズ・ペイン境界ドラッグ・左ペイン幅変更など、
@@ -926,10 +927,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   function indentTask(explicitId) {
     const id = explicitId || selectedId;
     if (!id) return;
-    const idx = flat.findIndex(t => t.id === id);
-    if (idx <= 0) return;
-    const cur = flat[idx];
-    const prevSibling = [...flat.slice(0, idx)].reverse().find(t => t.level === cur.level);
+    const prevSibling = previousSibling(flat, id);
     if (!prevSibling) return;
     if (isRecurringTask(prevSibling)) { onNotify?.(tr("recurrence.cannotConvert")); return; }
     const newSiblings = tasks.filter(t => t.parentId === prevSibling.id);
@@ -1132,7 +1130,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
         <IconBtn icon={Plus} label={tr("wbs.toolbar.task")} onClick={() => addTask(false)} small />
         <IconBtn icon={Diamond} label={tr("wbs.toolbar.milestone")} onClick={() => addTask(true)} small />
         <div className="w-px h-5 bg-slate-200 mx-1" />
-        <IconBtn icon={ChevronRight} label={tr("wbs.toolbar.indent")} onClick={() => indentTask()} small disabled={!selectedId} />
+        <IconBtn icon={ChevronRight} label={tr("wbs.toolbar.indent")} onClick={() => indentTask()} small disabled={!selectedId || !previousSibling(flat, selectedId)} />
         <IconBtn icon={ChevronDown} label={tr("wbs.toolbar.outdent")} onClick={() => outdentTask()} small disabled={!selectedId} />
         <div className="w-px h-5 bg-slate-200 mx-1" />
         <IconBtn icon={Trash2} label={tr("common.delete")} onClick={() => deleteTask()} small danger disabled={!selectedId} iconOnly />
