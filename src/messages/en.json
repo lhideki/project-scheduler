@@ -550,6 +550,7 @@
     "help": "Leave blank for an untitled project."
   },
   "dependencyInput": {
+    "missingTask": "?[ID] marks a missing task. Replace ?[ID] with a WBS number or remove the entire entry to apply a dependency edit.",
     "unknownWbs": "No task has WBS number \"{no}\".",
     "invalidFormat": "\"{token}\" is not a valid dependency (example: 1FS+2).",
     "emptyToken": "empty item",

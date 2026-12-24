@@ -7,7 +7,7 @@ export function DepInput({
   onChange, inputRef, inputProps, onKeyDown, getPasteText,
 }) {
   const { t } = useI18n();
-  const committedText = formatDeps(deps, idToNo);
+  const committedText = formatDeps(deps, idToNo, { editing: true });
   const [text, setText] = useState(committedText);
   const [errors, setErrors] = useState([]);
   const dirty = useRef(false);
@@ -15,6 +15,7 @@ export function DepInput({
   const previousDepsKey = useRef(depsKey);
   const previousMappingKey = useRef(mappingKey);
   const errorId = useId();
+  const missingHint = text.includes("?[") ? t("dependencyInput.missingTask") : undefined;
   // Unrelated edits rebuild the map object but keep its bindings. Only keep a draft
   // while those bindings are unchanged, so old WBS numbers cannot target new tasks.
   useEffect(() => {
@@ -42,6 +43,8 @@ export function DepInput({
         {...inputProps}
         value={text}
         placeholder={t("wbs.depsPlaceholder")}
+        title={missingHint}
+        aria-description={missingHint}
         aria-invalid={errors.length ? true : undefined}
         aria-describedby={errors.length ? errorId : undefined}
         onChange={e => { dirty.current = true; setText(e.target.value); }}
@@ -77,7 +80,8 @@ export function DepInput({
       />
       {errors.length > 0 && (
         <div id={errorId} role="alert" className="absolute right-0 top-full z-30 mt-1 w-64 max-h-40 overflow-y-auto rounded-md border border-red-200 bg-red-50 p-2 text-[11px] text-red-800 shadow-md">
-          {errors.map(error => <div key={error.index}>{error.code === "unknown-wbs"
+          {errors.map(error => <div key={error.index}>{error.token.startsWith("?[") ? t("dependencyInput.missingTask")
+            : error.code === "unknown-wbs"
             ? t("dependencyInput.unknownWbs", { no: error.no })
             : t("dependencyInput.invalidFormat", { token: error.token || t("dependencyInput.emptyToken") })}</div>)}
           <p className="mt-1 text-red-700">{t("dependencyInput.notApplied")}</p>
