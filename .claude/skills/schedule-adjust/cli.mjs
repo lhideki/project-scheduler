@@ -4876,6 +4876,7 @@ var ja_default = {
     help: "\u7A7A\u6B04\u306B\u3059\u308B\u3068\u7121\u984C\u306E\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u306B\u306A\u308A\u307E\u3059\u3002"
   },
   dependencyInput: {
+    missingTask: "?[ID] \u306F\u53C2\u7167\u5148\u306E\u30BF\u30B9\u30AF\u304C\u898B\u3064\u304B\u3089\u306A\u3044\u5370\u3067\u3059\u3002\u4F9D\u5B58\u95A2\u4FC2\u306E\u7DE8\u96C6\u3092\u53CD\u6620\u3059\u308B\u306B\u306F\u3001?[ID] \u3092WBS\u756A\u53F7\u306B\u7F6E\u304D\u63DB\u3048\u308B\u304B\u3001\u8A72\u5F53\u3059\u308B\u6307\u5B9A\u5168\u4F53\u3092\u524A\u9664\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
     unknownWbs: "WBS\u756A\u53F7\u300C{no}\u300D\u306E\u30BF\u30B9\u30AF\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3002",
     invalidFormat: "\u300C{token}\u300D\u306F\u4F9D\u5B58\u95A2\u4FC2\u306E\u66F8\u5F0F\u304C\u6B63\u3057\u304F\u3042\u308A\u307E\u305B\u3093\uFF08\u4F8B: 1FS+2\uFF09\u3002",
     emptyToken: "\u7A7A\u306E\u9805\u76EE",
@@ -5518,6 +5519,7 @@ var en_default = {
     help: "Leave blank for an untitled project."
   },
   dependencyInput: {
+    missingTask: "?[ID] marks a missing task. Replace ?[ID] with a WBS number or remove the entire entry to apply a dependency edit.",
     unknownWbs: 'No task has WBS number "{no}".',
     invalidFormat: '"{token}" is not a valid dependency (example: 1FS+2).',
     emptyToken: "empty item",
