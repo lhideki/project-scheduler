@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { ScheduleDateInput } from "./ScheduleDateInput.jsx";
 import { Plus, Trash2, AlertTriangle } from "lucide-react";
 import { uid } from "../lib/taskTree.js";
 import { toISO, parseISO, cal_addDaysISO } from "../lib/calendar.js";
@@ -89,12 +90,12 @@ export function SprintsView({ sprints, setSprints, removeSprint, tasks, requestC
                         className="bg-transparent outline-hidden w-full placeholder-slate-300" />
                     </td>
                     <td className="px-3 py-1.5">
-                      <input type="date" value={sp.startDate || ""} onChange={e => update(sp.id, { startDate: e.target.value })}
+                      <ScheduleDateInput value={sp.startDate || ""} onChange={e => update(sp.id, { startDate: e.target.value })}
                         className="bg-transparent outline-hidden w-full font-mono" />
                     </td>
                     <td className="px-3 py-1.5">
                       <div className="flex items-center gap-1">
-                        <input type="date" value={sp.endDate || ""} onChange={e => update(sp.id, { endDate: e.target.value })}
+                        <ScheduleDateInput value={sp.endDate || ""} onChange={e => update(sp.id, { endDate: e.target.value })}
                           className="bg-transparent outline-hidden w-full font-mono" />
                         {(overlapping || invalidRange) && (
                           <span
