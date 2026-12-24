@@ -257,9 +257,8 @@ var toUnits = (days) => Math.round(days * ALLOCATION_UNITS_PER_DAY);
 function dailyLoads(cal, startStr, duration) {
   if (duration <= 0) return [];
   const totalDays = Math.max(1, Math.ceil(duration - 1e-9));
-  const fullDays = Math.floor(duration + 1e-9);
-  const remainder = duration - fullDays;
-  const loadFor = (dayIndex) => dayIndex === totalDays && remainder > 1e-9 ? remainder : 1;
+  const finalLoad = Math.min(1, duration - (totalDays - 1));
+  const loadFor = (dayIndex) => dayIndex === totalDays ? finalLoad : 1;
   const d = parseISO(cal.snapForward(startStr));
   const loads = [{ date: toISO(d), load: loadFor(1) }];
   let count = 1;
