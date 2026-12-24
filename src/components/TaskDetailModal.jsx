@@ -68,7 +68,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
         <div className={"flex items-center justify-between px-4 py-3 border-b border-slate-100 sticky top-0 bg-white rounded-t-xl" + (recurring ? " z-20" : "")}>
           <div className="flex items-center gap-2 text-xs text-slate-400 font-mono">
             <span>WBS {task.wbsNo}</span>
-            {task.milestone && <Diamond size={11} className="text-amber-500" fill="#F59E0B" />}
+            {!isSummary && task.milestone && <Diamond size={11} className="text-amber-500" fill="#F59E0B" />}
             {isSummary && <span className="text-slate-400">{t("taskDetail.groupBadge")}</span>}
           </div>
           <button onClick={onClose} aria-label={t("common.close")} className="text-slate-400 hover:text-slate-700"><X size={16} /></button>
@@ -172,7 +172,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
 
           <div>
             <label id={progressLabelId} className="block text-[11px] text-slate-500 mb-1">
-              {recurring ? t("recurrence.aggregateProgress") : task.milestone ? t("common.done") : t("taskDetail.progress")}
+              {recurring ? t("recurrence.aggregateProgress") : !isSummary && task.milestone ? t("common.done") : t("taskDetail.progress")}
               {isSummary && <span className="text-slate-400 font-normal">{t("taskDetail.progressSummaryNote")}</span>}
             </label>
             {recurring ? (

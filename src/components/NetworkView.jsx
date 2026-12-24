@@ -337,7 +337,7 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
           return (
             <g key={t.id} transform={`translate(${p.x},${p.y})`} onPointerDown={e => onNodePointerDown(e, t.id)} style={{ cursor: "grab", touchAction: "none" }}>
               <rect width={nodeW} height={nodeH} rx={8}
-                fill={t.milestone ? "#FFFBEB" : s?.critical ? "#FEF2F2" : isGroup ? "#F8FAFC" : "white"}
+                fill={!isGroup && t.milestone ? "#FFFBEB" : s?.critical ? "#FEF2F2" : isGroup ? "#F8FAFC" : "white"}
                 stroke={isSel ? "#4F46E5" : s?.critical ? "#EF4444" : "#CBD5E1"} strokeWidth={isSel ? 2 : 1.2}
                 strokeDasharray={isGroup ? "4,2" : undefined} />
               <rect x={4} y={6} width={4} height={nodeH - 12} rx={2} fill={colorFor(t.id)} opacity={0.85} />

@@ -1672,7 +1672,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                     })}</g>;
                     const bx1 = xOf(baselineRow.schedStart);
                     const bx2 = xOf(baselineRow.schedFinish) + dayWidth;
-                    if (baselineRow.milestone) {
+                    if (baselineRow.milestone && !baselineRow.hasChildren) {
                       const cx = bx1 + dayWidth / 2, cy = baseY + ROW_H_BASE / 2;
                       return <rect data-baseline-task={t.id} x={cx - 4} y={cy - 4} width={8} height={8} fill="#94A3B8" transform={`rotate(45 ${cx} ${cy})`} />;
                     }
@@ -1685,7 +1685,10 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                   if (!s || !s.schedStart) return baselineEl ? <React.Fragment key={t.id}>{baselineEl}</React.Fragment> : null;
                   const x1 = xOf(s.schedStart);
                   const x2 = xOf(s.schedFinish) + dayWidth;
-                  const color = t.milestone ? "#F59E0B" : (showCritical && s.critical) ? "#DC2626" : s.isSummary ? "#334155" : "#6366F1";
+                  // A milestone can become a group via Indent. Its leaf settings
+                  // are kept for Outdent, but its dates now describe the children.
+                  const isMilestone = t.milestone && !s.isSummary;
+                  const color = isMilestone ? "#F59E0B" : (showCritical && s.critical) ? "#DC2626" : s.isSummary ? "#334155" : "#6366F1";
                   // 依存関係の矛盾があるタスクは、塗り色を変えずに破線の枠線で囲む（クリティカル・マイルストーンと区別するため）。
                   // 折りたたみ中のグループは、配下に隠れている矛盾も含めて示す。
                   const issueSeverity = issueSeverityOf([...(issuesByTask.get(t.id) || []), ...(hiddenIssuesByGroup.get(t.id) || [])]);
@@ -1730,7 +1733,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                       {baselineEl}
                     </React.Fragment>;
                   }
-                  if (t.milestone) {
+                  if (isMilestone) {
                     const cx = x1 + dayWidth / 2, cy = y + ROW_H / 2;
                     return (
                       <React.Fragment key={t.id}>

@@ -707,6 +707,25 @@ describe("read-only CLI reports", () => {
     return JSON.parse(result.stdout);
   }
 
+  it("explains a milestone parent from its children without applying its inactive leaf constraints", () => {
+    const parent = {
+      id: "gate", name: "Gate", order: 0, parentId: null, startDate: "2027-04-30", duration: 0, progress: 100,
+      milestone: true, milestoneMode: "fixed", fixedDate: "2027-04-30", sprintIds: ["s"],
+    };
+    const child = { id: "work", name: "Delivery", order: 1, parentId: "gate", startDate: "2027-04-01", duration: 5, progress: 50 };
+    const sprints = [{ id: "s", name: "Later", order: 0, startDate: "2027-04-26", endDate: "2027-04-30" }];
+    const explain = tasks => run("explain", [buildProjectExport(tasks, [], sprints)], ["--task", "gate"]);
+    const summary = explain([parent, child]);
+    expect(summary.schedule).toMatchObject({ schedStart: "2027-04-01", schedFinish: "2027-04-07", progress: 50 });
+    expect(summary.task).toMatchObject({ milestone: true, fixedDate: "2027-04-30", progress: 100 });
+    expect(summary.drivers).toMatchObject({
+      pinned: false, pinnedReason: null, fixedMilestoneBackward: false, sprintFloor: null, sprintFloorApplied: false,
+    });
+    const leaf = explain([parent, { ...child, parentId: null }]);
+    expect(leaf.schedule.schedFinish).toBe("2027-04-30");
+    expect(leaf.drivers.fixedMilestoneBackward).toBe(true);
+  });
+
   it("honors explicit leveling and only writes dates back with a bare reschedule flag", () => {
     const plan = buildProjectExport([
       { id: "a", name: "Design", order: 0, parentId: null, startDate: "2027-03-01", duration: 2 },
