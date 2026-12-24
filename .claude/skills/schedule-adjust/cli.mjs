@@ -6851,7 +6851,8 @@ function cmdExplain(positional, opts) {
   const sprintById = {};
   (data.sprints || []).forEach((sp) => sprintById[sp.id] = sp);
   let predecessors = [];
-  if (!isGroupId(expandedTasks, selectedId)) {
+  const hasChildren = isGroupId(expandedTasks, selectedId);
+  if (!hasChildren) {
     predecessors = effectivePredecessors(byId, task).map((dep) => {
       const ps = r.schedule.get(dep.id) || {};
       let candidate = null, requiredDate = null;
@@ -6879,8 +6880,9 @@ function cmdExplain(positional, opts) {
     if (!best || p.impliedStart > best.impliedStart) return p;
     return best;
   }, null);
-  const sprintFloor = earliestSprintFloor(task.sprintIds, sprintById, r.cal);
-  const isPinned = (task.progress || 0) > 0 || !!task.startDate;
+  const isWbsParent = hasChildren && !storedTask.recurrence;
+  const sprintFloor = isWbsParent ? null : earliestSprintFloor(task.sprintIds, sprintById, r.cal);
+  const isPinned = !isWbsParent && ((task.progress || 0) > 0 || !!task.startDate);
   const sprintFloorApplied = !!(sprintFloor && s.schedStart && sprintFloor === s.schedStart && !isPinned && (!bindingPred || !bindingPred.impliedStart || sprintFloor > bindingPred.impliedStart));
   emit({
     command: "explain",
@@ -6915,11 +6917,11 @@ function cmdExplain(positional, opts) {
     },
     drivers: {
       pinned: isPinned,
-      pinnedReason: storedTask.recurrence ? "\u7E70\u308A\u8FD4\u3057\u306E\u5404\u56DE\u306F\u56FA\u5B9A\u66A6\u65E5\uFF08\u81EA\u52D5\u30B9\u30B1\u30B8\u30E5\u30FC\u30EA\u30F3\u30B0\u3067\u3082\u79FB\u52D5\u3057\u306A\u3044\uFF09" : (task.progress || 0) > 0 ? "\u9032\u6357\u7387\u304C\u5165\u529B\u6E08\u307F\uFF08\u7740\u624B\u6E08\u307F\uFF09\u306E\u305F\u3081\u958B\u59CB\u65E5\u306B\u56FA\u5B9A" : task.startDate ? "\u958B\u59CB\u65E5\u304C\u624B\u5165\u529B\u3055\u308C\u3066\u3044\u308B\u305F\u3081\u901A\u5E38\u8868\u793A\u3067\u306F\u56FA\u5B9A\uFF08\u81EA\u52D5\u30B9\u30B1\u30B8\u30E5\u30FC\u30EA\u30F3\u30B0\u5B9F\u884C\u3067\u306F\u7121\u8996\uFF09" : null,
+      pinnedReason: isWbsParent ? null : storedTask.recurrence ? "\u7E70\u308A\u8FD4\u3057\u306E\u5404\u56DE\u306F\u56FA\u5B9A\u66A6\u65E5\uFF08\u81EA\u52D5\u30B9\u30B1\u30B8\u30E5\u30FC\u30EA\u30F3\u30B0\u3067\u3082\u79FB\u52D5\u3057\u306A\u3044\uFF09" : (task.progress || 0) > 0 ? "\u9032\u6357\u7387\u304C\u5165\u529B\u6E08\u307F\uFF08\u7740\u624B\u6E08\u307F\uFF09\u306E\u305F\u3081\u958B\u59CB\u65E5\u306B\u56FA\u5B9A" : task.startDate ? "\u958B\u59CB\u65E5\u304C\u624B\u5165\u529B\u3055\u308C\u3066\u3044\u308B\u305F\u3081\u901A\u5E38\u8868\u793A\u3067\u306F\u56FA\u5B9A\uFF08\u81EA\u52D5\u30B9\u30B1\u30B8\u30E5\u30FC\u30EA\u30F3\u30B0\u5B9F\u884C\u3067\u306F\u7121\u8996\uFF09" : null,
       bindingPredecessor: bindingPred ? { id: bindingPred.id, ...bindingPred.occurrenceDate ? { occurrenceDate: bindingPred.occurrenceDate } : {}, name: bindingPred.name, impliedStart: bindingPred.impliedStart } : null,
       sprintFloor,
       sprintFloorApplied,
-      fixedMilestoneBackward: !!(task.milestone && task.milestoneMode === "fixed")
+      fixedMilestoneBackward: !!(!isWbsParent && task.milestone && task.milestoneMode === "fixed")
     },
     predecessors,
     // 日別割当（平準化ONでは担当者の稼働上限に合わせて延長した割当、OFFでは開始日からの連続配分）。
