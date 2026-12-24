@@ -899,7 +899,6 @@ function levelResources(tasks, cpmResult, resources, cal, sprints) {
   const ledger = createCapacityLedger();
   const placed = {};
   const allocations = {};
-  const remaining = new Set(leaves.map((t) => t.id));
   const warnings = [];
   const fixed = leaves.filter((t) => isOccurrenceTask(t));
   fixed.forEach((task) => {
@@ -907,7 +906,6 @@ function levelResources(tasks, cpmResult, resources, cal, sprints) {
     const alloc = occurrenceLoads(task);
     if (task.duration > 0) allocations[task.id] = { alloc, idle: [] };
     if (task.assigneeId && resById[task.assigneeId]) commitAllocation(ledger, task.assigneeId, task.id, alloc);
-    remaining.delete(task.id);
   });
   fixed.forEach((task) => {
     const resource = resById[task.assigneeId];
@@ -963,18 +961,20 @@ function levelResources(tasks, cpmResult, resources, cal, sprints) {
       }
     });
   }
-  let guardOuter = 0;
-  while (remaining.size && guardOuter < leaves.length + 5) {
-    guardOuter++;
-    let ready = [...remaining].filter(isReady);
-    if (ready.length === 0) ready = [...remaining];
-    ready.sort((a, b) => {
-      const fa = cpmResult.get(a)?.float ?? 0, fb = cpmResult.get(b)?.float ?? 0;
-      if (fa !== fb) return fa - fb;
-      const wa = wbsOrder[a] ?? 999999, wb = wbsOrder[b] ?? 999999;
-      return wa - wb;
-    });
-    const id = ready[0];
+  const remaining = new Set(leaves.filter((t) => !isOccurrenceTask(t)).map((t) => t.id).sort((a, b) => {
+    const fa = cpmResult.get(a)?.float ?? 0, fb = cpmResult.get(b)?.float ?? 0;
+    if (fa !== fb) return fa - fb;
+    return (wbsOrder[a] ?? 999999) - (wbsOrder[b] ?? 999999);
+  }));
+  while (remaining.size) {
+    let id = remaining.values().next().value;
+    for (const candidate of remaining) {
+      if (isReady(candidate)) {
+        id = candidate;
+        break;
+      }
+    }
+    remaining.delete(id);
     const task = byId[id];
     const hasProgress = (task.progress || 0) > 0;
     const fixedDate = fixedMilestoneDate(task);
@@ -982,7 +982,6 @@ function levelResources(tasks, cpmResult, resources, cal, sprints) {
       const start2 = snapTaskStart(cal, task.startDate, fixedDate, hasProgress);
       if (usesCapacity(task)) placeWithCapacity(task, start2, true);
       else placeContiguous(task, start2);
-      remaining.delete(id);
       continue;
     }
     let minStart = null;
@@ -1011,7 +1010,6 @@ function levelResources(tasks, cpmResult, resources, cal, sprints) {
     const start = minStart === fixedDate ? fixedDate : cal.snapForward(minStart);
     if (usesCapacity(task)) placeWithCapacity(task, start, false);
     else placeContiguous(task, start);
-    remaining.delete(id);
   }
   return { placed, warnings, allocations };
 }
@@ -1056,7 +1054,7 @@ function computeAutoSchedule(tasks, cal, projectStart, sprints, resources, opts 
   const auto = runCPM(tasks, cal, projectStart, sprints, { respectManualPins: false });
   const out = /* @__PURE__ */ new Map();
   tasks.forEach((t) => {
-    if (isRecurringTask(t) || isOccurrenceTask(t) || isGroupId(tasks, t.id)) return;
+    if (isRecurringTask(t) || isOccurrenceTask(t)) return;
     const s = auto.result.get(t.id);
     if (s && s.schedStart && !s.isSummary) out.set(t.id, s.schedStart);
   });
