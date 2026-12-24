@@ -64,9 +64,10 @@ export function displayAllocationDays(days) {
 export function dailyLoads(cal, startStr, duration) {
   if (duration <= 0) return [];
   const totalDays = Math.max(1, Math.ceil(duration - 1e-9));
-  const fullDays = Math.floor(duration + 1e-9);
-  const remainder = duration - fullDays;
-  const loadFor = (dayIndex) => (dayIndex === totalDays && remainder > 1e-9) ? remainder : 1;
+  // 稼働日数の丸めと別に端数を判定すると、1.000000001人日が
+  // 1日分を失う。最終日より前に配分した満日だけを差し引く。
+  const finalLoad = Math.min(1, duration - (totalDays - 1));
+  const loadFor = (dayIndex) => dayIndex === totalDays ? finalLoad : 1;
   const d = parseISO(cal.snapForward(startStr));
   const loads = [{ date: toISO(d), load: loadFor(1) }];
   let count = 1;

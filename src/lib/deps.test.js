@@ -116,3 +116,27 @@ describe("occurrence dependency syntax", () => {
     ]);
   });
 });
+
+describe("editable missing dependencies", () => {
+  const missing = { id: "Former series", occurrenceDate: "2027-04-02", type: "SS", lag: 1 };
+  const other = { id: "a", type: "FF", lag: -2 };
+  it("keeps an orphaned occurrence visible without changing the non-editing formatter", () => {
+    const deps = [missing, other];
+    expect(formatDeps(deps, { a: "2.1" })).toBe("2.1FF-2");
+    const text = formatDeps(deps, { a: "2.1" }, { editing: true });
+    expect(text).toBe('?["Former series"]@2027-04-02SS+1, 2.1FF-2');
+    expect(parseDepInput(text, { "2.1": "a" }).errors).toEqual([expect.objectContaining({ index: 0 })]);
+    expect(formatDeps(deps, { "Former series": "1", a: "2.1" }, { editing: true })).toBe("1@2027-04-02SS+1, 2.1FF-2");
+  });
+  it("a comma or line break in the ID cannot turn into another WBS dependency", () => {
+    const text = formatDeps([{ ...missing, id: 'A, 1FS, "name"\nB' }], {}, { editing: true });
+    expect(text).not.toContain(",");
+    expect(text).not.toContain("\n");
+    expect(parseDepInput(text, { "1": "existing" })).toEqual({ deps: [], errors: [expect.objectContaining({ index: 0 })] });
+  });
+  it("does not relabel a missing occurrence when its series still exists", () => {
+    const deps = [missing];
+    const text = formatDeps(deps, { [missing.id]: "3" }, { editing: true });
+    expect(parseDepInput(text, { "3": missing.id })).toEqual({ deps, errors: [] });
+  });
+});

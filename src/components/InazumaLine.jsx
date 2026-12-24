@@ -39,7 +39,7 @@ export function InazumaLine({ flat, schedule, xOf, dayWidth, cal, baseDateISO, r
     if (expandedGroup) return;
     const frac = Math.max(0, Math.min(100, s.progress ?? (t.progress || 0))) / 100;
     let px;
-    if (t.milestone) {
+    if (t.milestone && !t.hasChildren) {
       px = xOf(s.schedStart) + dayWidth / 2; // マイルストーンのマーク位置
     } else if (s.allocation && s.allocation.alloc.length > 0) {
       // 日別割当の累積で到達位置を求める（ガントバーの進捗塗りと同じ計算）

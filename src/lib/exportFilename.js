@@ -7,6 +7,7 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u206
 const WINDOWS_DEVICE_NAME = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i;
 const EXPORT_FORMATS = {
   json: { fallback: "project-scheduler", suffix: "", extension: "json" },
+  compatible: { fallback: "project-scheduler-compatible", suffix: "-compatible", extension: "json" },
   reload: { fallback: "project-scheduler-before-reload", suffix: "-before-reload", extension: "json" },
   html: { fallback: "project-scheduler-share", suffix: "-share", extension: "html" },
   png: { fallback: "gantt", suffix: "-gantt", extension: "png" },
