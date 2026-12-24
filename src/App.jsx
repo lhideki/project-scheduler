@@ -178,7 +178,7 @@ export default function App() {
   const versionsRef = useRef(versions);
   useLayoutEffect(() => { versionsRef.current = versions; }, [versions]);
   const [tab, setTab] = useState("gantt");
-  // 画面切り替えをまたぐのは、貼り付け時に参照先を照合できるセルだけ。
+  // 計画内の画面切り替えをまたぐのは、貼り付け時に参照先を照合できるセルと行。
   const [wbsClipboard, setWbsClipboard] = useState(null);
   useEffect(() => {
     if (tab !== "gantt") setWbsClipboard(value => value?.reference ? value : null);
@@ -453,7 +453,11 @@ export default function App() {
           return;
         }
         let interrupted;
-        const retry = projectStorage.takeReload({ onConflict: edit => { interrupted = edit; } });
+        let downloadOnly = false;
+        const retry = projectStorage.takeReload({
+          onConflict: edit => { interrupted = edit; },
+          onDownload: edit => { interrupted = edit; downloadOnly = true; },
+        });
         const { data, recovery, issues } = restoreStoredProject(projectRead, versionsRead, seed);
         // Even an exact match cannot authorize overwriting unreadable data.
         // A replacement confirmed before the reload may still be in the queue.
@@ -462,7 +466,8 @@ export default function App() {
         if (interrupted) {
           try {
             const copy = normalizeStoredProject(interrupted.project, interrupted.versions);
-            backup = { data: copy, needsRepair: !!getExportProblem(copy), recovery };
+            const message = recovery ? "save.reloadUnrestored" : downloadOnly ? "save.reloadUnsaved" : "save.reloadConflict";
+            backup = { data: copy, needsRepair: !!getExportProblem(copy), message };
             setReloadBackup(backup);
           } catch { /* A damaged retry must not prevent recovery of the saved data. */ }
         }
@@ -532,9 +537,9 @@ export default function App() {
     if (cancelLinkedRead()) showToast(t("toast.linkedEditKept"), { error: true });
   }
   useLayoutEffect(keepLinkedEdits, [saveSnapshot]);
-  // Text drafts (quick add, dependencies, rename) may not have reached saveSnapshot yet.
+  // Drafts (quick add, dependencies, rename, partially typed years) can precede saveSnapshot.
   function onDraftInput({ target }) {
-    if (target.type === "text" || target.type === "number" || target.tagName === "TEXTAREA") keepLinkedEdits();
+    if (target.type === "text" || target.type === "number" || target.type === "date" || target.tagName === "TEXTAREA") keepLinkedEdits();
   }
   // Render against this exact snapshot, even before the passive autosave effect runs.
   const saveStatus = saveConflict ? "failed" : getAutoSaveStatus(saveState, saveSnapshot, { restoreBlocked });
@@ -569,9 +574,11 @@ export default function App() {
     function onPageSwap(event) {
       // Unlike pagehide, pageswap can distinguish a confirmed reload from a
       // departure. Never stage a copy on a plain navigation or tab close.
-      if (event.isTrusted && event.activation?.navigationType === "reload" && !restoreBlocked) {
-        projectStorage.stageReload(saveSnapshot);
-      }
+      if (!event.isTrusted || event.activation?.navigationType !== "reload") return;
+      // A conflict can pause a tab whose latest edit had already been saved.
+      if (getAutoSaveStatus(saveState, saveSnapshot) === "saved") return;
+      const downloadOnly = restoreBlocked || (saveStatus === "failed" && !projectStorage.incomplete);
+      projectStorage.stageReload(saveSnapshot, { downloadOnly });
     }
     function onVisibilityChange() {
       if (document.visibilityState === "hidden") flush();
@@ -591,7 +598,7 @@ export default function App() {
       window.removeEventListener("pageswap", onPageSwap);
       window.removeEventListener("beforeunload", onBeforeUnload);
     };
-  }, [loaded, autoSaveDisabled, restoreBlocked, saveStatus, saveSnapshot, projectStorage]);
+  }, [loaded, autoSaveDisabled, restoreBlocked, saveStatus, saveState, saveSnapshot, projectStorage]);
 
   function retrySave() {
     const retry = () => {
@@ -1024,7 +1031,7 @@ export default function App() {
         <section role="alert" data-testid="reload-backup"
           className="flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
           <p className="flex-1 min-w-48">
-            {t(reloadBackup.recovery ? "save.reloadUnrestored" : "save.reloadConflict")}
+            {t(reloadBackup.message)}
             {reloadBackup.needsRepair && <strong className="block">{t("exportProblem.json")}</strong>}
           </p>
           <button type="button" onClick={exportReloadBackup}

@@ -19,6 +19,40 @@ function importError(data) {
 }
 
 describe("shared project validation", () => {
+  it("warns once for active schema-v1 sprintId references without converting the imported plan", () => {
+    const data = project({ tasks: [
+      task({ sprintId: "s1" }), task({ id: "t2", name: "Other", order: 1, sprintId: "s1" }),
+    ] });
+    const original = JSON.stringify(data);
+    const prepared = prepareProjectImport(data);
+    expect(prepared.data.tasks).toEqual(data.tasks);
+    expect(JSON.stringify(data)).toBe(original);
+    expect(prepared.issues).toMatchObject([{
+      code: "legacy-sprint-id", severity: "warning", path: "tasks[0].sprintId",
+      ids: ["t1", "t2"], params: { count: 2, name: "Task", id: "s1" },
+    }]);
+    expect(getExportProblem(data)).toBeNull();
+    for (const locale of ["ja", "en"]) {
+      const message = formatProjectIssue(createAppTranslator(locale), prepared.issues[0]);
+      for (const value of ["2", "Task", "s1", "sprintIds"]) expect(message).toContain(value);
+    }
+  });
+
+  it("uses the array even if empty and distinguishes dormant, missing and historical sprint IDs", () => {
+    const data = project({
+      tasks: [
+        task({ sprintId: "s1", sprintIds: [] }),
+        task({ id: "group", order: 1, sprintId: "s1" }),
+        task({ id: "child", parentId: "group", sprintId: "gone" }),
+        task({ id: "empty", order: 2, sprintId: null }),
+      ],
+      versions: [snapshot({ rawTasks: [task({ sprintId: "s1" })] })],
+    });
+    expect(validateProjectData(data).map(key)).toEqual([{
+      code: "sprint-missing", severity: "warning", path: "tasks[2].sprintId",
+    }]);
+  });
+
   it("round-trips current exports and accepts an empty project", () => {
     const seed = seedData();
     const data = buildProjectExport(seed.tasks, seed.resources, seed.sprints, [], true, seed.calendarExceptions);

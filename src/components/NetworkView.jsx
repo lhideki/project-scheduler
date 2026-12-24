@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "react";
-import { LayoutGrid, Trash2, X } from "lucide-react";
+import { LayoutGrid } from "lucide-react";
 import { buildFlatList } from "../lib/taskTree.js";
 import { formatDepLabel, dependencyKey } from "../lib/deps.js";
 import { generateOccurrences } from "../lib/recurrence.js";
 import { createLabelReservation } from "../lib/networkLabels.js";
 import { startPointerDrag, svgPointFromRef } from "../dom/pointerDrag.js";
-import { DEP_TYPES } from "../constants.js";
+import { NetworkDependencyEditor } from "./NetworkDependencyEditor.jsx";
 import { IconBtn } from "./IconBtn.jsx";
 import { useI18n } from "./I18nProvider.jsx";
 
@@ -17,10 +17,6 @@ const NETWORK_PALETTE = ["#6366F1", "#F59E0B", "#10B981", "#EC4899", "#0EA5E9", 
 export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelectedId }) {
   const { t: tr, fmtDate } = useI18n();
   const byId = useMemo(() => Object.fromEntries(tasks.map(t => [t.id, t])), [tasks]);
-  const hasChildrenOf = useMemo(() => {
-    const s = new Set(); tasks.forEach(t => { if (t.parentId) s.add(t.parentId); }); return s;
-  }, [tasks]);
-
   // 最上位（ルート）グループごとに色を割り当てる：配下のノードの左端に同じ色のアクセントを付け、
   // アウトライン上どの大分類に属するかを一目で分かるようにする。
   const topAncestorId = useCallback((id) => {
@@ -55,19 +51,6 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
   }, [rootGroups]);
   const colorFor = useCallback((id) => outlineColor[topAncestorId(id)] || "#94A3B8", [outlineColor, topAncestorId]);
 
-  function countDescendantLeaves(id) {
-    let n = 0;
-    const stack = [id];
-    while (stack.length) {
-      const cur = stack.pop();
-      tasks.forEach(t => {
-        if (t.parentId !== cur) return;
-        if (hasChildrenOf.has(t.id)) stack.push(t.id); else n++;
-      });
-    }
-    return n;
-  }
-
   const nodeW = 168, nodeH = 56, indentW = nodeW + 40, rowGap = 26;
 
   // レイアウトはアウトライン（WBS階層）を主軸にする：縦位置はWBS表と同じ並び順（親グループの
@@ -84,13 +67,27 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
       ? override.predecessors.map(dep => ({ task, dep, targetDate: date })) : [])];
   }), [tasks]);
 
+  // ドラッグ中は表示用の座標だけを変える。集計は子から親へ一度だけ行う。
+  const leafCounts = useMemo(() => {
+    const counts = new Map();
+    for (let i = flatOutline.length - 1; i >= 0; i--) {
+      const t = flatOutline[i];
+      if (t.parentId) counts.set(t.parentId, (counts.get(t.parentId) || 0) + (counts.get(t.id) || 1));
+    }
+    return counts;
+  }, [flatOutline]);
+  const [nodeDrag, setNodeDrag] = useState(null);
   const positions = useMemo(() => {
     const pos = {};
     flatOutline.forEach((t, i) => {
-      pos[t.id] = t.diagX != null ? { x: t.diagX, y: t.diagY } : { x: t.level * indentW + 30, y: i * (nodeH + rowGap) + 30 };
+      // 古い計画で画面外や片方だけの座標があっても、保存値を変更せずその軸を自動配置に戻す。
+      pos[t.id] = nodeDrag?.id === t.id ? nodeDrag : {
+        x: t.diagX != null && t.diagX >= 0 ? t.diagX : t.level * indentW + 30,
+        y: t.diagY != null && t.diagY >= 0 ? t.diagY : i * (nodeH + rowGap) + 30,
+      };
     });
     return pos;
-  }, [flatOutline]);
+  }, [flatOutline, nodeDrag]);
 
   // Parallel references share raw series nodes, but each original-date edge must
   // remain independently visible and selectable. Reserve a label lane beyond all
@@ -112,7 +109,7 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
     }).sort((a, b) => a.midpoint - b.midpoint || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     const nodes = Object.values(positions);
     const reserve = createLabelReservation(nodes, nodeW, nodeH);
-    let rightEdge = Math.max(0, ...nodes.map(p => p.x + nodeW));
+    let rightEdge = nodes.reduce((max, p) => Math.max(max, p.x + nodeW), 0);
     let laneWidth = 36;
     for (const group of groups) {
       const { bundle, midpoint } = group;
@@ -142,9 +139,16 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
       });
     });
   }, [edges, positions]);
-  const width = Math.max(700, (Math.max(0, ...flatOutline.map(t => t.level)) + 1) * indentW + 60,
-    ...edgeLayout.map(edge => edge.lx + edge.labelWidth / 2 + 30));
-  const height = Math.max(400, flatOutline.length * (nodeH + rowGap) + 60, ...edgeLayout.map(edge => edge.ly + 30));
+  // 手動配置したノードの右側の接続ハンドルと、依存ラベルまでスクロールできるようにする。
+  let width = 700, height = Math.max(400, flatOutline.length * (nodeH + rowGap) + 60);
+  for (const p of Object.values(positions)) {
+    width = Math.max(width, p.x + indentW + 30);
+    height = Math.max(height, p.y + nodeH + 30);
+  }
+  for (const edge of edgeLayout) {
+    width = Math.max(width, edge.lx + edge.labelWidth / 2 + 30);
+    height = Math.max(height, edge.ly + 30);
+  }
 
   // 描画領域（画面）いっぱいを使う：コンテナの実サイズをResizeObserverで追跡し、
   // ノード配置から求めた必要サイズより広ければキャンバスをその分まで広げる。
@@ -163,13 +167,29 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const svgWidth = Math.max(width, viewSize.w);
-  const svgHeight = Math.max(height, viewSize.h - 40); // 40 = 上部の操作説明バーの高さ分
+  // 端までスクロールした状態でノードを内側へ動かしても、描画領域の縮小で
+  // スクロール位置がずれてドラッグ量に加算されないよう、表示中の範囲を維持する。
+  const [scrollBounds, setScrollBounds] = useState({ w: 0, h: 0 });
+  const svgWidth = Math.max(width, viewSize.w, scrollBounds.w);
+  const svgHeight = Math.max(height, viewSize.h - 40, scrollBounds.h); // 40 = 上部の操作説明バーの高さ分
 
-  const dragRef = useRef(null);
   const [edgeEdit, setEdgeEdit] = useState(null);
   const [linkDrag, setLinkDrag] = useState(null); // ドラッグによる依存関係作成（ガントチャートと同じ操作性）
   const svgRef = useRef(null);
+  const opener = useRef(null);
+  // Only the identity is local. Read type, lag and label position from the
+  // current plan, including both original dates for an occurrence edge.
+  const activeEdge = edgeEdit && edgeLayout.find(edge => edge.key === edgeEdit);
+  useEffect(() => {
+    if (edgeEdit && !activeEdge) setEdgeEdit(null);
+  }, [edgeEdit, activeEdge]);
+  function closeEditor() {
+    setEdgeEdit(null);
+    if (opener.current?.isConnected) opener.current.focus();
+  }
+  function editLabel({ task, dep, label }) {
+    return tr("network.editDependency", { from: byId[dep.id]?.name || dep.id, to: task.name, label });
+  }
 
   function findNodeAt(x, y) {
     for (const t of allNodes) {
@@ -207,27 +227,44 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
   }
 
   function onNodePointerDown(e, id) {
+    if (!e.isPrimary || e.button !== 0) return;
+    e.preventDefault(); // ノード名のテキスト選択が次のドラッグを奪わないようにする。
     e.stopPropagation();
     setSelectedId(id);
     const orig = positions[id];
-    if (!orig) return; // 対象ノードの位置が取得できない場合は何もしない（不整合な状態でドラッグを開始しない）
-
-    dragRef.current = { id, startX: e.clientX, startY: e.clientY, origX: orig.x, origY: orig.y };
+    if (!orig) return;
+    const start = svgPointFromRef(svgRef, e);
+    let moved = false;
+    function position(ev) {
+      const p = svgPointFromRef(svgRef, ev);
+      return { id, x: Math.max(0, orig.x + (p.x - start.x)), y: Math.max(0, orig.y + (p.y - start.y)) };
+    }
     startPointerDrag(e, {
-      onMove: (ev) => {
-        if (!dragRef.current) return;
-        const dx = ev.clientX - dragRef.current.startX, dy = ev.clientY - dragRef.current.startY;
-        const dragId = dragRef.current.id, ox = dragRef.current.origX, oy = dragRef.current.origY;
-        setTasks(prev => prev.map(t => (t.id === dragId ? { ...t, diagX: ox + dx, diagY: oy + dy } : t)));
+      onMove: ev => {
+        if (ev.pointerId !== e.pointerId) return;
+        if (!moved) {
+          const host = containerRef.current;
+          if (!host) return;
+          setScrollBounds({ w: host.scrollLeft ? svgWidth : 0, h: host.scrollTop ? svgHeight : 0 });
+          moved = true;
+        }
+        setNodeDrag(position(ev));
       },
-      onEnd: () => { dragRef.current = null; },
-      onCancel: () => { dragRef.current = null; },
+      onEnd: ev => {
+        setNodeDrag(null);
+        if (!moved || ev.pointerId !== e.pointerId) return;
+        const { x, y } = position(ev);
+        if (x === orig.x && y === orig.y) return;
+        // 確定した移動だけを1回のUndo・自動保存の単位にする。
+        setTasks(prev => prev.map(t => t.id === id ? { ...t, diagX: x, diagY: y } : t));
+      },
+      onCancel: () => setNodeDrag(null),
     });
   }
 
   function mutateEdge(edge, change) {
     setTasks(prev => prev.map(task => {
-      if (task.id !== edge.to) return task;
+      if (task.id !== edge.task.id) return task;
       if (edge.targetDate) {
         const override = task.occurrenceOverrides?.[edge.targetDate];
         if (!override) return task;
@@ -237,15 +274,18 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
     }));
   }
   function removeEdge(edge) {
-    mutateEdge(edge, deps => deps.filter(dep => dependencyKey(dep) !== edge.key));
+    const key = dependencyKey(edge.dep);
+    mutateEdge(edge, deps => deps.filter(dep => dependencyKey(dep) !== key));
     setEdgeEdit(null);
   }
   function updateEdge(edge, patch) {
-    mutateEdge(edge, deps => deps.map(dep => dependencyKey(dep) === edge.key ? { ...dep, ...patch } : dep));
+    const key = dependencyKey(edge.dep);
+    mutateEdge(edge, deps => deps.map(dep => dependencyKey(dep) === key ? { ...dep, ...patch } : dep));
   }
   // 整頓表示：ドラッグで動かした位置（diagX/diagY）をすべて解除し、WBS番号順（アウトライン）に
   // 基づく自動配置に戻す。
   function tidyLayout() {
+    setScrollBounds({ w: 0, h: 0 });
     setTasks(prev => prev.map(t => {
       if (t.diagX == null && t.diagY == null) return t;
       const { diagX, diagY, ...rest } = t;
@@ -275,7 +315,15 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
           )}
         </div>
       </div>
-      <svg ref={svgRef} width={svgWidth} height={svgHeight} onClick={() => { setEdgeEdit(null); }}>
+      {/* Anchor the editor at the SVG origin, even when the legend wraps. */}
+      {activeEdge && (
+        <div className="relative h-0">
+          <NetworkDependencyEditor key={activeEdge.key} edge={activeEdge} label={editLabel(activeEdge)}
+            onUpdate={patch => updateEdge(activeEdge, patch)}
+            onRemove={() => removeEdge(activeEdge)} onClose={closeEditor} />
+        </div>
+      )}
+      <svg ref={svgRef} width={svgWidth} height={svgHeight} onClick={() => setEdgeEdit(null)}>
         <defs>
           <marker id="arrow2" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
             <path d="M0,0 L7,3.5 L0,7 Z" fill="#94A3B8" />
@@ -314,16 +362,16 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
         })}
         {edgeLayout.map(({ task: t, dep, targetDate, key, label, labelWidth, lx, ly, parallel }) => {
           const critical = schedule.get(dep.id)?.critical && schedule.get(t.id)?.critical;
-          const editLabel = tr("network.editDependency", { from: byId[dep.id]?.name || dep.id, to: t.name, label });
-          const openEditor = () => setEdgeEdit({ from: dep.id, to: t.id, key: dependencyKey(dep), targetDate, type: dep.type, lag: dep.lag, x: lx, y: ly });
+          const name = editLabel({ task: t, dep, label });
+          const openEditor = e => { opener.current = e.currentTarget; setEdgeEdit(key); };
           return (
             <g key={key}>
               <g data-network-edge={key} data-network-from={dep.id} data-network-to={t.id}
                 data-source-occurrence={dep.occurrenceDate} data-target-occurrence={targetDate || undefined} data-parallel-edge={parallel || undefined}
-                role="button" tabIndex={0} aria-label={editLabel} className="focus-visible:outline-2 focus-visible:outline-indigo-600" style={{ cursor: "pointer" }}
-                onClick={e => { e.stopPropagation(); openEditor(); }}
-                onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); openEditor(); } }}>
-                <title>{editLabel}</title>
+                role="button" tabIndex={0} aria-label={name} aria-expanded={edgeEdit === key} className="focus-visible:outline-2 focus-visible:outline-indigo-600" style={{ cursor: "pointer" }}
+                onClick={e => { e.stopPropagation(); openEditor(e); }}
+                onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); openEditor(e); } }}>
+                <title>{name}</title>
                 <rect x={lx - labelWidth / 2} y={ly - 9} width={labelWidth} height={parallel ? 18 : 16} rx={3} fill="white" stroke="#E2E8F0" />
                 <text x={lx} y={ly + 3} fontSize={9.5} textAnchor="middle" fill={critical ? "#DC2626" : "#64748B"}>{label}</text>
               </g>
@@ -334,11 +382,11 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
           const p = positions[t.id]; if (!p) return null;
           const s = schedule.get(t.id);
           const isSel = selectedId === t.id;
-          const isGroup = hasChildrenOf.has(t.id);
+          const isGroup = t.hasChildren;
           return (
             <g key={t.id} transform={`translate(${p.x},${p.y})`} onPointerDown={e => onNodePointerDown(e, t.id)} style={{ cursor: "grab", touchAction: "none" }}>
               <rect width={nodeW} height={nodeH} rx={8}
-                fill={t.milestone ? "#FFFBEB" : s?.critical ? "#FEF2F2" : isGroup ? "#F8FAFC" : "white"}
+                fill={!isGroup && t.milestone ? "#FFFBEB" : s?.critical ? "#FEF2F2" : isGroup ? "#F8FAFC" : "white"}
                 stroke={isSel ? "#4F46E5" : s?.critical ? "#EF4444" : "#CBD5E1"} strokeWidth={isSel ? 2 : 1.2}
                 strokeDasharray={isGroup ? "4,2" : undefined} />
               <rect x={4} y={6} width={4} height={nodeH - 12} rx={2} fill={colorFor(t.id)} opacity={0.85} />
@@ -346,7 +394,7 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
               <text x={16} y={36} fontSize={9.5} fill="#64748B">{tr("gantt.tooltip.period", { start: fmtDate(s?.schedStart), finish: fmtDate(s?.schedFinish) })}</text>
               <text x={16} y={48} fontSize={9.5} fill={s?.critical ? "#DC2626" : "#94A3B8"}>
                 {isGroup
-                  ? tr("network.group", { count: countDescendantLeaves(t.id) })
+                  ? tr("network.group", { count: leafCounts.get(t.id) })
                   : t.milestone
                     ? (t.milestoneMode === "fixed" ? tr("network.fixedMilestone") : tr("network.milestone"))
                     : t.recurrence ? tr("recurrence.networkCount", { count: s?.occurrences?.length || 0 }) : tr("network.float", { days: String(s?.float ?? "-") })}
@@ -362,16 +410,6 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
             stroke="#4F46E5" strokeWidth={1.5} strokeDasharray="4,3" fill="none" markerEnd="url(#arrowLink)" />
         )}
       </svg>
-      {edgeEdit && (
-        <div data-network-edge-editor="true" style={{ position: "absolute", left: edgeEdit.x + 8, top: edgeEdit.y + 8 }} className="bg-white border border-slate-200 rounded-md shadow-lg p-2 flex items-center gap-1 z-20" onClick={e => e.stopPropagation()}>
-          <select aria-label={tr("network.dependencyType")} value={edgeEdit.type} onChange={e => { updateEdge(edgeEdit, { type: e.target.value }); setEdgeEdit({ ...edgeEdit, type: e.target.value }); }} className="text-xs border border-slate-200 rounded-sm px-1 py-0.5">
-            {DEP_TYPES.map(dt => <option key={dt} value={dt}>{dt}</option>)}
-          </select>
-          <input type="number" value={edgeEdit.lag} onChange={e => { const v = parseInt(e.target.value || "0", 10); updateEdge(edgeEdit, { lag: v }); setEdgeEdit({ ...edgeEdit, lag: v }); }} className="w-14 text-xs border border-slate-200 rounded-sm px-1 py-0.5 font-mono" title={tr("network.lagTitle")} aria-label={tr("network.lagTitle")} />
-          <button onClick={() => removeEdge(edgeEdit)} title={tr("network.removeEdge")} aria-label={tr("network.removeEdge")} className="text-red-500 hover:text-red-700"><Trash2 size={13} /></button>
-          <button onClick={() => setEdgeEdit(null)} title={tr("common.close")} aria-label={tr("common.close")} className="text-slate-400 hover:text-slate-700"><X size={13} /></button>
-        </div>
-      )}
     </div>
   );
 }
