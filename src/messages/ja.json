@@ -433,6 +433,8 @@
   },
   "versions": {
     "defaultName": "バージョン {n}",
+    "rowName": "#{row} · {name}",
+    "untitled": "（名前なし）",
     "namePlaceholder": "バージョン名（例: 初期計画）",
     "nameLabel": "バージョン名",
     "save": "現在のスケジュールを保存",

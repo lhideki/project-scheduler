@@ -24,6 +24,7 @@ import {
 import { buildExportFilename } from "./lib/exportFilename.js";
 import { useUtcToday } from "./components/useUtcToday.js";
 import { seedData } from "./lib/seedData.js";
+import { nextVersionName, versionLabels } from "./lib/versionNames.js";
 import { buildVersionSnapshot, hasFullVersionSnapshot, previewVersionImport, restoreVersionSnapshot } from "./lib/versionSnapshot.js";
 import { createTaskHistory, taskHistoryReducer, canUndoTasks, canRedoTasks } from "./lib/history.js";
 import { createProjectStorage } from "./storage.js";
@@ -174,6 +175,7 @@ export default function App() {
   const [sprints, setSprints] = useState(initialProject.sprints);
   const [calendarExceptions, setCalendarExceptions] = useState(initialProject.calendarExceptions);
   const [versions, setVersions] = useState(initialProject.versions);
+  const versionNames = useMemo(() => versionLabels(versions, t), [versions, t]);
   // A file read/confirmation can outlive version edits; merge only against committed history.
   const versionsRef = useRef(versions);
   useLayoutEffect(() => { versionsRef.current = versions; }, [versions]);
@@ -720,7 +722,7 @@ export default function App() {
     ) ? null : previous);
   }, [tasks, resources, sprints, calendarExceptions, levelingOn]);
 
-  async function saveVersion(name) {
+  async function saveVersion(name = nextVersionName(versions, t)) {
     const v = buildVersionSnapshot({ tasks, resources, sprints, calendarExceptions, levelingOn }, schedule, name);
     const next = [v, ...versions];
     setVersions(next);
@@ -730,7 +732,7 @@ export default function App() {
     const version = versions.find(v => v.id === id);
     if (!version) return;
     requestConfirm(
-      t("versions.confirmDelete", { name: version.name, createdAt: fmtDateTime(version.createdAt) }),
+      t("versions.confirmDelete", { name: versionNames.get(id), createdAt: fmtDateTime(version.createdAt) }),
       () => {
         // A delayed linked read can load a different snapshot with the same ID.
         if (!versionsRef.current.includes(version)) return;
@@ -748,7 +750,7 @@ export default function App() {
       return;
     }
     const clearsCalendar = !Array.isArray(v.rawCalendarExceptions) && calendarExceptions.length > 0;
-    const message = [t("confirm.restoreVersion", { name: v.name, createdAt: fmtDateTime(v.createdAt) })];
+    const message = [t("confirm.restoreVersion", { name: versionNames.get(id), createdAt: fmtDateTime(v.createdAt) })];
     if (clearsCalendar) message.push(t("confirm.restoreVersionLegacyCalendar", { count: calendarExceptions.length }));
     if (typeof v.rawLevelingOn !== "boolean") message.push(t("confirm.restoreVersionLegacyLeveling"));
     requestConfirm(
@@ -763,7 +765,7 @@ export default function App() {
         setCalendarExceptions(restored.calendarExceptions);
         setLevelingOn(restored.levelingOn);
         setSelectedId(null);
-        showToast(t("toast.versionRestored", { name: v.name }));
+        showToast(t("toast.versionRestored", { name: versionNames.get(id) }));
       },
       t("confirm.restoreLabel"),
       clearsCalendar,
@@ -1236,7 +1238,7 @@ export default function App() {
             collapsed={collapsed} setCollapsed={setCollapsed}
             dayWidth={dayWidth} setDayWidth={setDayWidth}
             colWidths={colWidths} setColWidths={setColWidths}
-            versions={versions} baselineVersionId={baselineVersionId} setBaselineVersionId={setBaselineVersionId}
+            versions={versions} versionNames={versionNames} baselineVersionId={baselineVersionId} setBaselineVersionId={setBaselineVersionId}
             requestConfirm={requestConfirm}
             autoScheduleHighlightIds={autoScheduleHighlightIds}
             taskContextRevision={taskContextRevision}
@@ -1269,7 +1271,7 @@ export default function App() {
           />
         )}
         {tab === "versions" && (
-          <VersionsView key={projectRevision} versions={versions} onSave={saveVersion} onDelete={deleteVersion} onRename={renameVersion} onRestore={restoreVersion} resources={resources} />
+          <VersionsView key={projectRevision} versions={versions} versionNames={versionNames} onSave={saveVersion} onDelete={deleteVersion} onRename={renameVersion} onRestore={restoreVersion} resources={resources} />
         )}
       </div>
 
