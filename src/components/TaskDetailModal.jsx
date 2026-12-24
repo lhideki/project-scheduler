@@ -5,7 +5,10 @@ import { formatDepLabel, dependencyKey } from "../lib/deps.js";
 import { effortHundredths } from "../lib/effortPrecision.js";
 import { IconBtn } from "./IconBtn.jsx";
 import { useI18n } from "./I18nProvider.jsx";
+import { MilestoneProgress } from "./MilestoneProgress.jsx";
 import { RecurrenceEditor } from "./RecurrenceEditor.jsx";
+import { MissingSprintButtons } from "./MissingSprintButtons.jsx";
+import { splitSprintAssignments } from "../lib/sprints.js";
 import { isRecurringTask, generateOccurrences, MAX_RECURRENCE_SPAN_DAYS } from "../lib/recurrence.js";
 import { DepInput } from "./DepInput.jsx";
 import { useVisualViewport } from "./useVisualViewport.js";
@@ -30,6 +33,8 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
   const viewportStyle = useVisualViewport();
   const panel = useDialogFocus(task?.id);
   const progressLabelId = React.useId();
+  const assigneeInputId = React.useId();
+  const sprintGroup = React.useRef(null);
   useEffect(() => {
     function onKey(e) { if (e.key === "Escape" && !e.isComposing && e.keyCode !== 229) onClose(); }
     window.addEventListener("keydown", onKey);
@@ -41,6 +46,8 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
   const progress = task.progress || 0;
   const sched = schedule.get(task.id);
   const recurring = isRecurringTask(task);
+  const { missing } = splitSprintAssignments(sprints, task.sprintIds);
+  const missingAssignee = task.assigneeId && !resources.some(r => r.id === task.assigneeId);
 
   const successors = tasks.flatMap(x => {
     const activeDates = new Set(isRecurringTask(x) ? generateOccurrences(x).occurrences.map(o => o.occurrenceDate) : []);
@@ -67,7 +74,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
         <div className={"flex items-center justify-between px-4 py-3 border-b border-slate-100 sticky top-0 bg-white rounded-t-xl" + (recurring ? " z-20" : "")}>
           <div className="flex items-center gap-2 text-xs text-slate-400 font-mono">
             <span>WBS {task.wbsNo}</span>
-            {task.milestone && <Diamond size={11} className="text-amber-500" fill="#F59E0B" />}
+            {!isSummary && task.milestone && <Diamond size={11} className="text-amber-500" fill="#F59E0B" />}
             {isSummary && <span className="text-slate-400">{t("taskDetail.groupBadge")}</span>}
           </div>
           <button onClick={onClose} aria-label={t("common.close")} className="text-slate-400 hover:text-slate-700"><X size={16} /></button>
@@ -130,22 +137,27 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
 
           {!isSummary && (
             <div>
-              <label className="block text-[11px] text-slate-500 mb-1">{t("taskDetail.assignee")}</label>
-              <select value={task.assigneeId || ""} onChange={e => onUpdate({ assigneeId: e.target.value || null })}
+              <label htmlFor={assigneeInputId} className="block text-[11px] text-slate-500 mb-1">{t("taskDetail.assignee")}</label>
+              <select id={assigneeInputId} value={task.assigneeId || ""} onChange={e => onUpdate({ assigneeId: e.target.value || null })}
                 className="w-full border border-slate-200 rounded-md px-2.5 py-1.5 text-sm outline-hidden focus:border-indigo-400">
                 <option value="">{t("taskDetail.unassigned")}</option>
+                {missingAssignee && <option disabled value={task.assigneeId}>{t("wbs.missingAssignment", { id: task.assigneeId })}</option>}
                 {resources.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
               </select>
             </div>
           )}
 
           {!isSummary && (
-            <div>
+            <div role="group" aria-label={t("taskDetail.sprints")} tabIndex={-1} ref={sprintGroup}>
               <label className="block text-[11px] text-slate-500 mb-1">{t("taskDetail.sprints")}</label>
-              {sprints.length === 0 ? (
+              {!missing.length && sprints.length === 0 ? (
                 <div className="text-xs text-slate-400">{t("taskDetail.noSprints")}</div>
               ) : (
                 <div className="border border-slate-200 rounded-md divide-y divide-slate-100 max-h-40 overflow-y-auto">
+                  <MissingSprintButtons missing={missing} onRemove={id => {
+                    onUpdate({ sprintIds: task.sprintIds.filter(x => x !== id) });
+                    sprintGroup.current.focus({ preventScroll: true });
+                  }} />
                   {sprints.map(sp => {
                     const checked = (task.sprintIds || []).includes(sp.id);
                     return (
@@ -171,7 +183,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
 
           <div>
             <label id={progressLabelId} className="block text-[11px] text-slate-500 mb-1">
-              {recurring ? t("recurrence.aggregateProgress") : task.milestone ? t("common.done") : t("taskDetail.progress")}
+              {recurring ? t("recurrence.aggregateProgress") : !isSummary && task.milestone ? t("common.done") : t("taskDetail.progress")}
               {isSummary && <span className="text-slate-400 font-normal">{t("taskDetail.progressSummaryNote")}</span>}
             </label>
             {recurring ? (
@@ -180,7 +192,7 @@ export function TaskDetailModal({ task, schedule, tasks, resources, sprints, idT
               <div className="w-full border border-slate-100 bg-slate-50 rounded-md px-2.5 py-1.5 text-sm font-mono text-slate-500">{sched?.progress ?? 0}%</div>
             ) : task.milestone ? (
               <label className="flex items-center gap-2 text-sm text-slate-600">
-                <input type="checkbox" checked={(task.progress || 0) >= 100}
+                <MilestoneProgress progress={progress}
                   onChange={e => onUpdate({ progress: e.target.checked ? 100 : 0 })} />
                 {t("taskDetail.completed")}
               </label>

@@ -1,8 +1,21 @@
 import { describe, it, expect } from "vitest";
 import {
-  sprintColorForId, computeOverlappingSprintIds, detectSprintConflicts, SPRINT_PALETTE,
+  sprintColorForId, computeOverlappingSprintIds, detectSprintConflicts, splitSprintAssignments, SPRINT_PALETTE,
 } from "./sprints.js";
 import { createAppTranslator, formatSprintConflictReason } from "./i18n.js";
+
+describe("splitSprintAssignments", () => {
+  it("keeps catalog order and reports distinct missing IDs in task order without editing the task", () => {
+    const a = { id: "a", name: "Sprint" }, b = { id: "b", name: "Sprint" };
+    const ids = Object.freeze(["b", "old-2", "old-1", "a", "old-2"]);
+    expect(splitSprintAssignments([a, b], ids)).toEqual({ selected: [a, b], missing: ["old-2", "old-1"] });
+    expect(splitSprintAssignments([], ids)).toEqual({ selected: [], missing: ["b", "old-2", "old-1", "a"] });
+  });
+
+  it("accepts unset and empty assignments", () => {
+    for (const ids of [undefined, []]) expect(splitSprintAssignments([{ id: "a" }], ids)).toEqual({ selected: [], missing: [] });
+  });
+});
 
 describe("sprintColorForId", () => {
   it("同じIDには常に同じ配色を返す", () => {

@@ -257,9 +257,8 @@ var toUnits = (days) => Math.round(days * ALLOCATION_UNITS_PER_DAY);
 function dailyLoads(cal, startStr, duration) {
   if (duration <= 0) return [];
   const totalDays = Math.max(1, Math.ceil(duration - 1e-9));
-  const fullDays = Math.floor(duration + 1e-9);
-  const remainder = duration - fullDays;
-  const loadFor = (dayIndex) => dayIndex === totalDays && remainder > 1e-9 ? remainder : 1;
+  const finalLoad = Math.min(1, duration - (totalDays - 1));
+  const loadFor = (dayIndex) => dayIndex === totalDays ? finalLoad : 1;
   const d = parseISO(cal.snapForward(startStr));
   const loads = [{ date: toISO(d), load: loadFor(1) }];
   let count = 1;
@@ -899,7 +898,6 @@ function levelResources(tasks, cpmResult, resources, cal, sprints) {
   const ledger = createCapacityLedger();
   const placed = {};
   const allocations = {};
-  const remaining = new Set(leaves.map((t) => t.id));
   const warnings = [];
   const fixed = leaves.filter((t) => isOccurrenceTask(t));
   fixed.forEach((task) => {
@@ -907,7 +905,6 @@ function levelResources(tasks, cpmResult, resources, cal, sprints) {
     const alloc = occurrenceLoads(task);
     if (task.duration > 0) allocations[task.id] = { alloc, idle: [] };
     if (task.assigneeId && resById[task.assigneeId]) commitAllocation(ledger, task.assigneeId, task.id, alloc);
-    remaining.delete(task.id);
   });
   fixed.forEach((task) => {
     const resource = resById[task.assigneeId];
@@ -963,18 +960,20 @@ function levelResources(tasks, cpmResult, resources, cal, sprints) {
       }
     });
   }
-  let guardOuter = 0;
-  while (remaining.size && guardOuter < leaves.length + 5) {
-    guardOuter++;
-    let ready = [...remaining].filter(isReady);
-    if (ready.length === 0) ready = [...remaining];
-    ready.sort((a, b) => {
-      const fa = cpmResult.get(a)?.float ?? 0, fb = cpmResult.get(b)?.float ?? 0;
-      if (fa !== fb) return fa - fb;
-      const wa = wbsOrder[a] ?? 999999, wb = wbsOrder[b] ?? 999999;
-      return wa - wb;
-    });
-    const id = ready[0];
+  const remaining = new Set(leaves.filter((t) => !isOccurrenceTask(t)).map((t) => t.id).sort((a, b) => {
+    const fa = cpmResult.get(a)?.float ?? 0, fb = cpmResult.get(b)?.float ?? 0;
+    if (fa !== fb) return fa - fb;
+    return (wbsOrder[a] ?? 999999) - (wbsOrder[b] ?? 999999);
+  }));
+  while (remaining.size) {
+    let id = remaining.values().next().value;
+    for (const candidate of remaining) {
+      if (isReady(candidate)) {
+        id = candidate;
+        break;
+      }
+    }
+    remaining.delete(id);
     const task = byId[id];
     const hasProgress = (task.progress || 0) > 0;
     const fixedDate = fixedMilestoneDate(task);
@@ -982,7 +981,6 @@ function levelResources(tasks, cpmResult, resources, cal, sprints) {
       const start2 = snapTaskStart(cal, task.startDate, fixedDate, hasProgress);
       if (usesCapacity(task)) placeWithCapacity(task, start2, true);
       else placeContiguous(task, start2);
-      remaining.delete(id);
       continue;
     }
     let minStart = null;
@@ -1011,7 +1009,6 @@ function levelResources(tasks, cpmResult, resources, cal, sprints) {
     const start = minStart === fixedDate ? fixedDate : cal.snapForward(minStart);
     if (usesCapacity(task)) placeWithCapacity(task, start, false);
     else placeContiguous(task, start);
-    remaining.delete(id);
   }
   return { placed, warnings, allocations };
 }
@@ -1056,7 +1053,7 @@ function computeAutoSchedule(tasks, cal, projectStart, sprints, resources, opts 
   const auto = runCPM(tasks, cal, projectStart, sprints, { respectManualPins: false });
   const out = /* @__PURE__ */ new Map();
   tasks.forEach((t) => {
-    if (isRecurringTask(t) || isOccurrenceTask(t) || isGroupId(tasks, t.id)) return;
+    if (isRecurringTask(t) || isOccurrenceTask(t)) return;
     const s = auto.result.get(t.id);
     if (s && s.schedStart && !s.isSummary) out.set(t.id, s.schedStart);
   });
@@ -4353,6 +4350,7 @@ var ja_default = {
     listSeparator: "\u3001",
     bullet: "\u30FB",
     done: "\u5B8C\u4E86",
+    partialProgress: "\u9032\u6357\u7387 {progress}%",
     notDone: "\u672A\u5B8C\u4E86"
   },
   header: {
@@ -4427,6 +4425,7 @@ var ja_default = {
     versionRestoreUnsupported: "\u3053\u306E\u30D0\u30FC\u30B8\u30E7\u30F3\u306F\u5FA9\u5143\u306B\u5BFE\u5FDC\u3057\u3066\u3044\u307E\u305B\u3093\uFF08\u53E4\u3044\u5F62\u5F0F\u3067\u4FDD\u5B58\u3055\u308C\u3066\u3044\u307E\u3059\uFF09",
     versionRestored: "\u30D0\u30FC\u30B8\u30E7\u30F3\u300C{name}\u300D\u306E\u72B6\u614B\u306B\u623B\u3057\u307E\u3057\u305F",
     exportedJson: "\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u3092JSON\u30D5\u30A1\u30A4\u30EB\u306B\u66F8\u304D\u51FA\u3057\u307E\u3057\u305F",
+    exportedCompatibleJson: "\u5C65\u6B74{total}\u4EF6\u306E\u3046\u3061{kept}\u4EF6\u3092\u542B\u3080\u5225\u306EJSON\u3092\u66F8\u304D\u51FA\u3057\u307E\u3057\u305F",
     exportedSharedHtml: "\u5171\u6709\u7528HTML\u3092\u66F8\u304D\u51FA\u3057\u307E\u3057\u305F\uFF08\u3053\u306E\u30D5\u30A1\u30A4\u30EB\u3092\u958B\u304F\u3068\u66F8\u304D\u51FA\u3057\u6642\u70B9\u306E\u30B9\u30B1\u30B8\u30E5\u30FC\u30EB\u304C\u8868\u793A\u3055\u308C\u307E\u3059\uFF09",
     exportSharedHtmlFailed: "\u5171\u6709\u7528HTML\u306E\u66F8\u304D\u51FA\u3057\u306B\u5931\u6557\u3057\u307E\u3057\u305F",
     mermaidCopied: "Mermaid\u8A18\u6CD5\u306E\u30AC\u30F3\u30C8\u30C1\u30E3\u30FC\u30C8\u3092\u30AF\u30EA\u30C3\u30D7\u30DC\u30FC\u30C9\u306B\u30B3\u30D4\u30FC\u3057\u307E\u3057\u305F",
@@ -4561,6 +4560,8 @@ var ja_default = {
     depsPlaceholder: "\u4F8B: 1.2FS+1",
     colResizeTitle: "\u30C9\u30E9\u30C3\u30B0\u3067\u5217\u5E45\u3092\u5909\u66F4\uFF08\u30C0\u30D6\u30EB\u30AF\u30EA\u30C3\u30AF\u3067\u65E2\u5B9A\u5E45\u306B\u623B\u3059\uFF09",
     sprintSelectTitle: "\u7D10\u4ED8\u3051\u308B\u30B9\u30D7\u30EA\u30F3\u30C8",
+    missingAssignment: "\u672A\u767B\u9332\uFF08{id}\uFF09",
+    removeMissingSprint: "\u53C2\u7167\u5148\u306E\u306A\u3044\u30B9\u30D7\u30EA\u30F3\u30C8\uFF08{id}\uFF09\u3092\u89E3\u9664",
     noSprints: "\u30B9\u30D7\u30EA\u30F3\u30C8\u304C\u3042\u308A\u307E\u305B\u3093",
     milestoneMode: {
       fixed: "\u56FA\u5B9A",
@@ -4630,6 +4631,11 @@ var ja_default = {
     },
     row: {
       dragTitle: "\u30C9\u30E9\u30C3\u30B0\u3067\u4E26\u3079\u66FF\u3048",
+      expandGroup: "WBS {number} {name} \u3092\u5C55\u958B",
+      collapseGroup: "WBS {number} {name} \u3092\u6298\u308A\u305F\u305F\u3080",
+      predecessors: "\u5148\u884C\u30BF\u30B9\u30AF",
+      averageProgress: "\u5E73\u5747\u9032\u6357\u7387\uFF08%\uFF09",
+      milestoneMode: "\u30DE\u30A4\u30EB\u30B9\u30C8\u30FC\u30F3\u306E\u30E2\u30FC\u30C9",
       selectTitle: "\u884C\u3092\u9078\u629E\uFF08\u30B3\u30D4\u30FC\uFF0F\u8CBC\u308A\u4ED8\u3051\u5BFE\u8C61\uFF09",
       toTask: "\u30AF\u30EA\u30C3\u30AF\u3067\u30BF\u30B9\u30AF\u306B\u5909\u66F4",
       toMilestone: "\u30AF\u30EA\u30C3\u30AF\u3067\u30DE\u30A4\u30EB\u30B9\u30C8\u30FC\u30F3\u306B\u5909\u66F4",
@@ -4785,11 +4791,13 @@ var ja_default = {
   },
   network: {
     tidy: "\u6574\u9813\u8868\u793A",
+    legend: "\u30CD\u30C3\u30C8\u30EF\u30FC\u30AF\u56F3\u306E\u51E1\u4F8B",
     group: "\u30B0\u30EB\u30FC\u30D7\uFF08\u914D\u4E0B {count}\u4EF6\uFF09",
     fixedMilestone: "\u56FA\u5B9A\u30DE\u30A4\u30EB\u30B9\u30C8\u30FC\u30F3",
     milestone: "\u30DE\u30A4\u30EB\u30B9\u30C8\u30FC\u30F3",
     float: "\u30D5\u30ED\u30FC\u30C8 {days}\u65E5",
     lagTitle: "\u30E9\u30B0\uFF08workday\uFF09",
+    invalidLag: "\u30E9\u30B0\u306F2\u3084-1\u306A\u3069\u7A3C\u50CD\u65E5\u5358\u4F4D\u306E\u6574\u6570\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002\u5909\u66F4\u306F\u53CD\u6620\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002",
     removeEdge: "\u4F9D\u5B58\u95A2\u4FC2\u3092\u524A\u9664",
     editDependency: "{from}\u304B\u3089{to}\u3078\u306E\u4F9D\u5B58\u95A2\u4FC2\u3092\u7DE8\u96C6\uFF1A{label}",
     dependencyType: "\u4F9D\u5B58\u95A2\u4FC2\u306E\u7A2E\u985E"
@@ -4808,6 +4816,7 @@ var ja_default = {
     incompleteTitle: "\u5225\u306E\u30BF\u30D6\u3067\u4FDD\u5B58\u304C\u4E2D\u65AD\u3055\u308C\u307E\u3057\u305F",
     incompleteRead: "\u8A08\u753B\u3068\u5C65\u6B74\u304C\u4E00\u81F4\u3057\u306A\u3044\u53EF\u80FD\u6027\u304C\u3042\u308B\u305F\u3081\u3001\u8AAD\u307F\u8FBC\u307F\u3092\u6B62\u3081\u307E\u3057\u305F\u3002\u5143\u306E\u30BF\u30D6\u3067JSON\u3078\u9000\u907F\u3057\u3001\u4FDD\u5B58\u3092\u518D\u8A66\u884C\u3057\u3066\u304F\u3060\u3055\u3044\u3002\u4FDD\u5B58\u304C\u5B8C\u4E86\u3057\u305F\u3089\u3001\u3053\u306E\u753B\u9762\u3092\u8AAD\u307F\u8FBC\u307F\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
     reload: "\u8AAD\u307F\u8FBC\u307F\u76F4\u3059",
+    reloadUnsaved: "\u518D\u8AAD\u307F\u8FBC\u307F\u524D\u306E\u672A\u4FDD\u5B58\u306E\u7DE8\u96C6\u306F\u53CD\u6620\u3057\u3066\u3044\u307E\u305B\u3093\u3002\u3053\u306E\u753B\u9762\u3092\u96E2\u308C\u308B\u524D\u306B\u3001\u7DE8\u96C6\u3068\u5C65\u6B74\u3092\u5225\u306EJSON\u306B\u9000\u907F\u3067\u304D\u307E\u3059\u3002",
     reloadConflict: "\u4FDD\u5B58\u5148\u306E\u5185\u5BB9\u304C\u5909\u308F\u3063\u305F\u305F\u3081\u3001\u518D\u8AAD\u307F\u8FBC\u307F\u524D\u306E\u7DE8\u96C6\u306F\u53CD\u6620\u3057\u3066\u3044\u307E\u305B\u3093\u3002\u3053\u306E\u753B\u9762\u3092\u96E2\u308C\u308B\u524D\u306B\u3001\u7DE8\u96C6\u3068\u5C65\u6B74\u3092\u5225\u306EJSON\u306B\u9000\u907F\u3067\u304D\u307E\u3059\u3002",
     currentBackupHelp: "\u3053\u306EJSON\u306B\u306F\u73FE\u5728\u306E\u753B\u9762\u306E\u5185\u5BB9\u3060\u3051\u304C\u5165\u308A\u307E\u3059\u3002\u518D\u8AAD\u307F\u8FBC\u307F\u524D\u306E\u7DE8\u96C6\u306F\u5225\u306B\u9000\u907F\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
     reloadUnrestored: "\u4FDD\u5B58\u30C7\u30FC\u30BF\u3092\u5FA9\u5143\u3067\u304D\u306A\u304B\u3063\u305F\u305F\u3081\u3001\u518D\u8AAD\u307F\u8FBC\u307F\u524D\u306E\u7DE8\u96C6\u306F\u53CD\u6620\u3057\u3066\u3044\u307E\u305B\u3093\u3002\u3053\u306E\u753B\u9762\u3092\u96E2\u308C\u308B\u524D\u306B\u3001\u7DE8\u96C6\u3068\u5C65\u6B74\u3092\u5225\u306EJSON\u306B\u9000\u907F\u3067\u304D\u307E\u3059\u3002",
@@ -4823,6 +4832,8 @@ var ja_default = {
     html: "\u5171\u6709\u7528HTML\u3092\u4F5C\u6210\u3067\u304D\u307E\u305B\u3093",
     repair: "\u4EE5\u4E0B\u306E\u9805\u76EE\u3092\u4FEE\u6B63\u3057\u3001\u518D\u5EA6\u66F8\u304D\u51FA\u3057\u3066\u304F\u3060\u3055\u3044\u3002\u7DE8\u96C6\u4E2D\u306E\u8A08\u753B\u3068\u5C65\u6B74\u306F\u753B\u9762\u306B\u6B8B\u3063\u3066\u3044\u307E\u3059\u3002",
     history: "\u4FDD\u5B58\u3057\u305F\u30D0\u30FC\u30B8\u30E7\u30F3\u306B\u4FEE\u6B63\u304C\u5FC5\u8981\u306A\u9805\u76EE\u304C\u3042\u308A\u307E\u3059\u3002\u753B\u9762\u306E\u5C65\u6B74\u3092\u3059\u3079\u3066\u6B8B\u3057\u305F\u307E\u307E\u3001\u73FE\u5728\u306E\u8A08\u753B\u3060\u3051\u3092\u5225\u30D5\u30A1\u30A4\u30EB\u306B\u66F8\u304D\u51FA\u305B\u307E\u3059\u3002",
+    compatibleSummary: "\u73FE\u5728\u306E\u8A08\u753B\u3068\u8AAD\u307F\u8FBC\u3081\u308B{kept}\u4EF6\u306E\u5C65\u6B74\u3092\u5225\u306EJSON\u306B\u66F8\u304D\u51FA\u305B\u307E\u3059\u3002\u4EE5\u4E0B\u306E{skipped}\u4EF6\u306F\u542B\u307E\u308C\u307E\u305B\u3093\u3002\u5168\u5C65\u6B74\u3092\u6B8B\u3059\u305F\u3081\u306B\u5143\u306E\u9000\u907F\u7528JSON\u3082\u4FDD\u7BA1\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+    jsonCompatible: "\u8AAD\u307F\u8FBC\u3081\u308B\u5C65\u6B74\u4ED8\u304D\u306EJSON\u3092\u5225\u306B\u66F8\u304D\u51FA\u3059",
     jsonCurrent: "\u5C65\u6B74\u306A\u3057\u3067JSON\u3092\u66F8\u304D\u51FA\u3059",
     htmlCurrent: "\u5C65\u6B74\u306A\u3057\u3067HTML\u3092\u66F8\u304D\u51FA\u3059"
   },
@@ -4859,6 +4870,7 @@ var ja_default = {
     parentCycle: "\u89AA\u5B50\u95A2\u4FC2\u304C\u5FAA\u74B0\u3057\u3066\u3044\u307E\u3059: {route}",
     parentMissing: "\u89AA\u30BF\u30B9\u30AF\u300C{id}\u300D\u304C\u5B58\u5728\u3057\u307E\u305B\u3093",
     assigneeMissing: "\u62C5\u5F53\u8005\u300C{id}\u300D\u304C\u5B58\u5728\u3057\u307E\u305B\u3093",
+    legacySprintId: "\u65E7\u5F62\u5F0F\u306E sprintId \u304C{count}\u4EF6\u3042\u308A\u307E\u3059\uFF08\u5148\u982D\u306F\u300C{name}\u300D\u3001ID\u300C{id}\u300D\uFF09\u3002JSON\u3092\u8AAD\u307F\u8FBC\u3093\u3060\u76F4\u5F8C\u3084CLI\u3067\u306F\u65E5\u7A0B\u306B\u53CD\u6620\u3055\u308C\u307E\u305B\u3093\u3002\u30D6\u30E9\u30A6\u30B6\u4FDD\u5B58\u304B\u3089\u306E\u5FA9\u5143\u3067\u65E5\u7A0B\u304C\u5909\u308F\u308B\u5834\u5408\u304C\u3042\u308A\u307E\u3059\u3002WBS\u3067\u5272\u308A\u5F53\u3066\u3092\u78BA\u8A8D\u3059\u308B\u304B\u3001JSON\u306E\u30B3\u30D4\u30FC\u3067 sprintIds \u914D\u5217\u306B\u79FB\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
     sprintMissing: "\u30B9\u30D7\u30EA\u30F3\u30C8\u300C{id}\u300D\u304C\u5B58\u5728\u3057\u307E\u305B\u3093",
     groupPredecessors: "\u30B0\u30EB\u30FC\u30D7\u300C{name}\u300D\u306B\u5148\u884C\u30BF\u30B9\u30AF\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u3059\uFF08\u4F9D\u5B58\u306F\u30EA\u30FC\u30D5\u30BF\u30B9\u30AF\u306B\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044\uFF09",
     sprintOverlap: "\u671F\u9593\u304C\u91CD\u8907\u3057\u3066\u3044\u308B\u30B9\u30D7\u30EA\u30F3\u30C8\u304C\u3042\u308A\u307E\u3059: {ids}",
@@ -4880,6 +4892,7 @@ var ja_default = {
     help: "\u7A7A\u6B04\u306B\u3059\u308B\u3068\u7121\u984C\u306E\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u306B\u306A\u308A\u307E\u3059\u3002"
   },
   dependencyInput: {
+    missingTask: "?[ID] \u306F\u53C2\u7167\u5148\u306E\u30BF\u30B9\u30AF\u304C\u898B\u3064\u304B\u3089\u306A\u3044\u5370\u3067\u3059\u3002\u4F9D\u5B58\u95A2\u4FC2\u306E\u7DE8\u96C6\u3092\u53CD\u6620\u3059\u308B\u306B\u306F\u3001?[ID] \u3092WBS\u756A\u53F7\u306B\u7F6E\u304D\u63DB\u3048\u308B\u304B\u3001\u8A72\u5F53\u3059\u308B\u6307\u5B9A\u5168\u4F53\u3092\u524A\u9664\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
     unknownWbs: "WBS\u756A\u53F7\u300C{no}\u300D\u306E\u30BF\u30B9\u30AF\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3002",
     invalidFormat: "\u300C{token}\u300D\u306F\u4F9D\u5B58\u95A2\u4FC2\u306E\u66F8\u5F0F\u304C\u6B63\u3057\u304F\u3042\u308A\u307E\u305B\u3093\uFF08\u4F8B: 1FS+2\uFF09\u3002",
     emptyToken: "\u7A7A\u306E\u9805\u76EE",
@@ -4999,6 +5012,7 @@ var en_default = {
     listSeparator: ", ",
     bullet: "\u2022 ",
     done: "Done",
+    partialProgress: "In progress ({progress}%)",
     notDone: "Not done"
   },
   header: {
@@ -5073,6 +5087,7 @@ var en_default = {
     versionRestoreUnsupported: "This version cannot be restored (it was saved in an old format)",
     versionRestored: 'Restored version "{name}"',
     exportedJson: "Exported the project to a JSON file",
+    exportedCompatibleJson: "Exported a separate JSON with {kept} of {total} versions",
     exportedSharedHtml: "Exported a shareable HTML file (opening it shows the schedule as of the export)",
     exportSharedHtmlFailed: "Failed to export the shareable HTML",
     mermaidCopied: "Copied the Gantt chart in Mermaid syntax to the clipboard",
@@ -5207,6 +5222,8 @@ var en_default = {
     depsPlaceholder: "e.g. 1.2FS+1",
     colResizeTitle: "Drag to resize the column (double-click to reset)",
     sprintSelectTitle: "Sprints to link",
+    missingAssignment: "Missing ({id})",
+    removeMissingSprint: "Remove missing sprint ({id})",
     noSprints: "No sprints",
     milestoneMode: {
       fixed: "Fixed",
@@ -5276,6 +5293,11 @@ var en_default = {
     },
     row: {
       dragTitle: "Drag to reorder",
+      expandGroup: "Expand WBS {number} {name}",
+      collapseGroup: "Collapse WBS {number} {name}",
+      predecessors: "Predecessors",
+      averageProgress: "Average progress (%)",
+      milestoneMode: "Milestone mode",
       selectTitle: "Select the row (for copy/paste)",
       toTask: "Click to change to a task",
       toMilestone: "Click to change to a milestone",
@@ -5431,11 +5453,13 @@ var en_default = {
   },
   network: {
     tidy: "Auto layout",
+    legend: "Network legend",
     group: "Group ({count, plural, one {# task} other {# tasks}})",
     fixedMilestone: "Fixed milestone",
     milestone: "Milestone",
     float: "Float {days}d",
     lagTitle: "Lag (workdays)",
+    invalidLag: "Enter whole workdays, such as 2 or -1. The lag has not changed.",
     removeEdge: "Remove dependency",
     editDependency: "Edit dependency from {from} to {to}: {label}",
     dependencyType: "Dependency type"
@@ -5454,6 +5478,7 @@ var en_default = {
     incompleteTitle: "A save was interrupted in another tab",
     incompleteRead: "Loading paused because the plan and version history may not match. In the original tab, back up as JSON and retry saving. Reload this page once the save succeeds.",
     reload: "Reload this page",
+    reloadUnsaved: "Your unsaved edits from before the reload were not applied. You can download them with their history as a separate JSON file before leaving this page.",
     reloadConflict: "The saved data changed, so your edits from before the reload were not applied. You can back up those edits and their history separately before leaving this page.",
     currentBackupHelp: "This backup contains only what is on screen. Download your earlier edits separately.",
     reloadUnrestored: "The saved data could not be restored. Your edits from before the reload were not applied. You can download them with their history as a separate JSON before leaving this page.",
@@ -5469,6 +5494,8 @@ var en_default = {
     html: "Could not create a shareable HTML file",
     repair: "Correct the fields below and export again. Your edits and version history are still on this screen.",
     history: "The current plan is valid, but a saved version needs corrections. You can export a separate copy of the current plan. All versions will stay on this screen.",
+    compatibleSummary: "A separate JSON can include the current plan and {kept, plural, one {# importable version} other {# versions that can be imported}}. It leaves out {skipped, plural, one {this version} other {these # versions}}. Keep the full backup for the omitted history.",
+    jsonCompatible: "Export JSON with importable versions",
     jsonCurrent: "Export JSON without version history",
     htmlCurrent: "Export HTML without version history"
   },
@@ -5505,6 +5532,7 @@ var en_default = {
     parentCycle: "Parent hierarchy contains a cycle: {route}.",
     parentMissing: 'Parent task "{id}" does not exist.',
     assigneeMissing: 'Resource "{id}" does not exist.',
+    legacySprintId: "{count, plural, one {# task uses} other {# tasks use}} legacy sprintId. The first is \u201C{name}\u201D with ID \u201C{id}\u201D. JSON imports and the CLI ignore this assignment when scheduling. Restoring the browser copy can change dates. Check the assignment in WBS or move it to a sprintIds array in a copy of the JSON.",
     sprintMissing: 'Sprint "{id}" does not exist.',
     groupPredecessors: 'Group "{name}" has predecessors; assign dependencies to leaf tasks.',
     sprintOverlap: "Sprint date ranges overlap: {ids}.",
@@ -5526,6 +5554,7 @@ var en_default = {
     help: "Leave blank for an untitled project."
   },
   dependencyInput: {
+    missingTask: "?[ID] marks a missing task. Replace ?[ID] with a WBS number or remove the entire entry to apply a dependency edit.",
     unknownWbs: 'No task has WBS number "{no}".',
     invalidFormat: '"{token}" is not a valid dependency (example: 1FS+2).',
     emptyToken: "empty item",
@@ -6093,16 +6122,33 @@ function collectionIntegrity(data, paths, issues) {
     issues.push(issue("error", "parent-cycle", `${paths.tasks}[${index}].parentId`, "parentCycle", { route: ids }, { ids }));
   }
   const groups = new Set(tasks.map((task) => task.parentId));
+  const legacySprintTasks = [];
+  let firstLegacy;
   tasks.forEach((task, i) => {
     const path = `${paths.tasks}[${i}]`;
     if (task.parentId != null && !taskIds.has(task.parentId)) issues.push(issue("error", "parent-missing", `${path}.parentId`, "parentMissing", { id: task.parentId }, { ids: [task.id] }));
     if (task.assigneeId && !resourceIds.has(task.assigneeId)) issues.push(issue("warning", "assignee-missing", `${path}.assigneeId`, "assigneeMissing", { id: task.assigneeId }, { ids: [task.id] }));
+    if (paths === rootPaths && !groups.has(task.id) && !task.sprintIds && task.sprintId && sprintIds.has(task.sprintId)) {
+      firstLegacy ??= { task, path: `${path}.sprintId` };
+      legacySprintTasks.push(task.id);
+    }
     (task.sprintIds || (task.sprintId ? [task.sprintId] : [])).forEach((id, j) => {
       if (!sprintIds.has(id)) issues.push(issue("warning", "sprint-missing", task.sprintIds ? `${path}.sprintIds[${j}]` : `${path}.sprintId`, "sprintMissing", { id }, { ids: [task.id] }));
     });
     if (task.recurrence && groups.has(task.id)) issues.push(issue("error", "recurrence-leaf-required", `${path}.recurrence`, "recurrenceLeaf", {}, { ids: [task.id] }));
     if (task.predecessors?.length && groups.has(task.id)) issues.push(issue("warning", "group-has-predecessors", `${path}.predecessors`, "groupPredecessors", { name: task.name }, { ids: [task.id] }));
   });
+  if (firstLegacy) {
+    const { task, path } = firstLegacy;
+    issues.push(issue(
+      "warning",
+      "legacy-sprint-id",
+      path,
+      "legacySprintId",
+      { count: legacySprintTasks.length, name: task.name || task.id, id: task.sprintId },
+      { ids: legacySprintTasks }
+    ));
+  }
   if (!cycles.length && taskIds.size === tasks.length) {
     issues.push(...detectDependencyIssues(tasks).map((value) => projectDependencyIssue(value, tasks, paths.tasks)));
   }
@@ -6859,7 +6905,9 @@ function cmdExplain(positional, opts) {
   const sprintById = {};
   (data.sprints || []).forEach((sp) => sprintById[sp.id] = sp);
   let predecessors = [];
-  if (!isGroupId(expandedTasks, selectedId)) {
+  const hasChildren = isGroupId(expandedTasks, selectedId);
+  const fixedDate = fixedMilestoneDate(task);
+  if (!hasChildren) {
     predecessors = effectivePredecessors(byId, task).map((dep) => {
       const ps = r.schedule.get(dep.id) || {};
       let candidate = null, requiredDate = null;
@@ -6867,7 +6915,7 @@ function cmdExplain(positional, opts) {
       if (ps.schedStart && ps.schedFinish) {
         const dates = { start: ps.schedStart, finish: ps.schedFinish };
         requiredDate = side === "finish" ? r.cal.shift(dep.type === "FF" ? dates.finish : dates.start, dep.lag) : candidateFromDep(r.cal, dep, dates, 0).start;
-        candidate = isOccurrenceTask(task) && side === "finish" ? null : candidateFromDep(r.cal, dep, dates, task.duration || 0).start;
+        candidate = isOccurrenceTask(task) && side === "finish" ? null : candidateFromDep(r.cal, dep, dates, task.duration || 0, fixedDate).start;
       }
       return {
         id: dep.occurrenceSeriesId || dep.id,
@@ -6887,9 +6935,10 @@ function cmdExplain(positional, opts) {
     if (!best || p.impliedStart > best.impliedStart) return p;
     return best;
   }, null);
-  const sprintFloor = earliestSprintFloor(task.sprintIds, sprintById, r.cal);
-  const isPinned = (task.progress || 0) > 0 || !!task.startDate;
-  const sprintFloorApplied = !!(sprintFloor && s.schedStart && sprintFloor === s.schedStart && !isPinned && (!bindingPred || !bindingPred.impliedStart || sprintFloor > bindingPred.impliedStart));
+  const isWbsParent = hasChildren && !storedTask.recurrence;
+  const sprintFloor = isWbsParent ? null : earliestSprintFloor(task.sprintIds, sprintById, r.cal);
+  const isPinned = !isWbsParent && !!task.startDate;
+  const sprintFloorApplied = !!(!fixedDate && sprintFloor && s.schedStart && sprintFloor === s.schedStart && !isPinned && (!bindingPred || !bindingPred.impliedStart || sprintFloor > bindingPred.impliedStart));
   emit({
     command: "explain",
     file: path,
@@ -6923,11 +6972,11 @@ function cmdExplain(positional, opts) {
     },
     drivers: {
       pinned: isPinned,
-      pinnedReason: storedTask.recurrence ? "\u7E70\u308A\u8FD4\u3057\u306E\u5404\u56DE\u306F\u56FA\u5B9A\u66A6\u65E5\uFF08\u81EA\u52D5\u30B9\u30B1\u30B8\u30E5\u30FC\u30EA\u30F3\u30B0\u3067\u3082\u79FB\u52D5\u3057\u306A\u3044\uFF09" : (task.progress || 0) > 0 ? "\u9032\u6357\u7387\u304C\u5165\u529B\u6E08\u307F\uFF08\u7740\u624B\u6E08\u307F\uFF09\u306E\u305F\u3081\u958B\u59CB\u65E5\u306B\u56FA\u5B9A" : task.startDate ? "\u958B\u59CB\u65E5\u304C\u624B\u5165\u529B\u3055\u308C\u3066\u3044\u308B\u305F\u3081\u901A\u5E38\u8868\u793A\u3067\u306F\u56FA\u5B9A\uFF08\u81EA\u52D5\u30B9\u30B1\u30B8\u30E5\u30FC\u30EA\u30F3\u30B0\u5B9F\u884C\u3067\u306F\u7121\u8996\uFF09" : null,
+      pinnedReason: !isPinned ? null : storedTask.recurrence ? "\u7E70\u308A\u8FD4\u3057\u306E\u5404\u56DE\u306F\u56FA\u5B9A\u66A6\u65E5\uFF08\u81EA\u52D5\u30B9\u30B1\u30B8\u30E5\u30FC\u30EA\u30F3\u30B0\u3067\u3082\u79FB\u52D5\u3057\u306A\u3044\uFF09" : (task.progress || 0) > 0 ? "\u9032\u6357\u7387\u304C\u5165\u529B\u6E08\u307F\uFF08\u7740\u624B\u6E08\u307F\uFF09\u306E\u305F\u3081\u958B\u59CB\u65E5\u306B\u56FA\u5B9A" : "\u958B\u59CB\u65E5\u304C\u624B\u5165\u529B\u3055\u308C\u3066\u3044\u308B\u305F\u3081\u901A\u5E38\u8868\u793A\u3067\u306F\u56FA\u5B9A\uFF08\u81EA\u52D5\u30B9\u30B1\u30B8\u30E5\u30FC\u30EA\u30F3\u30B0\u5B9F\u884C\u3067\u306F\u7121\u8996\uFF09",
       bindingPredecessor: bindingPred ? { id: bindingPred.id, ...bindingPred.occurrenceDate ? { occurrenceDate: bindingPred.occurrenceDate } : {}, name: bindingPred.name, impliedStart: bindingPred.impliedStart } : null,
       sprintFloor,
       sprintFloorApplied,
-      fixedMilestoneBackward: !!(task.milestone && task.milestoneMode === "fixed")
+      fixedMilestoneBackward: !!(!isWbsParent && task.milestone && task.milestoneMode === "fixed")
     },
     predecessors,
     // 日別割当（平準化ONでは担当者の稼働上限に合わせて延長した割当、OFFでは開始日からの連続配分）。
