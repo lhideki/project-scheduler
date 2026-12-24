@@ -19,7 +19,7 @@ import {
 } from "./lib/i18n.js";
 import {
   downloadJSON, downloadTextFile, copyTextToClipboard, generateMermaidGantt,
-  buildProjectExport, getExportProblem, prepareProjectImport,
+  buildProjectExport, buildCompatibleHistoryCopy, getExportProblem, prepareProjectImport,
 } from "./lib/exportUtils.js";
 import { buildExportFilename } from "./lib/exportFilename.js";
 import { useUtcToday } from "./components/useUtcToday.js";
@@ -208,6 +208,12 @@ export default function App() {
   const [saveConflict, setSaveConflict] = useState(false);
   const [restoreBlocked, setRestoreBlocked] = useState(false);
   const [exportProblem, setExportProblem] = useState(null);
+  const exportNotice = useRef(null);
+  // Opening a far tab on a narrow screen can scroll the entire document.
+  // Reveal the first part of the warning and its choices without stealing focus.
+  useLayoutEffect(() => {
+    if (exportProblem) exportNotice.current?.scrollIntoView({ block: "nearest", inline: "start" });
+  }, [exportProblem]);
   const [importResult, setImportResult] = useState(() => embeddedProject && !embeddedProject.ok
     ? { kind: embeddedProject.syntaxError ? "syntax" : "invalid", issues: embeddedProject.issues || [] }
     : null);
@@ -774,7 +780,8 @@ export default function App() {
     const data = buildProjectExport(tasks, resources, sprints, currentOnly ? [] : versions, levelingOn, calendarExceptions, projectName);
     const problem = getExportProblem(data);
     const filename = buildExportFilename(projectName, kind, toISO(new Date()), { currentOnly });
-    setExportProblem(problem && { ...problem, kind });
+    const compatible = kind === "json" && problem?.canExportCurrent ? buildCompatibleHistoryCopy(data) : null;
+    setExportProblem(problem && { ...problem, kind, compatible, source: saveSnapshot });
     if (problem) setToast(null);
     if (kind === "json") {
       // Keep every edit in the emergency backup, including fields that need repair.
@@ -790,6 +797,13 @@ export default function App() {
     } catch (e) {
       showToast(t("toast.exportSharedHtmlFailed"));
     }
+  }
+  function exportCompatibleHistory() {
+    // This is a second download of the exact plan and versions shown in the notice.
+    if (exportProblem?.source !== saveSnapshot || !exportProblem.compatible) return;
+    const { data } = exportProblem.compatible;
+    downloadJSON(buildExportFilename(data.projectName, "compatible", data.exportedAt.slice(0, 10)), data);
+    showToast(t("toast.exportedCompatibleJson", { kept: data.versions.length, total: versions.length }));
   }
   async function copyMermaidGantt() {
     const text = generateMermaidGantt(tasks, schedule, {
@@ -1045,9 +1059,9 @@ export default function App() {
         </section>
       )}
 
-      {exportProblem && (
-        <section role="alert" aria-label={t(`exportProblem.${exportProblem.kind}`)}
-          className="px-4 py-2 border-b text-xs bg-amber-50 border-amber-200 text-amber-900">
+      {exportProblem?.source === saveSnapshot && (
+        <section ref={exportNotice} role="alert" aria-label={t(`exportProblem.${exportProblem.kind}`)}
+          className="shrink-0 max-h-[50dvh] overflow-auto px-4 py-2 border-b text-xs bg-amber-50 border-amber-200 text-amber-900">
           <div className="flex items-center gap-2">
             <AlertTriangle size={14} />
             <strong className="flex-1">{t(`exportProblem.${exportProblem.kind}`)}</strong>
@@ -1055,6 +1069,20 @@ export default function App() {
           </div>
           <p className="mt-1">{t(exportProblem.canExportCurrent ? "exportProblem.history" : "exportProblem.repair")}</p>
           <ProjectIssueList issues={exportProblem.issues} />
+          {exportProblem.compatible && (
+            <div className="mt-2">
+              <p>{t("exportProblem.compatibleSummary", {
+                kept: exportProblem.compatible.data.versions.length, skipped: exportProblem.compatible.excluded.length,
+              })}</p>
+              <ul className="my-1 max-h-20 overflow-auto wrap-anywhere">
+                {exportProblem.compatible.excluded.map(({ index, name }) => (
+                  <li key={index}><span className="font-mono">versions[{index}]</span> {name}</li>
+                ))}
+              </ul>
+              <button type="button" className="px-2 py-1 rounded-sm border border-amber-500 bg-white hover:bg-amber-100"
+                onClick={exportCompatibleHistory}>{t("exportProblem.jsonCompatible")}</button>
+            </div>
+          )}
           {exportProblem.canExportCurrent && (
             <button type="button" className="mt-2 px-2 py-1 rounded-sm border border-amber-500 bg-white hover:bg-amber-100"
               onClick={() => exportProject(exportProblem.kind, { currentOnly: true })}>
