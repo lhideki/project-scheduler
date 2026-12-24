@@ -21,13 +21,17 @@ export function startPointerDrag(e, { onMove, onEnd, onCancel }) {
   function teardown() {
     target.removeEventListener("pointermove", handleMove);
     target.removeEventListener("pointerup", handleEnd);
-    target.removeEventListener("pointercancel", handleCancel);
+    target.removeEventListener("pointercancel", handlePointerCancel);
     window.removeEventListener("pointerup", handleEnd);
     window.removeEventListener("blur", handleCancel);
     try { target.releasePointerCapture && target.releasePointerCapture(pointerId); } catch (err) { /* no-op */ }
   }
-  function handleMove(ev) { onMove && onMove(ev); }
+  // A second touch or pen can also reach the window fallback. Only the
+  // pointer that started this drag may move, commit or cancel it.
+  function handleMove(ev) { if (ev.pointerId === pointerId) onMove?.(ev); }
+  function handlePointerCancel(ev) { if (ev.pointerId === pointerId) handleCancel(); }
   function handleEnd(ev) {
+    if (ev.pointerId !== pointerId) return;
     // The window fallback can outlive its source, e.g. during a plan replacement.
     if (!target.isConnected) { handleCancel(); return; }
     onEnd && onEnd(ev);
@@ -37,7 +41,7 @@ export function startPointerDrag(e, { onMove, onEnd, onCancel }) {
 
   target.addEventListener("pointermove", handleMove);
   target.addEventListener("pointerup", handleEnd);
-  target.addEventListener("pointercancel", handleCancel);
+  target.addEventListener("pointercancel", handlePointerCancel);
   // フォールバック：キャプチャが効かない環境や、ウィンドウ外でポインタが離された場合の保険
   window.addEventListener("pointerup", handleEnd);
   window.addEventListener("blur", handleCancel);

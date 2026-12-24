@@ -19,6 +19,7 @@ import {
   WBS_EDITABLE_COLUMNS, taskCellText, taskCellPatch, taskRowText, taskRowPatch, copiedTaskRowPatch,
   taskCellReference, copiedReferencePatch, taskRowSnapshot, copiedReferencesAvailable,
 } from "../lib/wbsEditing.js";
+import { resolveRowDrop } from "../lib/wbsRowDrop.js";
 import { startPointerDrag, svgPointFromRef, makeDateScale } from "../dom/pointerDrag.js";
 import { axisTier, buildTimeAxis, stepDayWidth, MIN_DAY_WIDTH, MAX_DAY_WIDTH } from "../lib/timeAxis.js";
 import {
@@ -778,86 +779,48 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   }
   // ドラッグ&ドロップによる行の入れ替え。order/parentId のみを変更し、predecessors（依存関係）は
   // タスクIDで参照されているため一切変更しない＝どの位置に移動しても依存関係は自動的に維持される。
-  const [rowDrag, setRowDrag] = useState(null); // { dragId, insertIndex }
+  const [rowDrag, setRowDrag] = useState(null); // { dragId, drop }
   // 行ドラッグ中はバーの上をポインタが横切りうるため、ツールチップを出さない。
   useEffect(() => { if (rowDrag) hideBarTooltip(); }, [rowDrag]);
 
-  // insertIndex（flat配列上で「この位置に挿入」を表すインデックス、0〜flat.length）から、
-  // 実際に採用すべき親タスクIDと、その兄弟内での挿入位置を求める。
-  function resolveDropTarget(dragId, insertIndex) {
-    const dragIdx = flat.findIndex(t => t.id === dragId);
-    if (dragIdx === -1) return null;
-    const descendantIds = new Set(allDescendantIds(tasks, dragId));
-    const dragBlockIds = new Set([dragId, ...descendantIds]);
-    let blockLen = 1;
-    while (dragIdx + blockLen < flat.length && dragBlockIds.has(flat[dragIdx + blockLen].id)) blockLen++;
-
-    const withoutBlock = [...flat.slice(0, dragIdx), ...flat.slice(dragIdx + blockLen)];
-    let adjIndex = insertIndex > dragIdx ? insertIndex - blockLen : insertIndex;
-    adjIndex = Math.max(0, Math.min(withoutBlock.length, adjIndex));
-
-    const before = withoutBlock[adjIndex - 1];
-    const after = withoutBlock[adjIndex];
-    let targetParentId;
-    if (!before) targetParentId = after ? after.parentId : null;
-    else if (!after) targetParentId = before.parentId;
-    else if (before.parentId === after.parentId) targetParentId = before.parentId;
-    else if (before.level < after.level) targetParentId = before.id; // 直前行の最初の子として入る
-    else targetParentId = after.parentId; // ネストから抜けて浅い階層へ戻る
-
-    if (isRecurringTask(tasks.find(t => t.id === targetParentId))) return null;
-    if (dragBlockIds.has(targetParentId)) return null; // 自分自身の配下には移動できない（安全側の保険）
-
-    let siblingInsertPos = 0;
-    for (let i = 0; i < adjIndex; i++) {
-      if (withoutBlock[i].parentId === targetParentId) siblingInsertPos++;
-    }
-    const level = targetParentId ? (flat.find(f => f.id === targetParentId)?.level ?? -1) + 1 : 0;
-    return { targetParentId, siblingInsertPos, level };
-  }
-
-  function reorderTask(dragId, insertIndex) {
-    const resolved = resolveDropTarget(dragId, insertIndex);
-    if (!resolved) return;
-    const { targetParentId, siblingInsertPos } = resolved;
-    const siblings = tasks.filter(t => t.parentId === (targetParentId || null) && t.id !== dragId).sort((a, b) => a.order - b.order);
+  function reorderTask(dragId, { targetParentId, siblingInsertPos }) {
+    const siblings = tasks.filter(t => t.parentId === targetParentId && t.id !== dragId).sort((a, b) => a.order - b.order);
     const newSiblingIds = siblings.map(s => s.id);
     newSiblingIds.splice(siblingInsertPos, 0, dragId);
+    const orderById = new Map(newSiblingIds.map((id, index) => [id, index]));
     setTasks(prev => prev.map(t => {
-      const idx = newSiblingIds.indexOf(t.id);
-      if (idx === -1) return t;
-      return t.id === dragId ? { ...t, parentId: targetParentId, order: idx } : { ...t, order: idx };
+      const order = orderById.get(t.id);
+      if (order == null) return t;
+      return t.id === dragId ? { ...t, parentId: targetParentId, order } : { ...t, order };
     }));
   }
 
   function startRowDrag(e, dragId) {
+    if (e.button !== 0 || !e.isPrimary) return;
     e.stopPropagation();
     e.preventDefault();
 
-    function computeInsertIndex(clientY) {
-      const paneEl = leftRef.current;
-      if (!paneEl) return null;
-      const rect = paneEl.getBoundingClientRect();
-      const relY = clientY - rect.top + paneEl.scrollTop - 60; // 60 = ヘッダー行の高さ（スプリント帯 + 月/日）
-      const idx = Math.round(relY / rowStride);
-      return Math.max(0, Math.min(flat.length, idx));
+    function dropAt(clientY) {
+      const pane = leftRef.current;
+      if (!pane) return null;
+      const offset = clientY - pane.getBoundingClientRect().top + pane.scrollTop - GANTT_HEADER_H;
+      return resolveRowDrop(flat, dragId, offset / rowStride);
     }
 
-    setRowDrag({ dragId, insertIndex: computeInsertIndex(e.clientY) });
+    setRowDrag({ dragId, drop: null });
     startPointerDrag(e, {
       onMove: (ev) => {
-        const idx = computeInsertIndex(ev.clientY);
-        setRowDrag(prev => (prev ? { ...prev, insertIndex: idx } : prev));
+        const drop = dropAt(ev.clientY);
+        setRowDrag(prev => !prev || prev.drop?.insertIndex === drop?.insertIndex ? prev : { ...prev, drop });
       },
       onEnd: (ev) => {
-        const idx = computeInsertIndex(ev.clientY);
-        if (idx != null) reorderTask(dragId, idx);
+        const drop = dropAt(ev.clientY);
+        if (drop) reorderTask(dragId, drop);
         setRowDrag(null);
       },
       onCancel: () => setRowDrag(null),
     });
   }
-
   function toggleMilestone(id) {
     if (isRecurringTask(tasks.find(t => t.id === id))) { onNotify?.(tr("recurrence.cannotConvert")); return; }
     setTasks(prev => prev.map(t => {
@@ -1250,17 +1213,12 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
             <div style={{ width: colWidths.deps }} className="relative px-1 py-2 flex items-end" title={tr("wbs.columns.depsTitle")}>{tr("wbs.columns.deps")}<ColResizeHandle onResizeStart={e => startColResize(e, "deps")} onReset={e => { e.stopPropagation(); resetColWidth("deps"); }} /></div>
             <div style={{ width: colWidths.actions }} className="relative px-1 py-2 flex items-end justify-center" title={tr("common.delete")}><ColResizeHandle onResizeStart={e => startColResize(e, "actions")} onReset={e => { e.stopPropagation(); resetColWidth("actions"); }} /></div>
           </div>
-          {rowDrag && (() => {
-            const resolved = resolveDropTarget(rowDrag.dragId, rowDrag.insertIndex);
-            const level = resolved ? resolved.level : 0;
-            return (
-              <div
-                style={{ position: "absolute", left: 20 + level * 12, right: 8, top: GANTT_HEADER_H + rowDrag.insertIndex * rowStride - 1, height: 2 }}
-                className="bg-indigo-500 rounded-sm pointer-events-none z-20"
-              />
-            );
-          })()}
-          {flat.map(t => {
+          {rowDrag?.drop && (
+            <div
+              style={{ position: "absolute", left: 20 + rowDrag.drop.level * 12, right: 8, top: GANTT_HEADER_H + rowDrag.drop.insertIndex * rowStride - 1, height: 2 }}
+              className="bg-indigo-500 rounded-sm pointer-events-none z-20"
+            />
+          )}          {flat.map(t => {
             const sched = schedule.get(t.id);
             const isSelected = selectedId === t.id;
             const isSummary = sched?.isSummary && !isRecurringTask(t);
