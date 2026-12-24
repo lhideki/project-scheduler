@@ -4351,6 +4351,7 @@ var ja_default = {
     listSeparator: "\u3001",
     bullet: "\u30FB",
     done: "\u5B8C\u4E86",
+    partialProgress: "\u9032\u6357\u7387 {progress}%",
     notDone: "\u672A\u5B8C\u4E86"
   },
   header: {
@@ -4993,6 +4994,7 @@ var en_default = {
     listSeparator: ", ",
     bullet: "\u2022 ",
     done: "Done",
+    partialProgress: "In progress ({progress}%)",
     notDone: "Not done"
   },
   header: {
