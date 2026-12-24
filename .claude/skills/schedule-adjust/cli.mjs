@@ -4560,6 +4560,8 @@ var ja_default = {
     depsPlaceholder: "\u4F8B: 1.2FS+1",
     colResizeTitle: "\u30C9\u30E9\u30C3\u30B0\u3067\u5217\u5E45\u3092\u5909\u66F4\uFF08\u30C0\u30D6\u30EB\u30AF\u30EA\u30C3\u30AF\u3067\u65E2\u5B9A\u5E45\u306B\u623B\u3059\uFF09",
     sprintSelectTitle: "\u7D10\u4ED8\u3051\u308B\u30B9\u30D7\u30EA\u30F3\u30C8",
+    missingAssignment: "\u672A\u767B\u9332\uFF08{id}\uFF09",
+    removeMissingSprint: "\u53C2\u7167\u5148\u306E\u306A\u3044\u30B9\u30D7\u30EA\u30F3\u30C8\uFF08{id}\uFF09\u3092\u89E3\u9664",
     noSprints: "\u30B9\u30D7\u30EA\u30F3\u30C8\u304C\u3042\u308A\u307E\u305B\u3093",
     milestoneMode: {
       fixed: "\u56FA\u5B9A",
@@ -5203,6 +5205,8 @@ var en_default = {
     depsPlaceholder: "e.g. 1.2FS+1",
     colResizeTitle: "Drag to resize the column (double-click to reset)",
     sprintSelectTitle: "Sprints to link",
+    missingAssignment: "Missing ({id})",
+    removeMissingSprint: "Remove missing sprint ({id})",
     noSprints: "No sprints",
     milestoneMode: {
       fixed: "Fixed",

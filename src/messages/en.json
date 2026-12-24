@@ -218,6 +218,8 @@
     "depsPlaceholder": "e.g. 1.2FS+1",
     "colResizeTitle": "Drag to resize the column (double-click to reset)",
     "sprintSelectTitle": "Sprints to link",
+    "missingAssignment": "Missing ({id})",
+    "removeMissingSprint": "Remove missing sprint ({id})",
     "noSprints": "No sprints",
     "milestoneMode": {
       "fixed": "Fixed",

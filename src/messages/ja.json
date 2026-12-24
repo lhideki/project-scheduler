@@ -218,6 +218,8 @@
     "depsPlaceholder": "例: 1.2FS+1",
     "colResizeTitle": "ドラッグで列幅を変更（ダブルクリックで既定幅に戻す）",
     "sprintSelectTitle": "紐付けるスプリント",
+    "missingAssignment": "未登録（{id}）",
+    "removeMissingSprint": "参照先のないスプリント（{id}）を解除",
     "noSprints": "スプリントがありません",
     "milestoneMode": {
       "fixed": "固定",
