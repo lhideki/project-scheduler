@@ -1130,7 +1130,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
         <IconBtn icon={Plus} label={tr("wbs.toolbar.task")} onClick={() => addTask(false)} small />
         <IconBtn icon={Diamond} label={tr("wbs.toolbar.milestone")} onClick={() => addTask(true)} small />
         <div className="w-px h-5 bg-slate-200 mx-1" />
-        <IconBtn icon={ChevronRight} label={tr("wbs.toolbar.indent")} onClick={() => indentTask()} small disabled={!selectedId || !previousSibling(flat, selectedId)} />
+        <IconBtn icon={ChevronRight} label={tr("wbs.toolbar.indent")} onClick={() => indentTask()} small disabled={!selectedId} />
         <IconBtn icon={ChevronDown} label={tr("wbs.toolbar.outdent")} onClick={() => outdentTask()} small disabled={!selectedId} />
         <div className="w-px h-5 bg-slate-200 mx-1" />
         <IconBtn icon={Trash2} label={tr("common.delete")} onClick={() => deleteTask()} small danger disabled={!selectedId} iconOnly />

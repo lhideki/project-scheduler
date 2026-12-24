@@ -26,7 +26,8 @@ test("indent stays within the current WBS group and preserves the plan when ther
   await expect(row(page, "B1")).toHaveText("2.1");
   await name(page, "B1").press("Tab");
   await expect(row(page, "B1")).toHaveText("2.1");
-  await expect(action(page, "Indent")).toBeDisabled();
+  await action(page, "Indent").click();
+  await expect(row(page, "B1")).toHaveText("2.1");
   await expect(action(page, "Undo")).toBeDisabled();
   await expect(row(page, "A1")).toHaveText("1.1");
   await expect(page.getByTestId("save-status")).toHaveText("Saved in this browser");
