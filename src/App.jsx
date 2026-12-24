@@ -1179,7 +1179,8 @@ export default function App() {
 
       <LevelWarningsBanner warnings={levelWarnings} />
 
-      <div className="flex bg-white border-b border-slate-200 px-3">
+      {/* Keep all six destinations on screen. Only the active table should scroll horizontally. */}
+      <div className="flex bg-white border-b border-slate-200 px-3 max-md:grid max-md:grid-cols-3 max-md:shrink-0 max-md:px-2">
         <Tab icon={Table2} label={t("tabs.gantt")} active={tab === "gantt"} onClick={() => setTab("gantt")} />
         <Tab icon={GitBranch} label={t("tabs.network")} active={tab === "network"} onClick={() => setTab("network")} />
         <Tab icon={Users} label={t("tabs.resource")} active={tab === "resource"} onClick={() => setTab("resource")} />

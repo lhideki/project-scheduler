@@ -1,6 +1,7 @@
 {
   "common": {
     "completeYear": "Enter a four-digit year. Leaving an incomplete year restores the previous date.",
+    "scrollTable": "Scroll sideways to see all columns",
     "close": "Close",
     "cancel": "Cancel",
     "delete": "Delete",
@@ -227,6 +228,8 @@
     "newMilestoneName": "New milestone",
     "newTaskPlaceholder": "Type a new task and press Enter",
     "confirmDelete": "Delete \"{name}\"? Its child tasks, if any, will also be deleted.",
+    "paneLabel": "WBS width",
+    "paneKeys": "Use Left and Right to resize. Home gives the chart more room. End expands the WBS. Enter restores automatic width.",
     "paneResizeTitle": "Drag to resize the pane (double-click to reset to auto width)",
     "toast": {
       "rowCopied": "Copied the row to the clipboard",

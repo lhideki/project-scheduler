@@ -125,18 +125,39 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   // 左（WBS表）・右（ガントチャート）ペインの境界。null の間は列幅の合計（wbsTotalWidth）に
   // 自動追従し、ドラッグすると以後は指定した幅に固定される（ダブルクリックで自動追従に戻す）。
   const [paneLeftWidth, setPaneLeftWidth] = useState(null);
-  const effectiveLeftWidth = paneLeftWidth != null ? paneLeftWidth : wbsTotalWidth;
-  const PANE_MIN_WIDTH = 160;
-  const PANE_MAX_WIDTH = 1600;
+  const dividerRef = useRef(null);
+  const tableId = React.useId();
+  const [paneRoom, setPaneRoom] = useState(null);
+  // Cap only the rendered pane, keeping column sizes and the preferred split
+  // intact across rotation. The divider stays reachable even with a hidden chart.
+  const preferredLeftWidth = paneLeftWidth ?? wbsTotalWidth;
+  const effectiveLeftWidth = Math.min(preferredLeftWidth, paneRoom ?? Infinity);
+  const minPaneWidth = Math.min(160, paneRoom ?? Infinity);
+  const maxPaneWidth = Math.min(1600, paneRoom ?? Infinity);
+  function resizePane(width) {
+    setPaneLeftWidth(Math.max(minPaneWidth, Math.min(maxPaneWidth, Math.round(width))));
+  }
+  function resizePaneByKey(e) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    switch (e.key) {
+      case "ArrowLeft": resizePane(effectiveLeftWidth - 24); break;
+      case "ArrowRight": resizePane(effectiveLeftWidth + 24); break;
+      case "Home": resizePane(minPaneWidth); break;
+      case "End": resizePane(maxPaneWidth); break;
+      case "Enter": resetPaneWidth(); break;
+      default: return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  }
   function startPaneResize(e) {
     e.stopPropagation();
     e.preventDefault();
     const startX = e.clientX;
-    const baseWidth = effectiveLeftWidth;
+    const baseWidth = leftRef.current?.offsetWidth ?? effectiveLeftWidth;
     startPointerDrag(e, {
       onMove: (ev) => {
-        const next = Math.round(baseWidth + (ev.clientX - startX));
-        setPaneLeftWidth(Math.max(PANE_MIN_WIDTH, Math.min(PANE_MAX_WIDTH, next)));
+        resizePane(baseWidth + ev.clientX - startX);
       },
     });
   }
@@ -433,18 +454,28 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
   // 伸ばすために使う。ウィンドウリサイズ・ペイン境界ドラッグ・左ペイン幅変更など、
   // 発火源を問わず ResizeObserver で拾える（chartWidth 側には依存しないのでループしない）。
   const [viewportWidth, setViewportWidth] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = rightRef.current;
-    if (!el) return;
-    if (typeof ResizeObserver === "undefined") { setViewportWidth(el.clientWidth); return; }
-    let raf = 0;
+    const divider = dividerRef.current;
+    if (!el || !divider) return;
+    const row = divider.parentElement;
     const measure = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => { if (rightRef.current) setViewportWidth(rightRef.current.clientWidth); });
+      setPaneRoom(Math.max(0, row.clientWidth - divider.offsetWidth));
+      setViewportWidth(el.clientWidth);
     };
-    const ro = new ResizeObserver(measure);
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(measure);
+    });
+    ro.observe(row);
+    ro.observe(divider);
     ro.observe(el);
-    setViewportWidth(el.clientWidth);
     return () => { cancelAnimationFrame(raf); ro.disconnect(); };
   }, []);
 
@@ -1199,11 +1230,14 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
         {/* 左：WBS テーブル */}
         <div
           ref={leftRef}
+          id={tableId}
           onScroll={onScrollLeft}
           onCopy={handleClipboardCopy}
           onPaste={handleClipboardPaste}
           className="overflow-y-auto overflow-x-auto bg-white relative"
-          style={{ width: effectiveLeftWidth, flexShrink: 0 }}
+          // Let flexbox cap the preferred width during layout, including the
+          // first frame of a resize before ResizeObserver updates the ARIA values.
+          style={{ width: preferredLeftWidth, minWidth: 0, flexShrink: 1 }}
         >
           {/* ペイン幅が列幅の合計より狭い場合でも列を縮めず、この内側ラッパーの幅（＝列幅の合計）を
               保ったまま、外側（leftRef）の横スクロールで見せる。 */}
@@ -1541,12 +1575,17 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
 
         {/* ペイン境界（WBS表とガントチャートの幅配分をドラッグで調整） */}
         <div
-          onPointerDown={startPaneResize}
+          ref={dividerRef} role="separator" tabIndex={0} aria-orientation="vertical"
+          aria-controls={tableId} aria-label={tr("wbs.paneLabel")} aria-description={tr("wbs.paneKeys")}
+          aria-valuemin={minPaneWidth} aria-valuemax={Math.max(maxPaneWidth, effectiveLeftWidth)} aria-valuenow={effectiveLeftWidth}
+          onPointerDown={startPaneResize} onKeyDown={resizePaneByKey}
           onDoubleClick={resetPaneWidth}
           title={tr("wbs.paneResizeTitle")}
-          className="w-1.5 shrink-0 cursor-col-resize bg-slate-200 hover:bg-indigo-400/60 active:bg-indigo-500/70"
+          className="w-1.5 max-lg:w-6 flex items-center justify-center shrink-0 cursor-col-resize bg-slate-200 hover:bg-indigo-400/60 active:bg-indigo-500/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600"
           style={{ touchAction: "none" }}
-        />
+        >
+          <span aria-hidden="true" className="lg:hidden w-1 h-8 rounded-full bg-slate-400" />
+        </div>
 
         {/* 右：ガントチャート */}
         <div ref={rightRef} onScroll={onScrollRight} className="overflow-auto flex-1 bg-white">
