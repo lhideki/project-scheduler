@@ -7,7 +7,7 @@ import {
 
 import { toISO, parseISO, buildHolidayMap, makeCalendar } from "./lib/calendar.js";
 import { migrateSprintIds, isGroupId, buildFlatList, ancestorChain } from "./lib/taskTree.js";
-import { runCPM, buildDisplaySchedule, deriveProjectStart, computeAutoSchedule } from "./lib/scheduling.js";
+import { runCPM, buildDisplaySchedule, displayProjectEnd, deriveProjectStart, computeAutoSchedule } from "./lib/scheduling.js";
 import { applyScheduleStartDates } from "./lib/schedulingFeedback.js";
 import { SchedulingResult } from "./components/SchedulingResult.jsx";
 import { LevelWarningsBanner } from "./components/LevelWarningsBanner.jsx";
@@ -279,11 +279,7 @@ export default function App() {
     [levelingOn, cpm, tasks, resources, cal, sprints]
   );
 
-  const projectEnd = useMemo(() => {
-    let mx = cpm.projectEnd;
-    schedule.forEach(v => { if (v.schedFinish && v.schedFinish > mx) mx = v.schedFinish; });
-    return mx;
-  }, [schedule, cpm]);
+  const projectEnd = useMemo(() => displayProjectEnd(schedule, cpm.projectEnd), [schedule, cpm.projectEnd]);
 
   // React batches this synchronous update: validation/merging has finished before any state changes.
   // Reset task-only Undo so it cannot put old tasks into a newly imported resource/calendar context.

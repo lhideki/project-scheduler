@@ -1048,6 +1048,13 @@ function buildDisplaySchedule(tasks, cpmResult, resources, cal, sprints, opts = 
   rollupSummaries(tasks, schedule);
   return { schedule, levelWarnings: warnings };
 }
+function displayProjectEnd(schedule, fallback) {
+  let latest = null;
+  for (const { schedFinish } of schedule.values()) {
+    if (schedFinish && (!latest || schedFinish > latest)) latest = schedFinish;
+  }
+  return latest ?? fallback;
+}
 var AUTO_SCHEDULE_MAX_ITERATIONS = 20;
 function computeAutoSchedule(tasks, cal, projectStart, sprints, resources, opts = {}) {
   const auto = runCPM(tasks, cal, projectStart, sprints, { respectManualPins: false });
@@ -6583,10 +6590,7 @@ function computeSchedule(data, opts = {}) {
   const display = buildDisplaySchedule(tasks, cpm.result, resources, cal, sprints, { leveling });
   const { schedule } = display;
   const levelWarnings = display.levelWarnings.map((w) => formatLevelWarning(tJa, w));
-  let projectEnd = cpm.projectEnd;
-  schedule.forEach((v) => {
-    if (v.schedFinish && v.schedFinish > projectEnd) projectEnd = v.schedFinish;
-  });
+  const projectEnd = displayProjectEnd(schedule, cpm.projectEnd);
   const sprintConflicts = detectSprintConflicts(tasks, sprints, schedule).map(formatSprintConflict);
   const dependencyIssues = detectDependencyIssues(tasks, schedule, cal).map((issue2) => formatDependencyIssue(issue2, tasks));
   return { projectStart, cal, cpm, schedule, projectEnd, leveling, levelWarnings, sprintConflicts, dependencyIssues };
