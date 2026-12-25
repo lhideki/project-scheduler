@@ -1230,6 +1230,7 @@ var CODE_ORDER = [
   DEPENDENCY_ISSUE_CODES.cycle,
   DEPENDENCY_ISSUE_CODES.self,
   DEPENDENCY_ISSUE_CODES.missing,
+  DEPENDENCY_ISSUE_CODES.ancestor,
   DEPENDENCY_ISSUE_CODES.skipped,
   DEPENDENCY_ISSUE_CODES.violation,
   DEPENDENCY_ISSUE_CODES.overrun,
@@ -1525,7 +1526,7 @@ function detectDependencyIssues(tasks, schedule = null, cal = null) {
     if (inherited) checkedDefaults.add(series.id);
     const owner = series || task;
     const ancestors = new Set(ancestorChain(byId, owner.id).map((group) => group.id));
-    task.predecessors.forEach((dep) => {
+    task.predecessors.forEach((dep, predecessorIndex) => {
       if (!ancestors.has(dep.id)) return;
       issues.push({
         code: DEPENDENCY_ISSUE_CODES.ancestor,
@@ -1533,6 +1534,7 @@ function detectDependencyIssues(tasks, schedule = null, cal = null) {
         blocking: false,
         ids: [inherited ? series.id : task.id],
         predecessorId: dep.id,
+        predecessorIndex,
         params: { predName: taskName(byId[dep.id], dep.id), label: formatDepLabel(dep) }
       });
     });
@@ -6152,14 +6154,14 @@ function duplicateIds(values, path, kind, issues) {
   return seen;
 }
 function projectDependencyIssue(value, tasks, path = "tasks") {
-  const { params, path: dependencyPath, ...detail } = value;
+  const { params, path: dependencyPath, predecessorIndex, ...detail } = value;
   const index = tasks.findIndex((task2) => task2.id === value.ids[0]);
   const task = tasks[index];
   const occurrenceDate = params?.occurrenceDate;
   const override = occurrenceDate && task?.occurrenceOverrides?.[occurrenceDate];
   const hasOverrideDeps = override && Object.hasOwn(override, "predecessors");
   const predecessors = hasOverrideDeps ? override.predecessors : task?.predecessors;
-  const depIndex = predecessors?.findIndex((dep) => dep.id === value.predecessorId && (!params?.predecessorOccurrenceDate || dep.occurrenceDate === params.predecessorOccurrenceDate)) ?? -1;
+  const depIndex = predecessorIndex ?? predecessors?.findIndex((dep) => dep.id === value.predecessorId && (!params?.predecessorOccurrenceDate || dep.occurrenceDate === params.predecessorOccurrenceDate)) ?? -1;
   const fieldPath = hasOverrideDeps ? `occurrenceOverrides.${occurrenceDate}.predecessors` : "predecessors";
   const location = index < 0 ? path : ["recurrence-truncated", "recurrence-empty", "invalid-recurrence"].includes(value.code) ? `${path}[${index}].recurrence` : `${path}[${index}].${fieldPath}${depIndex < 0 ? "" : `[${depIndex}].id`}`;
   return {

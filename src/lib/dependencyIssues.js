@@ -41,6 +41,7 @@ const CODE_ORDER = [
   DEPENDENCY_ISSUE_CODES.cycle,
   DEPENDENCY_ISSUE_CODES.self,
   DEPENDENCY_ISSUE_CODES.missing,
+  DEPENDENCY_ISSUE_CODES.ancestor,
   DEPENDENCY_ISSUE_CODES.skipped,
   DEPENDENCY_ISSUE_CODES.violation,
   DEPENDENCY_ISSUE_CODES.overrun,
@@ -66,6 +67,7 @@ const CODE_ORDER = [
  *   - fixed-milestone-overrun: {predName, earliest, fixedDate}（先行から求めた最早日が超過）
  *     または {actual, fixedDate}（表示中の日程が超過）
  * @property {string} [predecessorId] - 原因となった先行タスクのID（循環以外）
+ * @property {number} [predecessorIndex] - 元の先行欄で条件の順序が分かる場合の添字
  * @property {string[]} [path] - 循環の経路（先頭と末尾が同じID）
  * @property {string} [requiredDate] - 依存関係の条件を満たすのに必要な日付（開始日との矛盾・期日超過）
  * @property {string} [actualDate] - 表示中の日付（開始日との矛盾・期日超過）
@@ -424,11 +426,11 @@ export function detectDependencyIssues(tasks, schedule = null, cal = null) {
     if (inherited) checkedDefaults.add(series.id);
     const owner = series || task; // The series itself is covered by self-dependency.
     const ancestors = new Set(ancestorChain(byId, owner.id).map(group => group.id));
-    task.predecessors.forEach(dep => {
+    task.predecessors.forEach((dep, predecessorIndex) => {
       if (!ancestors.has(dep.id)) return;
       issues.push({
         code: DEPENDENCY_ISSUE_CODES.ancestor, severity: "warning", blocking: false,
-        ids: [inherited ? series.id : task.id], predecessorId: dep.id,
+        ids: [inherited ? series.id : task.id], predecessorId: dep.id, predecessorIndex,
         params: { predName: taskName(byId[dep.id], dep.id), label: formatDepLabel(dep) },
       });
     });

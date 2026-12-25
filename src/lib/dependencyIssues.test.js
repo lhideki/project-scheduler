@@ -43,6 +43,16 @@ describe("ignored dependencies on ancestor groups", () => {
     }
   });
 
+  it("keeps blocking diagnostics before the ignored-link warning on the same row", () => {
+    const issues = detectDependencyIssues([
+      task({ id: "parent" }),
+      task({ id: "work", parentId: "parent", predecessors: [fs("parent"), fs("missing"), fs("work")] }),
+    ]);
+    expect(issues.map(issue => issue.code)).toEqual([
+      "self-dependency", "predecessor-missing", "predecessor-ancestor",
+    ]);
+  });
+
   it("keeps inherited and individual occurrence diagnostics separate and ignores dormant settings", () => {
     const parent = task({ id: "g" });
     const series = task({ id: "s", parentId: "g", startDate: "2027-04-01", predecessors: [fs("g")],

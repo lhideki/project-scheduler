@@ -19,6 +19,22 @@ function importError(data) {
 }
 
 describe("shared project validation", () => {
+  it("points each ignored parent link to its own slot, including repeated links on a single occurrence", () => {
+    const predecessors = [{ id: "p", type: "FS", lag: 1 }, { id: "p", type: "SS", lag: 5 }];
+    const tasks = [task({ id: "p" }), task({ id: "child", parentId: "p", predecessors,
+      startDate: "2027-04-01", duration: 1, recurrence: { frequency: "daily", interval: 1, endDate: "2027-04-02" },
+      occurrenceOverrides: { "2027-04-02": { predecessors: [...predecessors].reverse() } },
+    })];
+    const issues = validateProjectData(project({ tasks })).filter(i => i.code === "predecessor-ancestor");
+    expect(issues.map(i => [i.params.label, i.path])).toEqual([
+      ["FS+1", "tasks[1].predecessors[0].id"],
+      ["SS+5", "tasks[1].predecessors[1].id"],
+      ["SS+5", "tasks[1].occurrenceOverrides.2027-04-02.predecessors[0].id"],
+      ["FS+1", "tasks[1].occurrenceOverrides.2027-04-02.predecessors[1].id"],
+    ]);
+    for (const issue of issues) expect(issue).not.toHaveProperty("predecessorIndex");
+  });
+
   it("warns once for active schema-v1 sprintId references without converting the imported plan", () => {
     const data = project({ tasks: [
       task({ sprintId: "s1" }), task({ id: "t2", name: "Other", order: 1, sprintId: "s1" }),
