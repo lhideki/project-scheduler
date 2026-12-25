@@ -8,7 +8,7 @@ import {
 import { toISO, parseISO, cal_addDaysISO, isWeekend, nonWorkdaySegments } from "../lib/calendar.js";
 import { idleSegments, consecutiveDateRuns, allocationProgressPoint, displayAllocationDays, DAILY_CAPACITY } from "../lib/workAllocation.js";
 import { isRecurringTask, isISODate, MAX_RECURRENCE_SPAN_DAYS } from "../lib/recurrence.js";
-import { uid, buildFlatList, previousSibling, allDescendantIds } from "../lib/taskTree.js";
+import { uid, buildFlatList, previousSibling, allDescendantIds, prepareTaskRemoval } from "../lib/taskTree.js";
 import { compareVersion } from "../lib/versionComparison.js";
 import { sprintColorForId } from "../lib/sprints.js";
 import { formatDependencyIssueMessage, dependencyIssueLabel } from "../lib/i18n.js";
@@ -943,19 +943,14 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     if (!id) return;
     const t = tasks.find(x => x.id === id);
     if (!t) return;
-    requestConfirm(tr("wbs.confirmDelete", { name: t.name }), () => {
-      const toRemove = new Set([id, ...allDescendantIds(tasks, id)]);
-      setTasks(prev =>
-        prev
-          .filter(x => !toRemove.has(x.id))
-          .map(x => ({
-            ...x, predecessors: (x.predecessors || []).filter(d => !toRemove.has(d.id)),
-            ...(x.occurrenceOverrides ? { occurrenceOverrides: Object.fromEntries(Object.entries(x.occurrenceOverrides).map(([date, override]) => [date,
-              Array.isArray(override.predecessors) ? { ...override, predecessors: override.predecessors.filter(dep => !toRemove.has(dep.id)) } : override,
-            ])) } : {}),
-          }))
-      );
-      if (selectedId === id || toRemove.has(selectedId)) setSelectedId(null);
+    const { removed, remaining, links, affected } = prepareTaskRemoval(tasks, id);
+    const message = [tr("wbs.confirmDelete", { number: idToNo[id], name: t.name || tr("common.untitledTask") })];
+    if (removed.size > 1) message.push(tr("wbs.deleteDescendants", { count: removed.size - 1 }));
+    if (links) message.push(tr("wbs.deleteDependencies", { links, affected }));
+    requestConfirm(message.join("\n\n"), () => {
+      // A confirmation can only authorize the set of changes shown above.
+      setTasks(prev => prev === tasks ? remaining : prev);
+      if (removed.has(selectedId)) setSelectedId(null);
     }, tr("common.deleteConfirm"));
   }
   // id を明示指定できるようにする（Tabキー操作は選択状態の更新を待たずに対象行へ直接適用するため）
