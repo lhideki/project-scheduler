@@ -463,7 +463,10 @@
     "renameTitle": "Click to rename the version",
     "restoreTitle": "Restore this version’s tasks, resources, sprints, calendar, and saved leveling setting",
     "restoreUnsupportedTitle": "This version was saved in an old format and cannot be restored",
-    "compare": "Version comparison"
+    "compare": "Version comparison",
+    "inspectTask": "Saved dates for comparison row {row} · {name}",
+    "absent": "No matching task in this version",
+    "missingDate": "Not recorded"
   },
   "network": {
     "tidy": "Auto layout",

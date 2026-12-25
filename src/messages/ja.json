@@ -463,7 +463,10 @@
     "renameTitle": "クリックしてバージョン名を変更",
     "restoreTitle": "このバージョンのタスク・担当者・スプリント・カレンダーと、記録されている平準化設定を復元します",
     "restoreUnsupportedTitle": "古い形式で保存されたバージョンのため復元できません",
-    "compare": "バージョン比較"
+    "compare": "バージョン比較",
+    "inspectTask": "比較表の{row}行目「{name}」の保存時の日程",
+    "absent": "このバージョンに一致するタスクはありません",
+    "missingDate": "記録なし"
   },
   "network": {
     "tidy": "整頓表示",
