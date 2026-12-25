@@ -312,6 +312,66 @@ for (const locale of ["en", "ja"]) {
   });
 }
 
+test("a decade of daily ticks stays bounded and aligned across jumps, resizes, zoom and PNG", async ({ page }, testInfo) => {
+  await boot(page, project([
+    leaf("first", "First review", 0, { startDate: "2027-01-05" }),
+    leaf("last", "Final review", 1, { startDate: "2037-01-05" }),
+    leaf("signoff", "Sign-off", 2, { startDate: "2037-01-06" }),
+  ]));
+  const saved = await stored(page);
+  const initial = await pane(page).evaluate(el => el.scrollWidth);
+  expect(initial).toBeGreaterThan(3650 * 20);
+  const verify = async dayWidth => {
+    await expect.poll(() => pane(page).evaluate((el, { now, dayWidth }) => {
+      const ticks = el.querySelectorAll("[data-gantt-tick]");
+      const left = el.scrollLeft, right = left + el.clientWidth;
+      const visible = [...ticks].filter(t => t.offsetLeft < right && t.offsetLeft + t.offsetWidth > left);
+      const first = Math.floor(left / dayWidth);
+      const expected = Math.ceil(right / dayWidth) - first;
+      return ticks.length < 500 && visible.length === expected && visible.every((tick, i) => {
+        const date = new Date(Date.parse(now) + (first + i) * 86400000);
+        return tick.dataset.ganttTick === date.toISOString().slice(0, 10)
+          && tick.offsetLeft === (first + i) * dayWidth && tick.offsetWidth === dayWidth
+          && tick.firstElementChild.textContent === String(date.getUTCDate());
+      });
+    }, { now: NOW, dayWidth })).toBe(true);
+  };
+  for (const fraction of [0, 0.36, 1, 0.1, 0.85]) {
+    await pane(page).evaluate((el, fraction) => { el.scrollLeft = el.scrollWidth * fraction; }, fraction);
+    await verify(20);
+    expect(await pane(page).evaluate(el => el.scrollWidth)).toBe(initial);
+  }
+  await page.setViewportSize({ width: 1580, height: 820 });
+  await verify(20);
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await verify(26);
+  const bar = page.locator('[data-task-bar="last"] > rect').first();
+  await bar.scrollIntoViewIfNeeded();
+  await expect(bar).toBeInViewport();
+  await verify(26);
+  const before = await layout(page);
+  const artifact = await capture(page);
+  const png = assertArtifact(artifact, before);
+  assertVisibleBarPixels(png, artifact.metrics, artifact.metrics.ordinaryBars.filter(b => b.id === "last"), before.dpr);
+  expect(await layout(page)).toEqual(before);
+  expect(await stored(page)).toEqual(saved);
+  await testInfo.attach("end-of-decade.png", { body: artifact.bytes, contentType: "image/png" });
+  const zoomOut = page.getByRole("button", { name: /^Zoom out/ });
+  for (const [steps, width, days] of [[3, 12, 7], [5, 3, 31]]) {
+    for (let i = 0; i < steps; i++) await zoomOut.click();
+    await pane(page).evaluate(el => { el.scrollLeft = el.scrollWidth / 2; });
+    const middle = pane(page).locator("[data-gantt-tick]");
+    await expect.poll(() => middle.evaluateAll((ticks, { width, days }) => {
+      const pane = ticks[0]?.closest(".overflow-auto");
+      if (!pane) return false;
+      const x = pane.scrollLeft + pane.clientWidth / 2;
+      const tick = ticks.find(t => t.offsetLeft <= x && t.offsetLeft + t.offsetWidth > x);
+      return !!tick && tick.offsetWidth >= (days === 7 ? 7 : 28) * width && tick.offsetWidth <= days * width;
+    }, { width, days })).toBe(true);
+  }
+  expect(await stored(page)).toEqual(saved);
+});
+
 test("opening a future plan includes the first scheduled bar in the visible PNG", async ({ page }) => {
   await boot(page, project([
     leaf("later", "Later", 0, { startDate: "2027-07-05" }),

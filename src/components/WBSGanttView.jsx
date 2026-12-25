@@ -48,6 +48,41 @@ function numberCellClass(value) {
   return base + " not-focus:[appearance:textfield] [&:not(:focus)::-webkit-inner-spin-button]:appearance-none";
 }
 
+// Keep scroll updates local to the header. The PNG exporter and the calendar
+// grid still use the full axis, including dates outside this window.
+function GanttDateTicks({ paneRef, viewportWidth, ticks, tier, minorLabel, minorSubLabel }) {
+  const [page, setPage] = useState(0);
+  const size = Math.max(1024, viewportWidth);
+  const windowed = ticks.length > 256;
+  useEffect(() => {
+    const pane = paneRef.current;
+    if (!windowed || !pane) return;
+    const measure = () => setPage(Math.floor(pane.scrollLeft / size));
+    measure();
+    pane.addEventListener("scroll", measure, { passive: true });
+    return () => pane.removeEventListener("scroll", measure);
+  }, [paneRef, size, windowed, ticks]);
+
+  // Keep one page of slack on either side of the visible dates. The final
+  // day can extend beyond the chart SVG, so it must always set scrollWidth.
+  const visible = windowed ? ticks.filter((tick, i) => i === ticks.length - 1 ||
+    (tick.x + tick.w > (page - 1) * size && tick.x < (page + 3) * size)) : ticks;
+  return visible.map(m => (
+    <div
+      key={m.key} data-gantt-tick={m.key}
+      style={{ position: "absolute", left: m.x, width: m.w }}
+      className={
+        (tier === "day" ? "text-center " : "text-left pl-1 border-l border-slate-200 ") +
+        "leading-tight overflow-hidden whitespace-nowrap " +
+        (m.muted ? "text-red-400" : "")
+      }
+    >
+      <div>{minorLabel(m)}</div>
+      {m.weekday != null && <div>{minorSubLabel(m)}</div>}
+    </div>
+  ));
+}
+
 const EMPTY_ISSUES_BY_TASK = new Map();
 // 依存関係の矛盾があるガントバーの枠線色（error: 循環参照・存在しない先行、warning: 日程の矛盾）。
 // 塗り色（通常/クリティカル/マイルストーン）は変えず、破線の枠線で区別する。
@@ -1611,20 +1646,8 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                 ))}
               </div>
               <div className="relative text-[9px] text-slate-400" style={{ height: GANTT_HEADER_H - 36 }}>
-                {axis.minor.map(m => (
-                  <div
-                    key={m.key}
-                    style={{ position: "absolute", left: m.x, width: m.w }}
-                    className={
-                      (tier === "day" ? "text-center " : "text-left pl-1 border-l border-slate-200 ") +
-                      "leading-tight overflow-hidden whitespace-nowrap " +
-                      (m.muted ? "text-red-400" : "")
-                    }
-                  >
-                    <div>{minorLabel(m)}</div>
-                    {m.weekday != null && <div>{minorSubLabel(m)}</div>}
-                  </div>
-                ))}
+                <GanttDateTicks paneRef={rightRef} viewportWidth={viewportWidth} ticks={axis.minor}
+                  tier={tier} minorLabel={minorLabel} minorSubLabel={minorSubLabel} />
               </div>
             </div>
             <div className="relative">
