@@ -296,6 +296,50 @@ function legacySeries() {
   return initial;
 }
 
+test("Versions reveals each saved name and date by keyboard, including missing and moved dates", async ({ page }, testInfo) => {
+  const data = legacySeries();
+  data.versions[0].createdAt = Date.UTC(2026, 9, 1);
+  data.versions.unshift({ id: "next", name: "Legacy", createdAt: Date.UTC(2026, 9, 5), tasks: [
+    { id: "ordinary", name: "Revised", schedStart: "2026-10-18", schedFinish: "2026-10-19" },
+    { id: "another", name: "Ordinary", schedStart: "2027-07-01", schedFinish: "2027-07-05" },
+  ] });
+  await boot(page, data);
+  const before = await exportJSON(page);
+  await page.getByRole("button", { name: /^Versions/ }).click();
+  for (const check of await page.getByRole("checkbox", { name: /^Compare "/ }).all()) await check.check();
+  const toggle = name => page.getByRole("button", { name: new RegExp("Saved dates.*" + name) });
+  const panel = page.getByRole("region", { name: /^Saved dates/ });
+  await expect(panel).toHaveCount(0);
+  await toggle("Revised").focus();
+  await page.keyboard.press("Enter");
+  await expect(toggle("Revised")).toHaveAttribute("aria-expanded", "true");
+  await expect(panel.locator("dt")).toHaveText(["#1 · Legacy", "#2 · Legacy"]);
+  await expect(panel.locator("dd")).toContainText(["Revised", "Ordinary"]);
+  await expect(panel.locator("time")).toHaveText(["10/18/2026", "10/19/2026", "10/14/2026", "10/14/2026"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const scroll = page.locator("[data-version-chart]");
+  await scroll.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+  await expect(toggle("Revised")).toBeInViewport();
+  expect(await panel.evaluate(el => el.getBoundingClientRect().left >= 0 &&
+    el.getBoundingClientRect().right <= innerWidth && el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await evidence(page, testInfo, "saved-dates-narrow.png");
+  await toggle("Weekly check").click();
+  await expect(toggle("Revised")).toHaveAttribute("aria-expanded", "false");
+  await expect(panel).toContainText("No matching task in this version");
+  await expect(panel).toContainText("2026-10-06");
+  await expect(panel).toContainText("Skipped");
+  await expect(panel.locator("time")).toHaveText(["10/01/2026", "10/02/2026", "10/29/2026", "10/30/2026"]);
+  await toggle("Incomplete").click();
+  await expect(panel).toContainText("11/05/2026");
+  await expect(panel).toContainText("Finish Not recorded");
+  await page.keyboard.press("Space");
+  await expect(panel).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const after = await exportJSON(page);
+  expect(after.tasks).toEqual(before.tasks);
+  expect(after.versions).toEqual(before.versions);
+});
+
 test("Versions fits each saved occurrence on the axis without a series finish date", async ({ page }) => {
   await boot(page, legacySeries());
   await page.getByRole("button", { name: /^Versions/ }).click();

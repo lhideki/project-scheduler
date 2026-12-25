@@ -96,13 +96,48 @@ export function previousSibling(flat, id) {
 }
 
 export function allDescendantIds(tasks, rootId) {
+  const children = new Map();
+  for (const task of tasks) {
+    if (!children.has(task.parentId)) children.set(task.parentId, []);
+    children.get(task.parentId).push(task.id);
+  }
   const out = [];
   const stack = [rootId];
   while (stack.length) {
-    const id = stack.pop();
-    tasks.forEach(t => { if (t.parentId === id) { out.push(t.id); stack.push(t.id); } });
+    for (const id of children.get(stack.pop()) || []) {
+      out.push(id);
+      stack.push(id);
+    }
   }
   return out;
+}
+
+/** Preview the exact edit, including hidden descendants and dependencies in
+ * dormant occurrence overrides. Count stored links on surviving tasks only. */
+export function prepareTaskRemoval(tasks, rootId) {
+  const removed = new Set([rootId, ...allDescendantIds(tasks, rootId)]);
+  let links = 0, affected = 0;
+  function prune(record) {
+    if (!record.predecessors?.some(dep => removed.has(dep.id))) return record;
+    const predecessors = record.predecessors.filter(dep => !removed.has(dep.id));
+    links += record.predecessors.length - predecessors.length;
+    // Explicit [] on an occurrence must not start inheriting the series again.
+    return { ...record, predecessors };
+  }
+  const remaining = tasks.filter(task => !removed.has(task.id)).map(task => {
+    let next = prune(task);
+    let overrides;
+    for (const [date, override] of Object.entries(task.occurrenceOverrides || {})) {
+      const cleaned = prune(override);
+      if (cleaned === override) continue;
+      overrides ??= { ...task.occurrenceOverrides };
+      overrides[date] = cleaned;
+    }
+    if (overrides) next = { ...next, occurrenceOverrides: overrides };
+    if (next !== task) affected++;
+    return next;
+  });
+  return { removed, remaining, links, affected };
 }
 
 /** タスクの祖先グループ（親・祖父母…）を配列で返す。

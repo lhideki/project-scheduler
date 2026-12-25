@@ -141,6 +141,7 @@
       "dependency-cycle": "循環参照",
       "self-dependency": "循環参照（自己依存）",
       "predecessor-missing": "存在しない先行タスク",
+      "predecessor-ancestor": "上位グループへの依存は計算対象外",
       "dependency-violation": "開始日との矛盾",
       "fixed-milestone-overrun": "固定期日の超過",
       "recurrence-truncated": "繰り返し計算の上限",
@@ -169,6 +170,7 @@
       "invalidRecurrence": "この繰り返しタスクの設定に不備があります。開始日・繰り返しルール・計算期間を確認してください。",
       "occurrenceContext": "元の予定日 {occurrenceDate, date, short} の回: {reason}",
       "recurrenceEmpty": "{origin, date, ymd}〜{calculationEndDate, date, ymd}の期間内に発生する回がありません。曜日・月内の日付・計算期間を確認してください。",
+      "ancestor": "「{predName}」はこのタスクを含む上位グループのため、依存条件 {label} は日程計算に反映されません。WBSの階層または先行タスクを確認してください。",
       "predecessorSkipped": "先行タスク「{predName}」にスキップされた回があるため、この依存条件は未達成です。"
     },
     "tooltipLine": "{label}: {message}"
@@ -231,7 +233,9 @@
     "newTaskName": "新規タスク",
     "newMilestoneName": "新規マイルストーン",
     "newTaskPlaceholder": "新しいタスクを追加して Enter",
-    "confirmDelete": "「{name}」を削除します。子タスクがある場合はまとめて削除されます。よろしいですか？",
+    "confirmDelete": "WBS {number}「{name}」を削除しますか？",
+    "deleteDescendants": "配下のタスクも{count}件削除します。",
+    "deleteDependencies": "残るタスク{affected}件から、保存されている先行関係を{links}件解除します。",
     "paneLabel": "WBSの幅",
     "paneKeys": "左右キーで幅を調整します。Homeでガントを広げ、EndでWBSを広げます。Enterで自動幅に戻します。",
     "paneResizeTitle": "ドラッグでペイン幅を調整（ダブルクリックで自動幅に戻す）",
@@ -461,7 +465,10 @@
     "renameTitle": "クリックしてバージョン名を変更",
     "restoreTitle": "このバージョンのタスク・担当者・スプリント・カレンダーと、記録されている平準化設定を復元します",
     "restoreUnsupportedTitle": "古い形式で保存されたバージョンのため復元できません",
-    "compare": "バージョン比較"
+    "compare": "バージョン比較",
+    "inspectTask": "比較表の{row}行目「{name}」の保存時の日程",
+    "absent": "このバージョンに一致するタスクはありません",
+    "missingDate": "記録なし"
   },
   "network": {
     "tidy": "整頓表示",

@@ -7,7 +7,7 @@ import {
 
 import { toISO, parseISO, buildHolidayMap, makeCalendar } from "./lib/calendar.js";
 import { migrateSprintIds, isGroupId, buildFlatList, ancestorChain } from "./lib/taskTree.js";
-import { runCPM, buildDisplaySchedule, deriveProjectStart, computeAutoSchedule } from "./lib/scheduling.js";
+import { runCPM, buildDisplaySchedule, displayProjectEnd, deriveProjectStart, computeAutoSchedule } from "./lib/scheduling.js";
 import { applyScheduleStartDates } from "./lib/schedulingFeedback.js";
 import { SchedulingResult } from "./components/SchedulingResult.jsx";
 import { LevelWarningsBanner } from "./components/LevelWarningsBanner.jsx";
@@ -29,7 +29,7 @@ import { buildVersionSnapshot, hasFullVersionSnapshot, previewVersionImport, res
 import { createTaskHistory, taskHistoryReducer, canUndoTasks, canRedoTasks } from "./lib/history.js";
 import { createProjectStorage } from "./storage.js";
 import { createAutoSaver, getAutoSaveStatus } from "./lib/autoSave.js";
-import { normalizeStoredProject, restoreStoredProject } from "./lib/storedProject.js";
+import { normalizeReloadBackup, normalizeStoredProject, restoreStoredProject } from "./lib/storedProject.js";
 import { getLinkedProjectKey } from "./lib/linkedProject.js";
 import { readEmbeddedProject, buildSharedHtml } from "./dom/embeddedProjectDom.js";
 import {
@@ -279,11 +279,7 @@ export default function App() {
     [levelingOn, cpm, tasks, resources, cal, sprints]
   );
 
-  const projectEnd = useMemo(() => {
-    let mx = cpm.projectEnd;
-    schedule.forEach(v => { if (v.schedFinish && v.schedFinish > mx) mx = v.schedFinish; });
-    return mx;
-  }, [schedule, cpm]);
+  const projectEnd = useMemo(() => displayProjectEnd(schedule, cpm.projectEnd), [schedule, cpm.projectEnd]);
 
   // React batches this synchronous update: validation/merging has finished before any state changes.
   // Reset task-only Undo so it cannot put old tasks into a newly imported resource/calendar context.
@@ -475,7 +471,7 @@ export default function App() {
         let backup;
         if (interrupted) {
           try {
-            const copy = normalizeStoredProject(interrupted.project, interrupted.versions);
+            const copy = normalizeReloadBackup(interrupted.project, interrupted.versions);
             const message = recovery ? "save.reloadUnrestored" : downloadOnly ? "save.reloadUnsaved" : "save.reloadConflict";
             backup = { data: copy, needsRepair: !!getExportProblem(copy), message };
             setReloadBackup(backup);

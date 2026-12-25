@@ -60,11 +60,25 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
   const flatOutline = useMemo(() => buildFlatList(tasks, new Set()), [tasks]);
   const allNodes = flatOutline;
   const edges = useMemo(() => tasks.flatMap(task => {
-    const shared = (task.predecessors || []).map(dep => ({ task, dep, targetDate: null }));
+    // Imported plans can have several constraints from the same source, even
+    // on the same occurrence. Keep the exact slot through type/lag edits and
+    // close the editor if Undo adds or removes a sibling constraint.
+    const links = (deps, targetDate) => {
+      const seen = new Map();
+      return deps.map((dep, slot) => {
+        // Other sources can be reordered without changing this arrow's key or label lane.
+        const source = dependencyKey(dep);
+        const ordinal = seen.get(source) || 0;
+        seen.set(source, ordinal + 1);
+        return { task, dep, targetDate, slot, count: deps.length,
+          key: JSON.stringify([task.id, targetDate, source, deps.length, ordinal]) };
+      });
+    };
+    const shared = links(task.predecessors || [], null);
     if (!task.recurrence) return shared;
     const active = new Set(generateOccurrences(task).occurrences.map(o => o.occurrenceDate));
     return [...shared, ...Object.entries(task.occurrenceOverrides || {}).flatMap(([date, override]) => active.has(date) && Array.isArray(override.predecessors)
-      ? override.predecessors.map(dep => ({ task, dep, targetDate: date })) : [])];
+      ? links(override.predecessors, date) : [])];
   }), [tasks]);
 
   // ドラッグ中は表示用の座標だけを変える。集計は子から親へ一度だけ行う。
@@ -99,7 +113,7 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
       const pair = JSON.stringify([edge.dep.id, edge.task.id]);
       if (!bundles.has(pair)) bundles.set(pair, []);
       const label = `${edge.dep.occurrenceDate ? `@${edge.dep.occurrenceDate} ` : ""}${formatDepLabel(edge.dep)}${edge.targetDate ? ` → @${edge.targetDate}` : ""}`;
-      bundles.get(pair).push({ ...edge, label, labelWidth: Math.max(36, label.length * 6), key: JSON.stringify([edge.task.id, edge.targetDate, dependencyKey(edge.dep)]) });
+      bundles.get(pair).push({ ...edge, label, labelWidth: Math.max(36, label.length * 6) });
     });
     const groups = [...bundles.entries()].map(([key, bundle]) => {
       bundle.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
@@ -265,22 +279,21 @@ export function NetworkView({ tasks, setTasks, schedule, selectedId, setSelected
   function mutateEdge(edge, change) {
     setTasks(prev => prev.map(task => {
       if (task.id !== edge.task.id) return task;
-      if (edge.targetDate) {
-        const override = task.occurrenceOverrides?.[edge.targetDate];
-        if (!override) return task;
-        return { ...task, occurrenceOverrides: { ...task.occurrenceOverrides, [edge.targetDate]: { ...override, predecessors: change(override.predecessors || []) } } };
-      }
-      return { ...task, predecessors: change(task.predecessors || []) };
+      const target = edge.targetDate ? task.occurrenceOverrides?.[edge.targetDate] : task;
+      const deps = target?.predecessors;
+      if (deps?.length !== edge.count || dependencyKey(deps[edge.slot]) !== dependencyKey(edge.dep)) return task;
+      const updated = { ...target, predecessors: change(deps) };
+      return edge.targetDate
+        ? { ...task, occurrenceOverrides: { ...task.occurrenceOverrides, [edge.targetDate]: updated } }
+        : updated;
     }));
   }
   function removeEdge(edge) {
-    const key = dependencyKey(edge.dep);
-    mutateEdge(edge, deps => deps.filter(dep => dependencyKey(dep) !== key));
+    mutateEdge(edge, deps => deps.filter((_, index) => index !== edge.slot));
     setEdgeEdit(null);
   }
   function updateEdge(edge, patch) {
-    const key = dependencyKey(edge.dep);
-    mutateEdge(edge, deps => deps.map(dep => dependencyKey(dep) === key ? { ...dep, ...patch } : dep));
+    mutateEdge(edge, deps => deps.map((dep, index) => index === edge.slot ? { ...dep, ...patch } : dep));
   }
   // 整頓表示：ドラッグで動かした位置（diagX/diagY）をすべて解除し、WBS番号順（アウトライン）に
   // 基づく自動配置に戻す。
