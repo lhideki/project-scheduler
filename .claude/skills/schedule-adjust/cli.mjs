@@ -4800,7 +4800,10 @@ var ja_default = {
     renameTitle: "\u30AF\u30EA\u30C3\u30AF\u3057\u3066\u30D0\u30FC\u30B8\u30E7\u30F3\u540D\u3092\u5909\u66F4",
     restoreTitle: "\u3053\u306E\u30D0\u30FC\u30B8\u30E7\u30F3\u306E\u30BF\u30B9\u30AF\u30FB\u62C5\u5F53\u8005\u30FB\u30B9\u30D7\u30EA\u30F3\u30C8\u30FB\u30AB\u30EC\u30F3\u30C0\u30FC\u3068\u3001\u8A18\u9332\u3055\u308C\u3066\u3044\u308B\u5E73\u6E96\u5316\u8A2D\u5B9A\u3092\u5FA9\u5143\u3057\u307E\u3059",
     restoreUnsupportedTitle: "\u53E4\u3044\u5F62\u5F0F\u3067\u4FDD\u5B58\u3055\u308C\u305F\u30D0\u30FC\u30B8\u30E7\u30F3\u306E\u305F\u3081\u5FA9\u5143\u3067\u304D\u307E\u305B\u3093",
-    compare: "\u30D0\u30FC\u30B8\u30E7\u30F3\u6BD4\u8F03"
+    compare: "\u30D0\u30FC\u30B8\u30E7\u30F3\u6BD4\u8F03",
+    inspectTask: "\u6BD4\u8F03\u8868\u306E{row}\u884C\u76EE\u300C{name}\u300D\u306E\u4FDD\u5B58\u6642\u306E\u65E5\u7A0B",
+    absent: "\u3053\u306E\u30D0\u30FC\u30B8\u30E7\u30F3\u306B\u4E00\u81F4\u3059\u308B\u30BF\u30B9\u30AF\u306F\u3042\u308A\u307E\u305B\u3093",
+    missingDate: "\u8A18\u9332\u306A\u3057"
   },
   network: {
     tidy: "\u6574\u9813\u8868\u793A",
@@ -5478,7 +5481,10 @@ var en_default = {
     renameTitle: "Click to rename the version",
     restoreTitle: "Restore this version\u2019s tasks, resources, sprints, calendar, and saved leveling setting",
     restoreUnsupportedTitle: "This version was saved in an old format and cannot be restored",
-    compare: "Version comparison"
+    compare: "Version comparison",
+    inspectTask: "Saved dates for comparison row {row} \xB7 {name}",
+    absent: "No matching task in this version",
+    missingDate: "Not recorded"
   },
   network: {
     tidy: "Auto layout",
