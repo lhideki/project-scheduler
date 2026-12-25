@@ -30,6 +30,63 @@ async function open(page, initialLag = 2) {
   return { edge, editor, type, lag, close };
 }
 
+for (const occurrence of [false, true]) {
+  test(`editing one of two constraints from the same source preserves its sibling (override=${occurrence})`, async ({ page }, testInfo) => {
+    const original = [{ id: "a", type: "FS", lag: 1 }, { id: "a", type: "SS", lag: 5 }];
+    const date = "2027-04-02";
+    const shared = [{ id: "a", type: "FF", lag: 0 }];
+    const tasks = ["a", "b"].map((id, order) => ({
+      id, order, name: id.toUpperCase(), parentId: null, duration: 1, startDate: "2027-04-01",
+    }));
+    if (occurrence) Object.assign(tasks[1], {
+      recurrence: { frequency: "daily", interval: 1, endDate: date },
+      predecessors: shared, occurrenceOverrides: { [date]: { predecessors: original } },
+    });
+    else tasks[1].predecessors = original;
+    await page.addInitScript(tasks => {
+      if (localStorage.pm_project) return;
+      localStorage.pm_project = JSON.stringify({ tasks, resources: [], sprints: [], levelingOn: false });
+      localStorage.pm_versions = "[]";
+    }, tasks);
+    const stored = async () => {
+      await saved(page);
+      return page.evaluate(() => JSON.parse(localStorage.pm_project).tasks[1]);
+    };
+    const read = async () => {
+      const task = await stored();
+      return occurrence ? task.occurrenceOverrides[date].predecessors : task.predecessors;
+    };
+    await page.goto("/project_scheduler.html");
+    await page.getByRole("button", { name: "Network", exact: true }).click();
+    const edges = page.locator(occurrence ? '[data-target-occurrence="2027-04-02"]' : '[data-network-edge]');
+    await expect(edges).toHaveCount(2);
+    const chosen = edges.filter({ hasText: "SS+5" });
+    await chosen.press("Enter");
+    const editor = page.locator("[data-network-edge-editor]");
+    const type = editor.getByRole("combobox");
+    const lag = editor.getByLabel("Lag (workdays)");
+    await expect(type).toHaveValue("SS");
+    await expect(lag).toHaveValue("5");
+    await expect(page.locator('[data-network-edge][aria-expanded="true"]')).toHaveCount(1);
+    await lag.fill("3");
+    await lag.press("Enter");
+    await type.selectOption("SF");
+    const updated = [original[0], { id: "a", type: "SF", lag: 3 }];
+    expect(await read()).toEqual(updated);
+    await testInfo.attach("individual-link.png", { body: await page.screenshot(), contentType: "image/png" });
+    await editor.getByRole("button", { name: "Remove dependency" }).click();
+    await expect(edges).toHaveCount(1);
+    expect(await read()).toEqual([original[0]]);
+    await edges.press("Space");
+    await editor.getByRole("button", { name: "Close" }).press("Control+z");
+    await expect(editor).toHaveCount(0);
+    expect(await read()).toEqual(updated);
+    await page.reload();
+    expect(await read()).toEqual(updated);
+    if (occurrence) expect((await stored()).predecessors).toEqual(shared);
+  });
+}
+
 test("Undo and Redo keep the open dependency editor in sync with its arrow and saved task", async ({ page }, testInfo) => {
   const { edge, type, lag, close } = await open(page);
   await type.selectOption("SS");
