@@ -1048,6 +1048,13 @@ function buildDisplaySchedule(tasks, cpmResult, resources, cal, sprints, opts = 
   rollupSummaries(tasks, schedule);
   return { schedule, levelWarnings: warnings };
 }
+function displayProjectEnd(schedule, fallback) {
+  let latest = null;
+  for (const { schedFinish } of schedule.values()) {
+    if (schedFinish && (!latest || schedFinish > latest)) latest = schedFinish;
+  }
+  return latest ?? fallback;
+}
 var AUTO_SCHEDULE_MAX_ITERATIONS = 20;
 function computeAutoSchedule(tasks, cal, projectStart, sprints, resources, opts = {}) {
   const auto = runCPM(tasks, cal, projectStart, sprints, { respectManualPins: false });
@@ -1592,7 +1599,7 @@ function normalizeProjectName(value = "") {
   return value.trim();
 }
 
-// node_modules/@formatjs/fast-memoize/index.js
+// ../repo/node_modules/@formatjs/fast-memoize/index.js
 function memoize(fn, options) {
   const cache = options && options.cache ? options.cache : cacheDefault;
   const serializer = options && options.serializer ? options.serializer : serializerDefault;
@@ -1658,7 +1665,7 @@ var strategies = {
   monadic: strategyMonadic
 };
 
-// node_modules/intl-messageformat/node_modules/@formatjs/icu-skeleton-parser/index.js
+// ../repo/node_modules/intl-messageformat/node_modules/@formatjs/icu-skeleton-parser/index.js
 var DATE_TIME_REGEX = /(?:[Eec]{1,6}|G{1,5}|[Qq]{1,5}|(?:[yYur]+|U{1,5})|[ML]{1,5}|d{1,2}|D{1,3}|F{1}|[abB]{1,5}|[hkHK]{1,2}|w{1,2}|W{1}|m{1,2}|s{1,2}|[zZOvVxX]{1,4})(?=([^']*'[^']*')*[^']*$)/g;
 function parseDateTimeSkeleton(skeleton) {
   const result = {};
@@ -2032,7 +2039,7 @@ function parseNumberSkeleton(tokens) {
   return result;
 }
 
-// node_modules/intl-messageformat/node_modules/@formatjs/icu-messageformat-parser/index.js
+// ../repo/node_modules/intl-messageformat/node_modules/@formatjs/icu-messageformat-parser/index.js
 var ErrorKind = /* @__PURE__ */ (function(ErrorKind2) {
   ErrorKind2[ErrorKind2["EXPECT_ARGUMENT_CLOSING_BRACE"] = 1] = "EXPECT_ARGUMENT_CLOSING_BRACE";
   ErrorKind2[ErrorKind2["EMPTY_ARGUMENT"] = 2] = "EMPTY_ARGUMENT";
@@ -4032,7 +4039,7 @@ function parse(message, opts = {}) {
   return result.val;
 }
 
-// node_modules/intl-messageformat/index.js
+// ../repo/node_modules/intl-messageformat/index.js
 var FormatError = class extends Error {
   constructor(msg, code, originalMessage) {
     super(msg);
@@ -6583,10 +6590,7 @@ function computeSchedule(data, opts = {}) {
   const display = buildDisplaySchedule(tasks, cpm.result, resources, cal, sprints, { leveling });
   const { schedule } = display;
   const levelWarnings = display.levelWarnings.map((w) => formatLevelWarning(tJa, w));
-  let projectEnd = cpm.projectEnd;
-  schedule.forEach((v) => {
-    if (v.schedFinish && v.schedFinish > projectEnd) projectEnd = v.schedFinish;
-  });
+  const projectEnd = displayProjectEnd(schedule, cpm.projectEnd);
   const sprintConflicts = detectSprintConflicts(tasks, sprints, schedule).map(formatSprintConflict);
   const dependencyIssues = detectDependencyIssues(tasks, schedule, cal).map((issue2) => formatDependencyIssue(issue2, tasks));
   return { projectStart, cal, cpm, schedule, projectEnd, leveling, levelWarnings, sprintConflicts, dependencyIssues };
