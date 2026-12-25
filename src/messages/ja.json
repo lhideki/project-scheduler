@@ -233,7 +233,9 @@
     "newTaskName": "新規タスク",
     "newMilestoneName": "新規マイルストーン",
     "newTaskPlaceholder": "新しいタスクを追加して Enter",
-    "confirmDelete": "「{name}」を削除します。子タスクがある場合はまとめて削除されます。よろしいですか？",
+    "confirmDelete": "WBS {number}「{name}」を削除しますか？",
+    "deleteDescendants": "配下のタスクも{count}件削除します。",
+    "deleteDependencies": "残るタスク{affected}件から、保存されている先行関係を{links}件解除します。",
     "paneLabel": "WBSの幅",
     "paneKeys": "左右キーで幅を調整します。Homeでガントを広げ、EndでWBSを広げます。Enterで自動幅に戻します。",
     "paneResizeTitle": "ドラッグでペイン幅を調整（ダブルクリックで自動幅に戻す）",
@@ -463,7 +465,10 @@
     "renameTitle": "クリックしてバージョン名を変更",
     "restoreTitle": "このバージョンのタスク・担当者・スプリント・カレンダーと、記録されている平準化設定を復元します",
     "restoreUnsupportedTitle": "古い形式で保存されたバージョンのため復元できません",
-    "compare": "バージョン比較"
+    "compare": "バージョン比較",
+    "inspectTask": "比較表の{row}行目「{name}」の保存時の日程",
+    "absent": "このバージョンに一致するタスクはありません",
+    "missingDate": "記録なし"
   },
   "network": {
     "tidy": "整頓表示",

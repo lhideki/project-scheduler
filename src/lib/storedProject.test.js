@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeStoredProject, restoreStoredProject } from "./storedProject.js";
+import { normalizeReloadBackup, normalizeStoredProject, restoreStoredProject } from "./storedProject.js";
 import { makeCalendar } from "./calendar.js";
 
 describe("stored projects", () => {
@@ -52,6 +52,29 @@ describe("stored projects", () => {
   it("does not silently replace malformed saved fields with defaults", () => {
     expect(() => normalizeStoredProject({ tasks: [null], resources: [] }, [])).toThrow("invalid_project_json");
     expect(() => normalizeStoredProject({ tasks: [], resources: "wrong" }, [])).toThrow("invalid_project_json");
+  });
+});
+
+describe("download-only reload backups", () => {
+  const task = { id: "t", name: "Legacy task", parentId: null, order: 0, sprintId: "later", startDate: "2027-04-01" };
+  const project = {
+    projectName: "Before reload", tasks: [task], resources: [], levelingOn: false,
+    sprints: [{ id: "later", name: "Later", order: 0, startDate: "2027-04-12", endDate: "2027-04-16" }],
+    calendarExceptions: [{ date: "", type: "holiday" }],
+  };
+
+  it("preserves raw edits and unfinished fields while browser restoration still migrates", () => {
+    const copy = normalizeReloadBackup(project, []);
+    expect(copy).toMatchObject({ ...project, schemaVersion: 1, versions: [] });
+    expect(copy.tasks).toEqual([task]);
+    expect(copy.tasks[0]).not.toBe(task);
+    expect(normalizeStoredProject(project, []).tasks[0].sprintIds).toEqual(["later"]);
+  });
+
+  it("rejects incomplete or malformed copies instead of filling missing collections", () => {
+    expect(() => normalizeReloadBackup({ ...project, tasks: [null] }, [])).toThrow("invalid_project_json");
+    expect(() => normalizeReloadBackup({ ...project, resources: undefined }, [])).toThrow("invalid_project_json");
+    expect(() => normalizeReloadBackup(project, [null])).toThrow("invalid_project_json");
   });
 });
 

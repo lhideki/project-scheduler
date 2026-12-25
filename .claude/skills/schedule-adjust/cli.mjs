@@ -1048,6 +1048,13 @@ function buildDisplaySchedule(tasks, cpmResult, resources, cal, sprints, opts = 
   rollupSummaries(tasks, schedule);
   return { schedule, levelWarnings: warnings };
 }
+function displayProjectEnd(schedule, fallback) {
+  let latest = null;
+  for (const { schedFinish } of schedule.values()) {
+    if (schedFinish && (!latest || schedFinish > latest)) latest = schedFinish;
+  }
+  return latest ?? fallback;
+}
 var AUTO_SCHEDULE_MAX_ITERATIONS = 20;
 function computeAutoSchedule(tasks, cal, projectStart, sprints, resources, opts = {}) {
   const auto = runCPM(tasks, cal, projectStart, sprints, { respectManualPins: false });
@@ -4596,7 +4603,9 @@ var ja_default = {
     newTaskName: "\u65B0\u898F\u30BF\u30B9\u30AF",
     newMilestoneName: "\u65B0\u898F\u30DE\u30A4\u30EB\u30B9\u30C8\u30FC\u30F3",
     newTaskPlaceholder: "\u65B0\u3057\u3044\u30BF\u30B9\u30AF\u3092\u8FFD\u52A0\u3057\u3066 Enter",
-    confirmDelete: "\u300C{name}\u300D\u3092\u524A\u9664\u3057\u307E\u3059\u3002\u5B50\u30BF\u30B9\u30AF\u304C\u3042\u308B\u5834\u5408\u306F\u307E\u3068\u3081\u3066\u524A\u9664\u3055\u308C\u307E\u3059\u3002\u3088\u308D\u3057\u3044\u3067\u3059\u304B\uFF1F",
+    confirmDelete: "WBS {number}\u300C{name}\u300D\u3092\u524A\u9664\u3057\u307E\u3059\u304B\uFF1F",
+    deleteDescendants: "\u914D\u4E0B\u306E\u30BF\u30B9\u30AF\u3082{count}\u4EF6\u524A\u9664\u3057\u307E\u3059\u3002",
+    deleteDependencies: "\u6B8B\u308B\u30BF\u30B9\u30AF{affected}\u4EF6\u304B\u3089\u3001\u4FDD\u5B58\u3055\u308C\u3066\u3044\u308B\u5148\u884C\u95A2\u4FC2\u3092{links}\u4EF6\u89E3\u9664\u3057\u307E\u3059\u3002",
     paneLabel: "WBS\u306E\u5E45",
     paneKeys: "\u5DE6\u53F3\u30AD\u30FC\u3067\u5E45\u3092\u8ABF\u6574\u3057\u307E\u3059\u3002Home\u3067\u30AC\u30F3\u30C8\u3092\u5E83\u3052\u3001End\u3067WBS\u3092\u5E83\u3052\u307E\u3059\u3002Enter\u3067\u81EA\u52D5\u5E45\u306B\u623B\u3057\u307E\u3059\u3002",
     paneResizeTitle: "\u30C9\u30E9\u30C3\u30B0\u3067\u30DA\u30A4\u30F3\u5E45\u3092\u8ABF\u6574\uFF08\u30C0\u30D6\u30EB\u30AF\u30EA\u30C3\u30AF\u3067\u81EA\u52D5\u5E45\u306B\u623B\u3059\uFF09",
@@ -4826,7 +4835,10 @@ var ja_default = {
     renameTitle: "\u30AF\u30EA\u30C3\u30AF\u3057\u3066\u30D0\u30FC\u30B8\u30E7\u30F3\u540D\u3092\u5909\u66F4",
     restoreTitle: "\u3053\u306E\u30D0\u30FC\u30B8\u30E7\u30F3\u306E\u30BF\u30B9\u30AF\u30FB\u62C5\u5F53\u8005\u30FB\u30B9\u30D7\u30EA\u30F3\u30C8\u30FB\u30AB\u30EC\u30F3\u30C0\u30FC\u3068\u3001\u8A18\u9332\u3055\u308C\u3066\u3044\u308B\u5E73\u6E96\u5316\u8A2D\u5B9A\u3092\u5FA9\u5143\u3057\u307E\u3059",
     restoreUnsupportedTitle: "\u53E4\u3044\u5F62\u5F0F\u3067\u4FDD\u5B58\u3055\u308C\u305F\u30D0\u30FC\u30B8\u30E7\u30F3\u306E\u305F\u3081\u5FA9\u5143\u3067\u304D\u307E\u305B\u3093",
-    compare: "\u30D0\u30FC\u30B8\u30E7\u30F3\u6BD4\u8F03"
+    compare: "\u30D0\u30FC\u30B8\u30E7\u30F3\u6BD4\u8F03",
+    inspectTask: "\u6BD4\u8F03\u8868\u306E{row}\u884C\u76EE\u300C{name}\u300D\u306E\u4FDD\u5B58\u6642\u306E\u65E5\u7A0B",
+    absent: "\u3053\u306E\u30D0\u30FC\u30B8\u30E7\u30F3\u306B\u4E00\u81F4\u3059\u308B\u30BF\u30B9\u30AF\u306F\u3042\u308A\u307E\u305B\u3093",
+    missingDate: "\u8A18\u9332\u306A\u3057"
   },
   network: {
     tidy: "\u6574\u9813\u8868\u793A",
@@ -5276,7 +5288,9 @@ var en_default = {
     newTaskName: "New task",
     newMilestoneName: "New milestone",
     newTaskPlaceholder: "Type a new task and press Enter",
-    confirmDelete: 'Delete "{name}"? Its child tasks, if any, will also be deleted.',
+    confirmDelete: 'Delete WBS {number} "{name}"?',
+    deleteDescendants: "This will also delete {count, plural, one {# subtask} other {# subtasks}}.",
+    deleteDependencies: "This will remove {links, plural, one {# saved dependency} other {# saved dependencies}} from {affected, plural, one {# remaining task} other {# remaining tasks}}.",
     paneLabel: "WBS width",
     paneKeys: "Use Left and Right to resize. Home gives the chart more room. End expands the WBS. Enter restores automatic width.",
     paneResizeTitle: "Drag to resize the pane (double-click to reset to auto width)",
@@ -5506,7 +5520,10 @@ var en_default = {
     renameTitle: "Click to rename the version",
     restoreTitle: "Restore this version\u2019s tasks, resources, sprints, calendar, and saved leveling setting",
     restoreUnsupportedTitle: "This version was saved in an old format and cannot be restored",
-    compare: "Version comparison"
+    compare: "Version comparison",
+    inspectTask: "Saved dates for comparison row {row} \xB7 {name}",
+    absent: "No matching task in this version",
+    missingDate: "Not recorded"
   },
   network: {
     tidy: "Auto layout",
@@ -6613,10 +6630,7 @@ function computeSchedule(data, opts = {}) {
   const display = buildDisplaySchedule(tasks, cpm.result, resources, cal, sprints, { leveling });
   const { schedule } = display;
   const levelWarnings = display.levelWarnings.map((w) => formatLevelWarning(tJa, w));
-  let projectEnd = cpm.projectEnd;
-  schedule.forEach((v) => {
-    if (v.schedFinish && v.schedFinish > projectEnd) projectEnd = v.schedFinish;
-  });
+  const projectEnd = displayProjectEnd(schedule, cpm.projectEnd);
   const sprintConflicts = detectSprintConflicts(tasks, sprints, schedule).map(formatSprintConflict);
   const dependencyIssues = detectDependencyIssues(tasks, schedule, cal).map((issue2) => formatDependencyIssue(issue2, tasks));
   return { projectStart, cal, cpm, schedule, projectEnd, leveling, levelWarnings, sprintConflicts, dependencyIssues };

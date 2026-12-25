@@ -9,7 +9,7 @@
 export { toISO, parseISO, buildHolidayMap, makeCalendar } from "../lib/calendar.js";
 export {
   runCPM, levelResources, rollupSummaries, deriveProjectStart,
-  candidateFromDep, earliestSprintFloor, fixedMilestoneDate, autoScheduleStartDates, computeAutoSchedule, buildDisplaySchedule,
+  candidateFromDep, earliestSprintFloor, fixedMilestoneDate, autoScheduleStartDates, computeAutoSchedule, buildDisplaySchedule, displayProjectEnd,
 } from "../lib/scheduling.js";
 export { idleSegments } from "../lib/workAllocation.js";
 export { buildVersionSnapshot, previewVersionImport } from "../lib/versionSnapshot.js";
