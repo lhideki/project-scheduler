@@ -684,6 +684,17 @@ export function buildDisplaySchedule(tasks, cpmResult, resources, cal, sprints, 
   return { schedule, levelWarnings: warnings };
 }
 
+/** The displayed finish, also captured in version snapshots, can be earlier
+ * than CPM's forward-pass finish for a fixed milestone. Only use the fallback
+ * when no task has a scheduled finish (e.g. an empty recurrence). */
+export function displayProjectEnd(schedule, fallback) {
+  let latest = null;
+  for (const { schedFinish } of schedule.values()) {
+    if (schedFinish && (!latest || schedFinish > latest)) latest = schedFinish;
+  }
+  return latest ?? fallback;
+}
+
 /** computeAutoSchedule で、書き戻しと表示を一致させる反復の上限回数（通常は2回以内で収束する）。 */
 const AUTO_SCHEDULE_MAX_ITERATIONS = 20;
 
