@@ -141,6 +141,7 @@
       "dependency-cycle": "循環参照",
       "self-dependency": "循環参照（自己依存）",
       "predecessor-missing": "存在しない先行タスク",
+      "predecessor-ancestor": "上位グループへの依存は計算対象外",
       "dependency-violation": "開始日との矛盾",
       "fixed-milestone-overrun": "固定期日の超過",
       "recurrence-truncated": "繰り返し計算の上限",
@@ -169,6 +170,7 @@
       "invalidRecurrence": "この繰り返しタスクの設定に不備があります。開始日・繰り返しルール・計算期間を確認してください。",
       "occurrenceContext": "元の予定日 {occurrenceDate, date, short} の回: {reason}",
       "recurrenceEmpty": "{origin, date, ymd}〜{calculationEndDate, date, ymd}の期間内に発生する回がありません。曜日・月内の日付・計算期間を確認してください。",
+      "ancestor": "「{predName}」はこのタスクを含む上位グループのため、依存条件 {label} は日程計算に反映されません。WBSの階層または先行タスクを確認してください。",
       "predecessorSkipped": "先行タスク「{predName}」にスキップされた回があるため、この依存条件は未達成です。"
     },
     "tooltipLine": "{label}: {message}"
