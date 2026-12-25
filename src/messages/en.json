@@ -231,7 +231,9 @@
     "newTaskName": "New task",
     "newMilestoneName": "New milestone",
     "newTaskPlaceholder": "Type a new task and press Enter",
-    "confirmDelete": "Delete \"{name}\"? Its child tasks, if any, will also be deleted.",
+    "confirmDelete": "Delete WBS {number} \"{name}\"?",
+    "deleteDescendants": "This will also delete {count, plural, one {# subtask} other {# subtasks}}.",
+    "deleteDependencies": "This will remove {links, plural, one {# saved dependency} other {# saved dependencies}} from {affected, plural, one {# remaining task} other {# remaining tasks}}.",
     "paneLabel": "WBS width",
     "paneKeys": "Use Left and Right to resize. Home gives the chart more room. End expands the WBS. Enter restores automatic width.",
     "paneResizeTitle": "Drag to resize the pane (double-click to reset to auto width)",
@@ -461,7 +463,10 @@
     "renameTitle": "Click to rename the version",
     "restoreTitle": "Restore this version’s tasks, resources, sprints, calendar, and saved leveling setting",
     "restoreUnsupportedTitle": "This version was saved in an old format and cannot be restored",
-    "compare": "Version comparison"
+    "compare": "Version comparison",
+    "inspectTask": "Saved dates for comparison row {row} · {name}",
+    "absent": "No matching task in this version",
+    "missingDate": "Not recorded"
   },
   "network": {
     "tidy": "Auto layout",

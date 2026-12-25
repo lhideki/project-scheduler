@@ -7,6 +7,43 @@ import { IconBtn } from "./IconBtn.jsx";
 import { ScrollableTable } from "./ScrollableTable.jsx";
 import { useI18n } from "./I18nProvider.jsx";
 
+// Only mount the selected task's dates. A version may contain thousands of occurrences.
+function SavedTaskDetails({ taskId, label, versions, versionNames, colors }) {
+  const { t, fmtDateCompact } = useI18n();
+  const date = iso => iso ? <time dateTime={iso}>{fmtDateCompact(iso)}</time> : t("versions.missingDate");
+  return (
+    <section aria-label={label} className="sticky left-0 w-[100cqi] bg-slate-50 px-3 text-xs text-slate-700 [overflow-wrap:anywhere]">
+      <dl className="divide-y divide-slate-200">
+        {versions.map((v, index) => {
+          const task = v.tasksById.get(taskId);
+          const rows = task?.occurrences?.length ? task.occurrences : [task];
+          return (
+            <div key={v.id} className="py-2 grid gap-1 @lg:grid-cols-[minmax(8rem,1fr)_3fr]">
+              <dt className="font-semibold">
+                <span aria-hidden="true" className="inline-block w-2.5 h-2.5 mr-1.5 rounded-xs" style={{ background: colors[index % colors.length] }} />
+                {versionNames.get(v.id)}
+              </dt>
+              <dd>
+                {!task ? t("versions.absent") : <>
+                  <div className="font-medium">{task.name || t("common.untitledTask")}</div>
+                  {rows.map(row => (
+                    <div key={row.occurrenceDate || ""} className="flex flex-wrap gap-x-3 gap-y-1 mt-1 tabular-nums">
+                      {row.occurrenceDate && <span>{t("recurrence.baselineOccurrence", { date: row.occurrenceDate })}</span>}
+                      {row.skipped && <span className="font-medium text-amber-800">{t("recurrence.skipped")}</span>}
+                      <span>{t("wbs.columns.start")} {date(row.schedStart)}</span>
+                      <span>{t("wbs.columns.finish")} {date(row.schedFinish)}</span>
+                    </div>
+                  ))}
+                </>}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </section>
+  );
+}
+
 /* =========================================================================================
    12. バージョン管理・比較ビュー
    ========================================================================================= */
@@ -14,17 +51,19 @@ export function VersionsView({ versions, versionNames, onSave, onDelete, onRenam
   const { t, fmtDate, fmtDateTime } = useI18n();
   const [checked, setChecked] = useState([]);
   const [name, setName] = useState("");
+  const [expanded, setExpanded] = useState(null);
 
   function toggle(id) { setChecked(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]); }
 
   const selected = useMemo(() => versions.filter(v => checked.includes(v.id)).map(v => {
     // 古い履歴はシリーズ全体の日程がなくても各回の日程を持つ。軸と描画で同じバーを使う。
+    const tasksById = indexVersionTasks(v);
     const barsById = new Map();
-    for (const [id, task] of indexVersionTasks(v)) {
+    for (const [id, task] of tasksById) {
       const bars = task?.occurrences ?? [task];
       barsById.set(id, bars.filter(bar => bar?.schedStart && bar.schedFinish));
     }
-    return { ...v, barsById };
+    return { ...v, tasksById, barsById };
   }), [versions, checked]);
   const allTaskIds = useMemo(() => {
     const map = new Map();
@@ -130,25 +169,34 @@ export function VersionsView({ versions, versionNames, onSave, onDelete, onRenam
               </span>
             ))}
           </div>
-          <div className="border border-slate-200 rounded-lg overflow-auto">
-            <div style={{ width: chartWidth + 220 }}>
-              {allTaskIds.map(([id, name]) => (
-                <div key={id} data-version-task={id} className="flex items-center border-b border-slate-50" style={{ height: rowHeight }}>
-                  <div style={{ width: 220 }} className="text-[11px] text-slate-600 truncate px-2 shrink-0">{name}</div>
-                  <svg width={chartWidth} height={rowHeight}>
-                    {selected.map((v, vi) => {
-                      const y = 4 + vi * 6;
-                      return v.barsById.get(id)?.map(occurrence => {
-                        const x1 = xOf(occurrence.schedStart), x2 = xOf(occurrence.schedFinish) + dayWidth;
-                        return <rect key={`${v.id}:${occurrence.occurrenceDate || ""}`} data-version-id={v.id}
-                          data-version-occurrence={occurrence.occurrenceDate} x={x1} y={y} width={Math.max(2, x2 - x1)} height={4} fill={colors[vi % colors.length]} opacity={0.9} rx={1}>
-                          {occurrence.occurrenceDate && <title>{t("recurrence.baselineOccurrence", { date: occurrence.occurrenceDate }) + (occurrence.skipped ? ` (${t("recurrence.skipped")})` : "")}</title>}
-                        </rect>;
-                      });
-                    })}
-                  </svg>
-                </div>
-              ))}
+          <div data-version-chart="" className="@container border border-slate-200 rounded-lg overflow-auto">
+            <div className="min-w-full" style={{ width: chartWidth + 220 }}>
+              {allTaskIds.map(([id, name], index) => {
+                const label = t("versions.inspectTask", { row: String(index + 1), name: name || t("common.untitledTask") });
+                return <React.Fragment key={id}>
+                  <div data-version-task={id} className="flex items-center border-b border-slate-50" style={{ height: rowHeight }}>
+                    <button type="button" aria-expanded={expanded === id} aria-label={label} title={label}
+                      onClick={() => setExpanded(expanded === id ? null : id)}
+                      className="sticky left-0 w-[220px] shrink-0 h-full bg-white text-left text-xs text-indigo-700 truncate px-2 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600">
+                      <span aria-hidden="true" className="mr-1">{expanded === id ? "▾" : "▸"}</span>
+                      {name || t("common.untitledTask")}
+                    </button>
+                    <svg aria-hidden="true" width={chartWidth} height={rowHeight}>
+                      {selected.map((v, vi) => {
+                        const y = 4 + vi * 6;
+                        return v.barsById.get(id)?.map(occurrence => {
+                          const x1 = xOf(occurrence.schedStart), x2 = xOf(occurrence.schedFinish) + dayWidth;
+                          return <rect key={`${v.id}:${occurrence.occurrenceDate || ""}`} data-version-id={v.id}
+                            data-version-occurrence={occurrence.occurrenceDate} x={x1} y={y} width={Math.max(2, x2 - x1)} height={4} fill={colors[vi % colors.length]} opacity={0.9} rx={1}>
+                            {occurrence.occurrenceDate && <title>{t("recurrence.baselineOccurrence", { date: occurrence.occurrenceDate }) + (occurrence.skipped ? ` (${t("recurrence.skipped")})` : "")}</title>}
+                          </rect>;
+                        });
+                      })}
+                    </svg>
+                  </div>
+                  {expanded === id && <SavedTaskDetails taskId={id} label={label} versions={selected} versionNames={versionNames} colors={colors} />}
+                </React.Fragment>;
+              })}
             </div>
           </div>
         </div>
