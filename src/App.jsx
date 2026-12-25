@@ -495,7 +495,7 @@ export default function App() {
           setImportResult({ kind: "restore", recovery, issues });
         } else if (retry) {
           try {
-            restored = normalizeStoredProject(retry.project, retry.versions, seed.resources);
+            restored = normalizeStoredProject(retry.project, retry.versions);
             // The retry is an unsaved edit, including for leave warnings and
             // file-tab notifications. The regular queue must still save it.
             startupSaveRef.current = null;
@@ -507,7 +507,7 @@ export default function App() {
       setLoaded(true);
     })();
     // eslint-disable-next-line
-  }, [linkedProjectKey, embeddedProject, resetTasks, seed.resources, projectStorage]);
+  }, [linkedProjectKey, embeddedProject, resetTasks, seed, projectStorage]);
 
   // 自動スケジューリング実行によるボールド表示は、次に何らかの編集操作が行われたら解除する。
   // runScheduling 自身が行う書き戻し（setTasks）による変化はここでスキップする。

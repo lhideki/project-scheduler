@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 const directHTML = new URL("../../project_scheduler.html", import.meta.url).href;
 const badge = page => page.getByTestId("save-status");
@@ -10,6 +11,35 @@ const guard = page => page.evaluate(() => {
   window.dispatchEvent(event);
   return event.defaultPrevented;
 });
+
+for (const entry of [directHTML, "/project_scheduler.html"]) {
+  test(`a saved plan without a resource list never picks up example people (${entry === directHTML ? "file" : "web"})`, async ({ page }) => {
+    await page.addInitScript(() => {
+      if (localStorage.getItem("pm_project") !== null) return;
+      localStorage.pm_project = JSON.stringify({ projectName: "Legacy project", tasks: [
+        { id: "local", name: "Review", parentId: null, order: 0, duration: 1, startDate: "2027-04-02", assigneeId: "former" },
+      ] });
+      localStorage.pm_versions = JSON.stringify([{ id: "v", name: "Initial", createdAt: 1, tasks: [] }]);
+    });
+    await page.goto(entry);
+    await expect(page.locator('[data-wbs-cell="local:name"]')).toHaveValue("Review");
+    await expect(badge(page)).toContainText("Saved in this browser");
+    const [plan, versions] = await read(page);
+    expect(plan.resources).toEqual([]);
+    expect(plan.tasks[0].assigneeId).toBe("former");
+    expect(versions).toMatchObject([{ id: "v", name: "Initial" }]);
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    const download = page.waitForEvent("download");
+    await page.getByRole("menuitem", { name: "Export JSON", exact: true }).click();
+    const data = JSON.parse(await readFile(await (await download).path(), "utf8"));
+    expect(data.resources).toEqual([]);
+    expect(data.tasks).toEqual(plan.tasks);
+    expect(data.versions).toEqual(versions);
+    await page.reload();
+    await expect(badge(page)).toContainText("Saved in this browser");
+    expect(await read(page)).toEqual([plan, versions]);
+  });
+}
 
 for (const action of ["edit", "save version"]) {
   test(`a new direct HTML sample waits for the first ${action} before saving`, async ({ page }, testInfo) => {
