@@ -700,6 +700,13 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     onNotify?.(tr("wbs.toast.referenceUnavailable"));
     return null;
   }
+  function canPasteTaskPatch(target, patch) {
+    if (isRecurringTask(target) && ((Object.hasOwn(patch, "startDate") && patch.startDate !== target.startDate) || patch.milestone)) {
+      onNotify?.(tr("recurrence.cannotPaste"));
+      return false;
+    }
+    return safeTaskPatch(target.id, patch);
+  }
   function notifyPasteRejection(error) {
     if (!error) return false;
     const key = {
@@ -715,9 +722,11 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     // 外部テキストや入力欄の部分コピーは、同じ文字列でもブラウザ標準の編集に任せる。
     const payload = payloadFromPasteEvent(e);
     if (!payload) return null;
-    // DepInput が行貼り付けで下書きをクリアする前に、失われた参照を拒否する。
-    if (payload?.kind === "row") {
-      return resolveCopiedRow(payload, target, clipboardContextFor(target.id)) ? undefined : null;
+    // Check references, series dates and span limits before DepInput clears
+    // its draft. A rejected row must not change even an uncommitted field.
+    if (payload.kind === "row") {
+      const patch = resolveCopiedRow(payload, target, clipboardContextFor(target.id));
+      return patch && canPasteTaskPatch(target, patch) ? undefined : null;
     }
     // 行全体を拒否するTSVも、DepInputが入力途中の値やエラーを消す前に止める。
     if (payload.text.includes("\t")) {
@@ -775,10 +784,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
       onNotify?.(tr("wbs.toast.nothingToPaste"));
       return true;
     }
-    if (isRecurringTask(target) && ((Object.hasOwn(patch, "startDate") && patch.startDate !== target.startDate) || patch.milestone)) {
-      onNotify?.(tr("recurrence.cannotPaste")); return true;
-    }
-    if (!safeTaskPatch(target.id, patch)) return true;
+    if (!canPasteTaskPatch(target, patch)) return true;
     updateTask(target.id, patch);
     if (errors.length) onNotify?.(tr("wbs.toast.pastedPartially"));
     else onNotify?.(payload.kind === "row" || selection.kind === "row" ? tr("wbs.toast.rowPasted") : tr("wbs.toast.cellPasted"));
