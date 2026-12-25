@@ -1407,6 +1407,15 @@ function violationParams(cal, dep, predName, predDates, required, sched) {
   }
   return { side: "start", predName, label, required, actual: sched.schedStart };
 }
+function constraintLocation(byId, task, dep) {
+  const index = task.predecessors?.indexOf(dep) ?? -1;
+  if (index >= 0) return { predecessorIndex: index };
+  for (const group of ancestorChain(byId, task.id)) {
+    const slot = group.predecessors?.indexOf(dep) ?? -1;
+    if (slot >= 0) return { predecessorOwnerId: group.id, predecessorIndex: slot };
+  }
+  return {};
+}
 function detectScheduleDependencyIssues(tasks, schedule, cal, opts = {}) {
   tasks = expandRecurringTasks(tasks);
   const excludeIds = opts.excludeIds || /* @__PURE__ */ new Set();
@@ -1440,6 +1449,7 @@ function detectScheduleDependencyIssues(tasks, schedule, cal, opts = {}) {
           severity: "warning",
           ids: [t.id],
           predecessorId: binding.dep.id,
+          ...constraintLocation(byId, t, binding.dep),
           requiredDate: earliest,
           actualDate: s.schedFinish,
           params: { predName: taskName(byId[binding.dep.id], binding.dep.id), earliest, fixedDate: t.fixedDate }
@@ -1466,6 +1476,7 @@ function detectScheduleDependencyIssues(tasks, schedule, cal, opts = {}) {
         severity: "warning",
         ids: [t.id],
         predecessorId: dep.id,
+        ...constraintLocation(byId, t, dep),
         requiredDate: params.required,
         actualDate: params.actual,
         params
@@ -6124,14 +6135,16 @@ function duplicateIds(values, path, kind, issues) {
   return seen;
 }
 function projectDependencyIssue(value, tasks, path = "tasks") {
-  const { params, path: dependencyPath, ...detail } = value;
-  const index = tasks.findIndex((task2) => task2.id === value.ids[0]);
+  const { params, path: dependencyPath, predecessorIndex, predecessorOwnerId, ...detail } = value;
+  const subjectIndex = tasks.findIndex((task2) => task2.id === value.ids[0]);
+  const subject = tasks[subjectIndex];
+  const index = predecessorOwnerId ? tasks.findIndex((task2) => task2.id === predecessorOwnerId) : subjectIndex;
   const task = tasks[index];
-  const occurrenceDate = params?.occurrenceDate;
+  const occurrenceDate = predecessorOwnerId ? null : params?.occurrenceDate;
   const override = occurrenceDate && task?.occurrenceOverrides?.[occurrenceDate];
   const hasOverrideDeps = override && Object.hasOwn(override, "predecessors");
   const predecessors = hasOverrideDeps ? override.predecessors : task?.predecessors;
-  const depIndex = predecessors?.findIndex((dep) => dep.id === value.predecessorId && (!params?.predecessorOccurrenceDate || dep.occurrenceDate === params.predecessorOccurrenceDate)) ?? -1;
+  const depIndex = predecessorIndex ?? predecessors?.findIndex((dep) => dep.id === value.predecessorId && (!params?.predecessorOccurrenceDate || dep.occurrenceDate === params.predecessorOccurrenceDate)) ?? -1;
   const fieldPath = hasOverrideDeps ? `occurrenceOverrides.${occurrenceDate}.predecessors` : "predecessors";
   const location = index < 0 ? path : ["recurrence-truncated", "recurrence-empty", "invalid-recurrence"].includes(value.code) ? `${path}[${index}].recurrence` : `${path}[${index}].${fieldPath}${depIndex < 0 ? "" : `[${depIndex}].id`}`;
   return {
@@ -6140,7 +6153,7 @@ function projectDependencyIssue(value, tasks, path = "tasks") {
     ...dependencyPath ? { dependencyPath } : {},
     ...value.code === "dependency-cycle" || value.code === "self-dependency" ? { blocking: false } : {},
     messageKey: "projectValidation.dependency",
-    params: { ...params, subjectName: task?.name || task?.id || null }
+    params: { ...params, subjectName: subject?.name || subject?.id || null }
   };
 }
 function collectionIntegrity(data, paths, issues) {

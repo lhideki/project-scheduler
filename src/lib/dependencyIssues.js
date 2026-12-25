@@ -12,7 +12,7 @@
    formatDependencyIssueMessage でメッセージカタログから作る（App は表示中の言語、CLI は日本語）。
    ========================================================================================= */
 
-import { buildFlatList, effectivePredecessors } from "./taskTree.js";
+import { ancestorChain, buildFlatList, effectivePredecessors } from "./taskTree.js";
 import { formatDepLabel } from "./deps.js";
 import { candidateFromDep } from "./scheduling.js";
 import { expandRecurringTasks, isOccurrenceTask, isRecurringSummaryTask, MAX_RECURRENCE_OCCURRENCES } from "./recurrence.js";
@@ -64,6 +64,8 @@ const CODE_ORDER = [
  *   - fixed-milestone-overrun: {predName, earliest, fixedDate}（先行から求めた最早日が超過）
  *     または {actual, fixedDate}（表示中の日程が超過）
  * @property {string} [predecessorId] - 原因となった先行タスクのID（循環以外）
+ * @property {number} [predecessorIndex] - 元の先行欄で条件の順序が分かる場合の添字
+ * @property {string} [predecessorOwnerId] - 上位グループから継承した条件の設定元
  * @property {string[]} [path] - 循環の経路（先頭と末尾が同じID）
  * @property {string} [requiredDate] - 依存関係の条件を満たすのに必要な日付（開始日との矛盾・期日超過）
  * @property {string} [actualDate] - 表示中の日付（開始日との矛盾・期日超過）
@@ -268,6 +270,19 @@ function violationParams(cal, dep, predName, predDates, required, sched) {
   return { side: "start", predName, label, required, actual: sched.schedStart };
 }
 
+// effectivePredecessors retains the edge objects, including for links inherited
+// from a group. Capture their slots before mapping occurrences back to series
+// IDs. Multiple different constraints can point to the same predecessor.
+function constraintLocation(byId, task, dep) {
+  const index = task.predecessors?.indexOf(dep) ?? -1;
+  if (index >= 0) return { predecessorIndex: index };
+  for (const group of ancestorChain(byId, task.id)) {
+    const slot = group.predecessors?.indexOf(dep) ?? -1;
+    if (slot >= 0) return { predecessorOwnerId: group.id, predecessorIndex: slot };
+  }
+  return {};
+}
+
 /**
  * 表示スケジュールを使って、開始日との矛盾（dependency-violation）と固定マイルストーンの期日超過
  * （fixed-milestone-overrun）を判定する。
@@ -322,6 +337,7 @@ export function detectScheduleDependencyIssues(tasks, schedule, cal, opts = {}) 
           severity: "warning",
           ids: [t.id],
           predecessorId: binding.dep.id,
+          ...constraintLocation(byId, t, binding.dep),
           requiredDate: earliest,
           actualDate: s.schedFinish,
           params: { predName: taskName(byId[binding.dep.id], binding.dep.id), earliest, fixedDate: t.fixedDate },
@@ -349,6 +365,7 @@ export function detectScheduleDependencyIssues(tasks, schedule, cal, opts = {}) 
         severity: "warning",
         ids: [t.id],
         predecessorId: dep.id,
+        ...constraintLocation(byId, t, dep),
         requiredDate: params.required,
         actualDate: params.actual,
         params,
