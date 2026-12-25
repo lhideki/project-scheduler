@@ -29,7 +29,7 @@ import { buildVersionSnapshot, hasFullVersionSnapshot, previewVersionImport, res
 import { createTaskHistory, taskHistoryReducer, canUndoTasks, canRedoTasks } from "./lib/history.js";
 import { createProjectStorage } from "./storage.js";
 import { createAutoSaver, getAutoSaveStatus } from "./lib/autoSave.js";
-import { normalizeStoredProject, restoreStoredProject } from "./lib/storedProject.js";
+import { normalizeReloadBackup, normalizeStoredProject, restoreStoredProject } from "./lib/storedProject.js";
 import { getLinkedProjectKey } from "./lib/linkedProject.js";
 import { readEmbeddedProject, buildSharedHtml } from "./dom/embeddedProjectDom.js";
 import {
@@ -471,7 +471,7 @@ export default function App() {
         let backup;
         if (interrupted) {
           try {
-            const copy = normalizeStoredProject(interrupted.project, interrupted.versions);
+            const copy = normalizeReloadBackup(interrupted.project, interrupted.versions);
             const message = recovery ? "save.reloadUnrestored" : downloadOnly ? "save.reloadUnsaved" : "save.reloadConflict";
             backup = { data: copy, needsRepair: !!getExportProblem(copy), message };
             setReloadBackup(backup);
