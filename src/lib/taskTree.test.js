@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  migrateSprintIds, isGroupId, buildFlatList, previousSibling, allDescendantIds, ancestorChain, effectivePredecessors,
+  migrateSprintIds, isGroupId, buildFlatList, previousSibling, allDescendantIds, prepareTaskRemoval, ancestorChain, effectivePredecessors,
 } from "./taskTree.js";
 
 function makeTasks() {
@@ -84,6 +84,41 @@ describe("allDescendantIds", () => {
   });
   it("配下が無ければ空配列", () => {
     expect(allDescendantIds(makeTasks(), "t1")).toEqual([]);
+  });
+});
+
+describe("prepareTaskRemoval", () => {
+  it("counts external dependencies once per stored link and preserves unrelated task fields", () => {
+    const dep = id => ({ id, type: "FS", lag: 0 });
+    const tasks = makeTasks();
+    const other = tasks.at(-1);
+    other.predecessors = [dep("t2a"), dep("g1"), dep("g2")];
+    other.occurrenceOverrides = {
+      "2027-04-01": { predecessors: [dep("t1")], skipped: true },
+      "2027-04-02": { progress: 30 },
+    };
+    const before = structuredClone(tasks);
+    const edit = prepareTaskRemoval(tasks, "g1");
+    expect(edit.removed).toEqual(new Set(["g1", "t1", "t2", "t2a"]));
+    expect(edit.links).toBe(3);
+    expect(edit.affected).toBe(1);
+    expect(edit.remaining[0]).toBe(tasks[4]);
+    expect(edit.remaining[1].predecessors).toEqual([dep("g2")]);
+    expect(edit.remaining[1].occurrenceOverrides).toEqual({
+      "2027-04-01": { predecessors: [], skipped: true },
+      "2027-04-02": { progress: 30 },
+    });
+    expect(tasks).toEqual(before);
+  });
+
+  it("indexes parents once even when thousands of rows are hidden", () => {
+    let reads = 0;
+    const tasks = Array.from({ length: 3000 }, (_, i) => ({
+      id: String(i), get parentId() { reads++; return i ? "0" : null; },
+    }));
+    const edit = prepareTaskRemoval(tasks, "0");
+    expect(edit.removed.size).toBe(tasks.length);
+    expect(reads).toBeLessThan(4 * tasks.length);
   });
 });
 

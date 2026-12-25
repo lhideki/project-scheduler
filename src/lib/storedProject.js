@@ -21,6 +21,15 @@ export function normalizeStoredProject(project, versions, fallbackResources = []
   return normalizeImportedProject(candidate, { allowEditingValues: true });
 }
 
+/** A download-only copy represents the interrupted edit, not a restored
+ * browser session. Migrating a legacy sprintId here would activate its
+ * date constraint on JSON import and diverge from the saved rawTasks. */
+export function normalizeReloadBackup(project, versions) {
+  return normalizeImportedProject({
+    ...project, schemaVersion: 1, exportedAt: new Date().toISOString(), versions,
+  }, { allowEditingValues: true });
+}
+
 /** Recover each complete, valid collection. Never mix the sample with a saved
  * history, infer a current plan from a version, or persist a partial recovery. */
 export function restoreStoredProject(projectRead, versionsRead, seed) {

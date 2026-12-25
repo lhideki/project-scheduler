@@ -22,7 +22,7 @@ import { pathToFileURL } from "node:url";
 import {
   toISO, buildHolidayMap, makeCalendar,
   expandRecurringTasks, occurrenceId, isOccurrenceTask,
-  runCPM, buildDisplaySchedule, deriveProjectStart,
+  runCPM, buildDisplaySchedule, displayProjectEnd, deriveProjectStart,
   candidateFromDep, earliestSprintFloor, fixedMilestoneDate, computeAutoSchedule,
   idleSegments, forecastEffort, isISODate,
   detectSprintConflicts,
@@ -164,8 +164,7 @@ export function computeSchedule(data, opts = {}) {
   const { schedule } = display;
   const levelWarnings = display.levelWarnings.map(w => formatLevelWarning(tJa, w));
 
-  let projectEnd = cpm.projectEnd;
-  schedule.forEach(v => { if (v.schedFinish && v.schedFinish > projectEnd) projectEnd = v.schedFinish; });
+  const projectEnd = displayProjectEnd(schedule, cpm.projectEnd);
 
   const sprintConflicts = detectSprintConflicts(tasks, sprints, schedule).map(formatSprintConflict);
   // アプリのヘッダー「依存関係の矛盾」・WBS表・ガントチャートと同じ判定（src/lib/dependencyIssues.js）。
