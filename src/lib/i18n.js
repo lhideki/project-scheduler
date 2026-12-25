@@ -189,6 +189,8 @@ function dependencyIssueReason(t, issue) {
       return t("dependencyIssues.message.invalidRecurrence");
     case "self-dependency":
       return t("dependencyIssues.message.self");
+    case "predecessor-ancestor":
+      return t("dependencyIssues.message.ancestor", { predName: name(p.predName), label: p.label });
     case "predecessor-missing":
       return t("dependencyIssues.message.missing", { predecessorId: p.predecessorId });
     case "predecessor-occurrence-skipped":

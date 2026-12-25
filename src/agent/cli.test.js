@@ -616,6 +616,28 @@ describe("shared UI/CLI project validation", () => {
   });
 });
 
+describe("displayed project finish", () => {
+  it.each([false, true])("uses the final rows, not a stale milestone start, leveling=%s", leveling => {
+    const data = buildProjectExport([
+      { id: "design", name: "Design", parentId: null, order: 0, startDate: "2027-04-06", duration: 1 },
+      { id: "sign", name: "Sign", parentId: null, order: 1, startDate: "2027-04-19", duration: 0,
+        milestone: true, milestoneMode: "fixed", fixedDate: "2027-04-07",
+        predecessors: [{ id: "design", type: "FS", lag: 0 }] },
+    ], [], [], [], leveling);
+    const result = computeSchedule(data, { leveling });
+    expect(result.cpm.projectEnd).toBe("2027-04-19");
+    expect(result.projectEnd).toBe(leveling ? "2027-04-19" : "2027-04-07");
+    expect(result.projectEnd).toBe(result.schedule.get("sign").schedFinish);
+    expect(data.tasks[1].startDate).toBe("2027-04-19");
+  });
+
+  it("falls back to the calculation anchor when no rows are scheduled", () => {
+    const data = buildProjectExport([], [], [], [], false);
+    const result = computeSchedule(data);
+    expect(result.projectEnd).toBe(result.projectStart);
+  });
+});
+
 describe("recurring task CLI parity", () => {
   it.each([false, true])("reports the actual finish when the only occurrence moves before its origin, leveling=%s", leveling => {
     const tasks = [{ id: "series", name: "Moved review", parentId: null, order: 0, startDate: "2024-01-10", duration: 1,

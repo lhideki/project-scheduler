@@ -108,7 +108,7 @@ test("oversized internal row paste into a recurring name cell is consumed withou
   expect(JSON.parse(copied.row)).toEqual({ kind: "row", text: copied.text, copyId: expect.any(String) });
   const name = cell(page, "series", "name");
   await name.click();
-  const prevented = await name.evaluate((element, copied) => {
+  const pasteInto = target => target.evaluate((element, copied) => {
     const clipboardData = new DataTransfer();
     clipboardData.setData("text/plain", copied.text);
     clipboardData.setData("application/x-project-scheduler-wbs", copied.row);
@@ -116,10 +116,18 @@ test("oversized internal row paste into a recurring name cell is consumed withou
     element.dispatchEvent(event);
     return event.defaultPrevented;
   }, copied);
-  expect(prevented).toBe(true);
+  expect(await pasteInto(name)).toBe(true);
   await expect(page.getByText("Each occurrence must span no more than 3,660 calendar days. Reduce its effort or date range.", { exact: true })).toBeVisible();
   await expect(name).toHaveValue("Daily review");
   await expect(cell(page, "series", "duration")).toHaveValue("1");
+  const deps = cell(page, "series", "predecessors");
+  await deps.fill("2SS, unfinished");
+  await deps.press("Tab");
+  await expect(deps).toHaveAttribute("aria-invalid", "true");
+  await deps.click();
+  expect(await pasteInto(deps)).toBe(true);
+  await expect(deps).toHaveValue("2SS, unfinished");
+  await expect(deps).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
   expect((await stored(page)).tasks).toEqual(before);
 });

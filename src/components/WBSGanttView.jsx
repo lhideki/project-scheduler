@@ -8,7 +8,7 @@ import {
 import { toISO, parseISO, cal_addDaysISO, isWeekend, nonWorkdaySegments } from "../lib/calendar.js";
 import { idleSegments, consecutiveDateRuns, allocationProgressPoint, displayAllocationDays, DAILY_CAPACITY } from "../lib/workAllocation.js";
 import { isRecurringTask, isISODate, MAX_RECURRENCE_SPAN_DAYS } from "../lib/recurrence.js";
-import { uid, buildFlatList, previousSibling, allDescendantIds } from "../lib/taskTree.js";
+import { uid, buildFlatList, previousSibling, allDescendantIds, prepareTaskRemoval } from "../lib/taskTree.js";
 import { compareVersion } from "../lib/versionComparison.js";
 import { sprintColorForId } from "../lib/sprints.js";
 import { formatDependencyIssueMessage, dependencyIssueLabel } from "../lib/i18n.js";
@@ -46,6 +46,41 @@ function numberCellClass(value) {
   const base = "bg-transparent outline-hidden w-full rounded-sm font-mono text-[11px] focus:bg-indigo-100 focus:ring-1 focus:ring-indigo-300";
   if (String(value ?? "").length <= 3) return base;
   return base + " not-focus:[appearance:textfield] [&:not(:focus)::-webkit-inner-spin-button]:appearance-none";
+}
+
+// Keep scroll updates local to the header. The PNG exporter and the calendar
+// grid still use the full axis, including dates outside this window.
+function GanttDateTicks({ paneRef, viewportWidth, ticks, tier, minorLabel, minorSubLabel }) {
+  const [page, setPage] = useState(0);
+  const size = Math.max(1024, viewportWidth);
+  const windowed = ticks.length > 256;
+  useEffect(() => {
+    const pane = paneRef.current;
+    if (!windowed || !pane) return;
+    const measure = () => setPage(Math.floor(pane.scrollLeft / size));
+    measure();
+    pane.addEventListener("scroll", measure, { passive: true });
+    return () => pane.removeEventListener("scroll", measure);
+  }, [paneRef, size, windowed, ticks]);
+
+  // Keep one page of slack on either side of the visible dates. The final
+  // day can extend beyond the chart SVG, so it must always set scrollWidth.
+  const visible = windowed ? ticks.filter((tick, i) => i === ticks.length - 1 ||
+    (tick.x + tick.w > (page - 1) * size && tick.x < (page + 3) * size)) : ticks;
+  return visible.map(m => (
+    <div
+      key={m.key} data-gantt-tick={m.key}
+      style={{ position: "absolute", left: m.x, width: m.w }}
+      className={
+        (tier === "day" ? "text-center " : "text-left pl-1 border-l border-slate-200 ") +
+        "leading-tight overflow-hidden whitespace-nowrap " +
+        (m.muted ? "text-red-400" : "")
+      }
+    >
+      <div>{minorLabel(m)}</div>
+      {m.weekday != null && <div>{minorSubLabel(m)}</div>}
+    </div>
+  ));
 }
 
 const EMPTY_ISSUES_BY_TASK = new Map();
@@ -700,6 +735,13 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     onNotify?.(tr("wbs.toast.referenceUnavailable"));
     return null;
   }
+  function canPasteTaskPatch(target, patch) {
+    if (isRecurringTask(target) && ((Object.hasOwn(patch, "startDate") && patch.startDate !== target.startDate) || patch.milestone)) {
+      onNotify?.(tr("recurrence.cannotPaste"));
+      return false;
+    }
+    return safeTaskPatch(target.id, patch);
+  }
   function notifyPasteRejection(error) {
     if (!error) return false;
     const key = {
@@ -715,9 +757,11 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     // 外部テキストや入力欄の部分コピーは、同じ文字列でもブラウザ標準の編集に任せる。
     const payload = payloadFromPasteEvent(e);
     if (!payload) return null;
-    // DepInput が行貼り付けで下書きをクリアする前に、失われた参照を拒否する。
-    if (payload?.kind === "row") {
-      return resolveCopiedRow(payload, target, clipboardContextFor(target.id)) ? undefined : null;
+    // Check references, series dates and span limits before DepInput clears
+    // its draft. A rejected row must not change even an uncommitted field.
+    if (payload.kind === "row") {
+      const patch = resolveCopiedRow(payload, target, clipboardContextFor(target.id));
+      return patch && canPasteTaskPatch(target, patch) ? undefined : null;
     }
     // 行全体を拒否するTSVも、DepInputが入力途中の値やエラーを消す前に止める。
     if (payload.text.includes("\t")) {
@@ -775,10 +819,7 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
       onNotify?.(tr("wbs.toast.nothingToPaste"));
       return true;
     }
-    if (isRecurringTask(target) && ((Object.hasOwn(patch, "startDate") && patch.startDate !== target.startDate) || patch.milestone)) {
-      onNotify?.(tr("recurrence.cannotPaste")); return true;
-    }
-    if (!safeTaskPatch(target.id, patch)) return true;
+    if (!canPasteTaskPatch(target, patch)) return true;
     updateTask(target.id, patch);
     if (errors.length) onNotify?.(tr("wbs.toast.pastedPartially"));
     else onNotify?.(payload.kind === "row" || selection.kind === "row" ? tr("wbs.toast.rowPasted") : tr("wbs.toast.cellPasted"));
@@ -937,19 +978,14 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
     if (!id) return;
     const t = tasks.find(x => x.id === id);
     if (!t) return;
-    requestConfirm(tr("wbs.confirmDelete", { name: t.name }), () => {
-      const toRemove = new Set([id, ...allDescendantIds(tasks, id)]);
-      setTasks(prev =>
-        prev
-          .filter(x => !toRemove.has(x.id))
-          .map(x => ({
-            ...x, predecessors: (x.predecessors || []).filter(d => !toRemove.has(d.id)),
-            ...(x.occurrenceOverrides ? { occurrenceOverrides: Object.fromEntries(Object.entries(x.occurrenceOverrides).map(([date, override]) => [date,
-              Array.isArray(override.predecessors) ? { ...override, predecessors: override.predecessors.filter(dep => !toRemove.has(dep.id)) } : override,
-            ])) } : {}),
-          }))
-      );
-      if (selectedId === id || toRemove.has(selectedId)) setSelectedId(null);
+    const { removed, remaining, links, affected } = prepareTaskRemoval(tasks, id);
+    const message = [tr("wbs.confirmDelete", { number: idToNo[id], name: t.name || tr("common.untitledTask") })];
+    if (removed.size > 1) message.push(tr("wbs.deleteDescendants", { count: removed.size - 1 }));
+    if (links) message.push(tr("wbs.deleteDependencies", { links, affected }));
+    requestConfirm(message.join("\n\n"), () => {
+      // A confirmation can only authorize the set of changes shown above.
+      setTasks(prev => prev === tasks ? remaining : prev);
+      if (removed.has(selectedId)) setSelectedId(null);
     }, tr("common.deleteConfirm"));
   }
   // id を明示指定できるようにする（Tabキー操作は選択状態の更新を待たずに対象行へ直接適用するため）
@@ -1610,20 +1646,8 @@ export const WBSGanttView = React.forwardRef(function WBSGanttView({
                 ))}
               </div>
               <div className="relative text-[9px] text-slate-400" style={{ height: GANTT_HEADER_H - 36 }}>
-                {axis.minor.map(m => (
-                  <div
-                    key={m.key}
-                    style={{ position: "absolute", left: m.x, width: m.w }}
-                    className={
-                      (tier === "day" ? "text-center " : "text-left pl-1 border-l border-slate-200 ") +
-                      "leading-tight overflow-hidden whitespace-nowrap " +
-                      (m.muted ? "text-red-400" : "")
-                    }
-                  >
-                    <div>{minorLabel(m)}</div>
-                    {m.weekday != null && <div>{minorSubLabel(m)}</div>}
-                  </div>
-                ))}
+                <GanttDateTicks paneRef={rightRef} viewportWidth={viewportWidth} ticks={axis.minor}
+                  tier={tier} minorLabel={minorLabel} minorSubLabel={minorSubLabel} />
               </div>
             </div>
             <div className="relative">

@@ -6,6 +6,29 @@ const task = (id, order, startDate, predecessors = []) => ({
   id, name: id, order, parentId: null, startDate, duration: 1, progress: 0, predecessors,
 });
 
+test("the project finish matches the saved schedule when a fixed date precedes the stored start", async ({ page }, testInfo) => {
+  const plan = {
+    schemaVersion: 1, exportedAt: "2027-04-01T00:00:00.000Z", levelingOn: false,
+    tasks: [
+      task("Design", 0, "2027-04-06"),
+      { ...task("Decision", 1, "2027-04-19", fs("Design")), duration: 0, milestone: true, milestoneMode: "fixed", fixedDate: "2027-04-07" },
+    ],
+    resources: [], sprints: [], versions: [], calendarExceptions: [],
+  };
+  await page.goto("/project_scheduler.html");
+  await page.locator('input[type="file"][aria-label="Import"]').setInputFiles({
+    name: "fixed.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(plan)),
+  });
+  await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.getByText("Finish Apr 7, 2027", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Save version", exact: true }).click();
+  await page.getByRole("button", { name: /^Versions/ }).click();
+  await expect(page.getByRole("cell", { name: "Apr 7, 2027", exact: true })).toBeVisible();
+  await expect(page.getByTestId("save-status")).toHaveText("Saved in this browser");
+  expect(await page.evaluate(() => JSON.parse(localStorage.pm_project).tasks[1].startDate)).toBe("2027-04-19");
+  await testInfo.attach("finish-and-snapshot.png", { body: await page.screenshot(), contentType: "image/png" });
+});
+
 for (const levelingOn of [false, true]) {
   test(`a short project keeps its fixed milestone and schedules the next working day (leveling ${levelingOn})`, async ({ page }) => {
     const plan = {

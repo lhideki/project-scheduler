@@ -22,6 +22,7 @@ export const DEPENDENCY_ISSUE_CODES = Object.freeze({
   cycle: "dependency-cycle",
   self: "self-dependency",
   missing: "predecessor-missing",
+  ancestor: "predecessor-ancestor",
   skipped: "predecessor-occurrence-skipped",
   violation: "dependency-violation",
   overrun: "fixed-milestone-overrun",
@@ -40,6 +41,7 @@ const CODE_ORDER = [
   DEPENDENCY_ISSUE_CODES.cycle,
   DEPENDENCY_ISSUE_CODES.self,
   DEPENDENCY_ISSUE_CODES.missing,
+  DEPENDENCY_ISSUE_CODES.ancestor,
   DEPENDENCY_ISSUE_CODES.skipped,
   DEPENDENCY_ISSUE_CODES.violation,
   DEPENDENCY_ISSUE_CODES.overrun,
@@ -50,13 +52,14 @@ const CODE_ORDER = [
 
 /**
  * @typedef {Object} DependencyIssue
- * @property {"dependency-cycle"|"self-dependency"|"predecessor-missing"|"predecessor-occurrence-skipped"|"dependency-violation"|"fixed-milestone-overrun"} code
+ * @property {"dependency-cycle"|"self-dependency"|"predecessor-missing"|"predecessor-ancestor"|"predecessor-occurrence-skipped"|"dependency-violation"|"fixed-milestone-overrun"} code
  * @property {"error"|"warning"} severity - 循環（自己依存を含む）・存在しない先行は error、日程の矛盾は warning
  * @property {string[]} ids - 警告を表示するタスクのID（循環はその循環に含まれる全タスク、それ以外は1件）
  * @property {Object} params - 表示用メッセージのパラメータ（src/lib/i18n.js の formatDependencyIssueMessage が使う。
  *   タスク名は名前が空なら null。循環以外は、対象タスク自身の名前を含まない）
  *   - dependency-cycle: {route: {id, name}[], memberEdges: {childId, childName, parentId, parentName}[]}
  *   - self-dependency: {}
+ *   - predecessor-ancestor: {predName, label}（自分の祖先への条件は計算対象外）
  *   - predecessor-missing: {predecessorId}
  *   - predecessor-occurrence-skipped: {predName, skippedOccurrenceCount}（特定回またはシリーズ内のスキップが未達成）
  *   - dependency-violation: {side: "start"|"finish", predName, label, required, actual}
@@ -423,6 +426,29 @@ export function detectDependencyIssues(tasks, schedule = null, cal = null) {
       predecessorId,
       params: { predecessorId: predecessorOccurrenceDate ? `${predecessorSeriesId} [${predecessorOccurrenceDate}]` : predecessorId,
         ...(predecessorOccurrenceDate ? { predecessorSeriesId, predecessorOccurrenceDate } : {}) },
+    });
+  });
+
+  // effectivePredecessors intentionally drops links to the task's own
+  // ancestors. Explain the ignored link without classifying it as a cycle or
+  // changing the calculation. Report a series default only once and only if
+  // an active occurrence actually inherits it.
+  const checkedDefaults = new Set();
+  list.forEach(task => {
+    if (!task.parentId || !task.predecessors?.length) return;
+    const series = isOccurrenceTask(task) ? byId[task.seriesId] : null;
+    const inherited = series && !Array.isArray(series.occurrenceOverrides?.[task.occurrenceDate]?.predecessors);
+    if (inherited && checkedDefaults.has(series.id)) return;
+    if (inherited) checkedDefaults.add(series.id);
+    const owner = series || task; // The series itself is covered by self-dependency.
+    const ancestors = new Set(ancestorChain(byId, owner.id).map(group => group.id));
+    task.predecessors.forEach((dep, predecessorIndex) => {
+      if (!ancestors.has(dep.id)) return;
+      issues.push({
+        code: DEPENDENCY_ISSUE_CODES.ancestor, severity: "warning", blocking: false,
+        ids: [inherited ? series.id : task.id], predecessorId: dep.id, predecessorIndex,
+        params: { predName: taskName(byId[dep.id], dep.id), label: formatDepLabel(dep) },
+      });
     });
   });
 

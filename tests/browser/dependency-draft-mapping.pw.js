@@ -175,6 +175,27 @@ async function pasteStructuredRow(locator, data) {
   }, data);
 }
 
+test("a protected recurring row rejects a different origin without clearing the dependency draft", async ({ page }, testInfo) => {
+  const tasks = plan();
+  tasks[3] = { ...tasks[3], startDate: "2027-04-05", predecessors: [fsA],
+    recurrence: { frequency: "daily", interval: 1, endDate: "2027-04-06" } };
+  await load(page, tasks);
+  const copy = await copyStructuredRow(page, "c");
+  await invalidDraft(page, "1SS+1, bad");
+  expect(await pasteStructuredRow(dependency(page), copy)).toBe(true);
+  await expect(page.getByText(/This paste was not applied/)).toBeVisible();
+  await expect(dependency(page)).toHaveValue("1SS+1, bad");
+  await expect(dependency(page)).toHaveAttribute("aria-invalid", "true");
+  await expect(button(page, "Undo")).toBeDisabled();
+  await expectSavedDeps(page, [fsA]);
+  await testInfo.attach("preserved-dependency-draft.png", { body: await page.screenshot(), contentType: "image/png" });
+  await dependency(page).fill("1SS+1");
+  await dependency(page).press("Tab");
+  await expectSavedDeps(page, [{ id: "a", type: "SS", lag: 1 }]);
+  await button(page, "Undo").click();
+  await expectSavedDeps(page, [fsA]);
+});
+
 test("structured row copies omit private notes and retain the same predecessor after reordering", async ({ page }) => {
   const tasks = plan();
   tasks[2].notes = "Hidden note for synthetic test";

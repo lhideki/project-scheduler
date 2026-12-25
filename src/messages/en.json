@@ -141,6 +141,7 @@
       "dependency-cycle": "Circular dependency",
       "self-dependency": "Circular dependency (self)",
       "predecessor-missing": "Missing predecessor",
+      "predecessor-ancestor": "Ignored ancestor dependency",
       "dependency-violation": "Start date conflict",
       "fixed-milestone-overrun": "Fixed date overrun",
       "recurrence-truncated": "Recurrence calculation limit",
@@ -169,6 +170,7 @@
       "invalidRecurrence": "This recurring task has invalid settings. Review the start date, repeat rule and calculation period.",
       "occurrenceContext": "Occurrence originally on {occurrenceDate, date, short}: {reason}",
       "recurrenceEmpty": "The recurrence rule produces no occurrences from {origin, date, ymd} through {calculationEndDate, date, ymd}. Review the weekdays, month mode or calculation period.",
+      "ancestor": "This task belongs to “{predName}”, so the scheduler ignores the {label} link to that group. Check the WBS hierarchy or choose a different predecessor.",
       "predecessorSkipped": "Predecessor “{predName}” is skipped or includes skipped occurrences; this dependency remains unmet."
     },
     "tooltipLine": "{label}: {message}"
@@ -231,7 +233,9 @@
     "newTaskName": "New task",
     "newMilestoneName": "New milestone",
     "newTaskPlaceholder": "Type a new task and press Enter",
-    "confirmDelete": "Delete \"{name}\"? Its child tasks, if any, will also be deleted.",
+    "confirmDelete": "Delete WBS {number} \"{name}\"?",
+    "deleteDescendants": "This will also delete {count, plural, one {# subtask} other {# subtasks}}.",
+    "deleteDependencies": "This will remove {links, plural, one {# saved dependency} other {# saved dependencies}} from {affected, plural, one {# remaining task} other {# remaining tasks}}.",
     "paneLabel": "WBS width",
     "paneKeys": "Use Left and Right to resize. Home gives the chart more room. End expands the WBS. Enter restores automatic width.",
     "paneResizeTitle": "Drag to resize the pane (double-click to reset to auto width)",
@@ -461,7 +465,10 @@
     "renameTitle": "Click to rename the version",
     "restoreTitle": "Restore this version’s tasks, resources, sprints, calendar, and saved leveling setting",
     "restoreUnsupportedTitle": "This version was saved in an old format and cannot be restored",
-    "compare": "Version comparison"
+    "compare": "Version comparison",
+    "inspectTask": "Saved dates for comparison row {row} · {name}",
+    "absent": "No matching task in this version",
+    "missingDate": "Not recorded"
   },
   "network": {
     "tidy": "Auto layout",

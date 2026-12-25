@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeStoredProject, restoreStoredProject } from "./storedProject.js";
+import { normalizeReloadBackup, normalizeStoredProject, restoreStoredProject } from "./storedProject.js";
 import { makeCalendar } from "./calendar.js";
 
 describe("stored projects", () => {
@@ -55,6 +55,29 @@ describe("stored projects", () => {
   });
 });
 
+describe("download-only reload backups", () => {
+  const task = { id: "t", name: "Legacy task", parentId: null, order: 0, sprintId: "later", startDate: "2027-04-01" };
+  const project = {
+    projectName: "Before reload", tasks: [task], resources: [], levelingOn: false,
+    sprints: [{ id: "later", name: "Later", order: 0, startDate: "2027-04-12", endDate: "2027-04-16" }],
+    calendarExceptions: [{ date: "", type: "holiday" }],
+  };
+
+  it("preserves raw edits and unfinished fields while browser restoration still migrates", () => {
+    const copy = normalizeReloadBackup(project, []);
+    expect(copy).toMatchObject({ ...project, schemaVersion: 1, versions: [] });
+    expect(copy.tasks).toEqual([task]);
+    expect(copy.tasks[0]).not.toBe(task);
+    expect(normalizeStoredProject(project, []).tasks[0].sprintIds).toEqual(["later"]);
+  });
+
+  it("rejects incomplete or malformed copies instead of filling missing collections", () => {
+    expect(() => normalizeReloadBackup({ ...project, tasks: [null] }, [])).toThrow("invalid_project_json");
+    expect(() => normalizeReloadBackup({ ...project, resources: undefined }, [])).toThrow("invalid_project_json");
+    expect(() => normalizeReloadBackup(project, [null])).toThrow("invalid_project_json");
+  });
+});
+
 describe("recovering a stored plan and its versions", () => {
   const loaded = value => ({ status: "loaded", value });
   const missing = { status: "missing" };
@@ -67,6 +90,26 @@ describe("recovering a stored plan and its versions", () => {
     const result = restoreStoredProject(missing, history, seed);
     expect(result.recovery).toBeNull();
     expect(result.data.tasks).toEqual(seed.tasks);
+  });
+
+  it("uses sample resources only when opening the actual sample", () => {
+    const demo = { ...seed, resources: [{ id: "demo", name: "Example", weeklyCapacity: 5, monthlyCapacity: 20 }] };
+    expect(restoreStoredProject(missing, missing, demo).data.resources).toEqual(demo.resources);
+    const task = { id: "local", name: "Local", parentId: null, order: 0, assigneeId: "former" };
+    for (const tasks of [[], [task]]) {
+      const old = { tasks };
+      const result = restoreStoredProject(loaded(old), loaded(versions), demo);
+      expect(result.recovery).toBeNull();
+      expect(result.data.resources).toEqual([]);
+      expect(result.data.versions[0].id).toBe(versions[0].id);
+      if (tasks.length) expect(result.data.tasks[0].assigneeId).toBe("former");
+      expect(old).not.toHaveProperty("resources");
+      const recovery = restoreStoredProject(loaded(old), failed, demo);
+      expect(recovery.recovery).toBe("planOnly");
+      expect(recovery.data.resources).toEqual([]);
+    }
+    const malformed = restoreStoredProject(loaded({ tasks: [], resources: null }), loaded(versions), demo);
+    expect(malformed.recovery).toBe("historyOnly");
   });
 
   it("accepts an empty legacy plan with no history key", () => {
