@@ -2,13 +2,14 @@ import { normalizeImportedProject, normalizeProjectVersions } from "./exportUtil
 import { migrateSprintIds } from "./taskTree.js";
 
 /** ローカル保存の旧形式のみを現行検証へ渡す。tasks: [] は保存済み計画として扱う。 */
-export function normalizeStoredProject(project, versions, fallbackResources = []) {
+export function normalizeStoredProject(project, versions) {
   const candidate = {
     schemaVersion: 1,
     exportedAt: new Date().toISOString(),
     projectName: project.projectName,
     tasks: project.tasks,
-    resources: project.resources === undefined ? fallbackResources : project.resources,
+    // An old local plan may omit resources. Only a fresh sample owns the sample people.
+    resources: project.resources === undefined ? [] : project.resources,
     sprints: project.sprints === undefined ? [] : project.sprints,
     versions,
     levelingOn: project.levelingOn === undefined ? false : project.levelingOn,
@@ -43,7 +44,7 @@ export function restoreStoredProject(projectRead, versionsRead, seed) {
   const fresh = projectRead.status === "missing" && versions?.length === 0;
   let project = null;
   if (projectRead.status === "loaded" || fresh) {
-    try { project = normalizeStoredProject(fresh ? seed : projectRead.value, [], seed.resources); }
+    try { project = normalizeStoredProject(fresh ? seed : projectRead.value, []); }
     catch (error) { issues.push(error.issues || []); }
   }
 

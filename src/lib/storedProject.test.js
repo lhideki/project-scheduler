@@ -92,6 +92,26 @@ describe("recovering a stored plan and its versions", () => {
     expect(result.data.tasks).toEqual(seed.tasks);
   });
 
+  it("uses sample resources only when opening the actual sample", () => {
+    const demo = { ...seed, resources: [{ id: "demo", name: "Example", weeklyCapacity: 5, monthlyCapacity: 20 }] };
+    expect(restoreStoredProject(missing, missing, demo).data.resources).toEqual(demo.resources);
+    const task = { id: "local", name: "Local", parentId: null, order: 0, assigneeId: "former" };
+    for (const tasks of [[], [task]]) {
+      const old = { tasks };
+      const result = restoreStoredProject(loaded(old), loaded(versions), demo);
+      expect(result.recovery).toBeNull();
+      expect(result.data.resources).toEqual([]);
+      expect(result.data.versions[0].id).toBe(versions[0].id);
+      if (tasks.length) expect(result.data.tasks[0].assigneeId).toBe("former");
+      expect(old).not.toHaveProperty("resources");
+      const recovery = restoreStoredProject(loaded(old), failed, demo);
+      expect(recovery.recovery).toBe("planOnly");
+      expect(recovery.data.resources).toEqual([]);
+    }
+    const malformed = restoreStoredProject(loaded({ tasks: [], resources: null }), loaded(versions), demo);
+    expect(malformed.recovery).toBe("historyOnly");
+  });
+
   it("accepts an empty legacy plan with no history key", () => {
     expect(restoreStoredProject(loaded(project), missing, seed)).toMatchObject({
       data: { ...project, versions: [] }, recovery: null,
