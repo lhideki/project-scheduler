@@ -245,10 +245,14 @@ function duplicateIds(values, path, kind, issues) {
 /** Shared adaptation of dependency diagnostics. Keep route separately from the
  * JSON location so every project issue uses the same path contract. */
 export function projectDependencyIssue(value, tasks, path = "tasks") {
-  const { params, path: dependencyPath, predecessorIndex, ...detail } = value;
-  const index = tasks.findIndex(task => task.id === value.ids[0]);
+  const { params, path: dependencyPath, predecessorIndex, predecessorOwnerId, ...detail } = value;
+  // The message identifies the affected task. Its editable condition may
+  // belong to a group above it rather than to its own row or occurrence.
+  const subjectIndex = tasks.findIndex(task => task.id === value.ids[0]);
+  const subject = tasks[subjectIndex];
+  const index = predecessorOwnerId ? tasks.findIndex(task => task.id === predecessorOwnerId) : subjectIndex;
   const task = tasks[index];
-  const occurrenceDate = params?.occurrenceDate;
+  const occurrenceDate = predecessorOwnerId ? null : params?.occurrenceDate;
   const override = occurrenceDate && task?.occurrenceOverrides?.[occurrenceDate];
   const hasOverrideDeps = override && Object.hasOwn(override, "predecessors");
   const predecessors = hasOverrideDeps ? override.predecessors : task?.predecessors;
@@ -263,7 +267,7 @@ export function projectDependencyIssue(value, tasks, path = "tasks") {
     ...(dependencyPath ? { dependencyPath } : {}),
     ...(value.code === "dependency-cycle" || value.code === "self-dependency" ? { blocking: false } : {}),
     messageKey: "projectValidation.dependency",
-    params: { ...params, subjectName: task?.name || task?.id || null },
+    params: { ...params, subjectName: subject?.name || subject?.id || null },
   };
 }
 

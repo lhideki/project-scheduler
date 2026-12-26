@@ -217,6 +217,54 @@ function conflictingProject() {
 }
 
 describe("validateProject（validate コマンドの本体）", () => {
+  const first = { id: "build", type: "FS", lag: 1 };
+  const later = { id: "build", type: "SS", lag: 15 };
+  function parallelPlan(extra = {}) {
+    return buildProjectExport([
+      { id: "build", name: "Build", parentId: null, order: 0, duration: 1, startDate: "2027-04-01" },
+      { id: "work", name: "Package", parentId: null, order: 1, duration: 1, startDate: "2027-04-13",
+        predecessors: [first, later], ...extra },
+    ], [], [], [], false);
+  }
+
+  it("points to the condition that failed, not the first link from the same source", () => {
+    for (const fixed of [false, true]) {
+      const plan = parallelPlan(fixed ? { milestone: true, milestoneMode: "fixed", duration: 0, fixedDate: "2027-04-13" } : {});
+      const before = JSON.stringify(plan);
+      const code = fixed ? "fixed-milestone-overrun" : "dependency-violation";
+      const expected = { code, path: "tasks[1].predecessors[1].id", ids: ["work"], requiredDate: "2027-04-22" };
+      for (const leveling of fixed ? [false, true] : [false]) {
+        const report = validateProject(plan, { leveling });
+        expect(report.issues).toMatchObject([expected]);
+        expect(computeSchedule(plan, { leveling, respectManualPins: true }).dependencyIssues).toMatchObject([expected]);
+        expect(report.issues[0]).not.toHaveProperty("predecessorIndex");
+      }
+      expect(JSON.stringify(plan)).toBe(before);
+      plan.tasks[1].predecessors.reverse();
+      expect(validateProject(plan).issues[0].path).toBe("tasks[1].predecessors[0].id");
+    }
+  });
+
+  it("reports an inherited link at its group while keeping the affected child's name and ID", () => {
+    const plan = parallelPlan({ parentId: "group", predecessors: [first] });
+    plan.tasks.push({ id: "group", name: "Batch", parentId: null, order: 1, predecessors: [first, later] });
+    const issue = validateProject(plan).issues.find(i => i.code === "dependency-violation");
+    expect(issue).toMatchObject({ path: "tasks[2].predecessors[1].id", ids: ["work"],
+      params: { label: "SS+15", subjectName: "Package" } });
+    expect(issue).not.toHaveProperty("predecessorOwnerId");
+  });
+
+  it("keeps the original slot on series defaults and on individual dates after expansion", () => {
+    const plan = parallelPlan({ recurrence: { frequency: "daily", interval: 1, endDate: "2027-04-14" },
+      occurrenceOverrides: { "2027-04-14": { predecessors: [first, first, later] } },
+    });
+    const issues = validateProject(plan).issues.filter(i => i.code === "dependency-violation");
+    expect(issues.map(i => [i.params.occurrenceDate, i.path])).toEqual([
+      ["2027-04-13", "tasks[1].predecessors[1].id"],
+      ["2027-04-14", "tasks[1].occurrenceOverrides.2027-04-14.predecessors[2].id"],
+    ]);
+  });
+
   it("正常な seed データでは、平準化 ON/OFF のどちらでも issue を返さない", () => {
     for (const leveling of [false, true]) {
       const r = validateProject(seedProject(), { leveling });
