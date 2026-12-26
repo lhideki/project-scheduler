@@ -1221,6 +1221,7 @@ var DEPENDENCY_ISSUE_CODES = Object.freeze({
   cycle: "dependency-cycle",
   self: "self-dependency",
   missing: "predecessor-missing",
+  ancestor: "predecessor-ancestor",
   skipped: "predecessor-occurrence-skipped",
   violation: "dependency-violation",
   overrun: "fixed-milestone-overrun",
@@ -1236,6 +1237,7 @@ var CODE_ORDER = [
   DEPENDENCY_ISSUE_CODES.cycle,
   DEPENDENCY_ISSUE_CODES.self,
   DEPENDENCY_ISSUE_CODES.missing,
+  DEPENDENCY_ISSUE_CODES.ancestor,
   DEPENDENCY_ISSUE_CODES.skipped,
   DEPENDENCY_ISSUE_CODES.violation,
   DEPENDENCY_ISSUE_CODES.overrun,
@@ -1520,6 +1522,28 @@ function detectDependencyIssues(tasks, schedule = null, cal = null) {
         predecessorId: predecessorOccurrenceDate ? `${predecessorSeriesId} [${predecessorOccurrenceDate}]` : predecessorId,
         ...predecessorOccurrenceDate ? { predecessorSeriesId, predecessorOccurrenceDate } : {}
       }
+    });
+  });
+  const checkedDefaults = /* @__PURE__ */ new Set();
+  list.forEach((task) => {
+    if (!task.parentId || !task.predecessors?.length) return;
+    const series = isOccurrenceTask(task) ? byId[task.seriesId] : null;
+    const inherited = series && !Array.isArray(series.occurrenceOverrides?.[task.occurrenceDate]?.predecessors);
+    if (inherited && checkedDefaults.has(series.id)) return;
+    if (inherited) checkedDefaults.add(series.id);
+    const owner = series || task;
+    const ancestors = new Set(ancestorChain(byId, owner.id).map((group) => group.id));
+    task.predecessors.forEach((dep, predecessorIndex) => {
+      if (!ancestors.has(dep.id)) return;
+      issues.push({
+        code: DEPENDENCY_ISSUE_CODES.ancestor,
+        severity: "warning",
+        blocking: false,
+        ids: [inherited ? series.id : task.id],
+        predecessorId: dep.id,
+        predecessorIndex,
+        params: { predName: taskName(byId[dep.id], dep.id), label: formatDepLabel(dep) }
+      });
     });
   });
   list.forEach((task) => {
@@ -4487,6 +4511,7 @@ var ja_default = {
       "dependency-cycle": "\u5FAA\u74B0\u53C2\u7167",
       "self-dependency": "\u5FAA\u74B0\u53C2\u7167\uFF08\u81EA\u5DF1\u4F9D\u5B58\uFF09",
       "predecessor-missing": "\u5B58\u5728\u3057\u306A\u3044\u5148\u884C\u30BF\u30B9\u30AF",
+      "predecessor-ancestor": "\u4E0A\u4F4D\u30B0\u30EB\u30FC\u30D7\u3078\u306E\u4F9D\u5B58\u306F\u8A08\u7B97\u5BFE\u8C61\u5916",
       "dependency-violation": "\u958B\u59CB\u65E5\u3068\u306E\u77DB\u76FE",
       "fixed-milestone-overrun": "\u56FA\u5B9A\u671F\u65E5\u306E\u8D85\u904E",
       "recurrence-truncated": "\u7E70\u308A\u8FD4\u3057\u8A08\u7B97\u306E\u4E0A\u9650",
@@ -4515,6 +4540,7 @@ var ja_default = {
       invalidRecurrence: "\u3053\u306E\u7E70\u308A\u8FD4\u3057\u30BF\u30B9\u30AF\u306E\u8A2D\u5B9A\u306B\u4E0D\u5099\u304C\u3042\u308A\u307E\u3059\u3002\u958B\u59CB\u65E5\u30FB\u7E70\u308A\u8FD4\u3057\u30EB\u30FC\u30EB\u30FB\u8A08\u7B97\u671F\u9593\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
       occurrenceContext: "\u5143\u306E\u4E88\u5B9A\u65E5 {occurrenceDate, date, short} \u306E\u56DE: {reason}",
       recurrenceEmpty: "{origin, date, ymd}\u301C{calculationEndDate, date, ymd}\u306E\u671F\u9593\u5185\u306B\u767A\u751F\u3059\u308B\u56DE\u304C\u3042\u308A\u307E\u305B\u3093\u3002\u66DC\u65E5\u30FB\u6708\u5185\u306E\u65E5\u4ED8\u30FB\u8A08\u7B97\u671F\u9593\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+      ancestor: "\u300C{predName}\u300D\u306F\u3053\u306E\u30BF\u30B9\u30AF\u3092\u542B\u3080\u4E0A\u4F4D\u30B0\u30EB\u30FC\u30D7\u306E\u305F\u3081\u3001\u4F9D\u5B58\u6761\u4EF6 {label} \u306F\u65E5\u7A0B\u8A08\u7B97\u306B\u53CD\u6620\u3055\u308C\u307E\u305B\u3093\u3002WBS\u306E\u968E\u5C64\u307E\u305F\u306F\u5148\u884C\u30BF\u30B9\u30AF\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
       predecessorSkipped: "\u5148\u884C\u30BF\u30B9\u30AF\u300C{predName}\u300D\u306B\u30B9\u30AD\u30C3\u30D7\u3055\u308C\u305F\u56DE\u304C\u3042\u308B\u305F\u3081\u3001\u3053\u306E\u4F9D\u5B58\u6761\u4EF6\u306F\u672A\u9054\u6210\u3067\u3059\u3002"
     },
     tooltipLine: "{label}: {message}"
@@ -5170,6 +5196,7 @@ var en_default = {
       "dependency-cycle": "Circular dependency",
       "self-dependency": "Circular dependency (self)",
       "predecessor-missing": "Missing predecessor",
+      "predecessor-ancestor": "Ignored ancestor dependency",
       "dependency-violation": "Start date conflict",
       "fixed-milestone-overrun": "Fixed date overrun",
       "recurrence-truncated": "Recurrence calculation limit",
@@ -5198,6 +5225,7 @@ var en_default = {
       invalidRecurrence: "This recurring task has invalid settings. Review the start date, repeat rule and calculation period.",
       occurrenceContext: "Occurrence originally on {occurrenceDate, date, short}: {reason}",
       recurrenceEmpty: "The recurrence rule produces no occurrences from {origin, date, ymd} through {calculationEndDate, date, ymd}. Review the weekdays, month mode or calculation period.",
+      ancestor: "This task belongs to \u201C{predName}\u201D, so the scheduler ignores the {label} link to that group. Check the WBS hierarchy or choose a different predecessor.",
       predecessorSkipped: "Predecessor \u201C{predName}\u201D is skipped or includes skipped occurrences; this dependency remains unmet."
     },
     tooltipLine: "{label}: {message}"
@@ -5815,6 +5843,8 @@ function dependencyIssueReason(t, issue2) {
       return t("dependencyIssues.message.invalidRecurrence");
     case "self-dependency":
       return t("dependencyIssues.message.self");
+    case "predecessor-ancestor":
+      return t("dependencyIssues.message.ancestor", { predName: name(p.predName), label: p.label });
     case "predecessor-missing":
       return t("dependencyIssues.message.missing", { predecessorId: p.predecessorId });
     case "predecessor-occurrence-skipped":
@@ -6141,14 +6171,14 @@ function duplicateIds(values, path, kind, issues) {
   return seen;
 }
 function projectDependencyIssue(value, tasks, path = "tasks") {
-  const { params, path: dependencyPath, ...detail } = value;
+  const { params, path: dependencyPath, predecessorIndex, ...detail } = value;
   const index = tasks.findIndex((task2) => task2.id === value.ids[0]);
   const task = tasks[index];
   const occurrenceDate = params?.occurrenceDate;
   const override = occurrenceDate && task?.occurrenceOverrides?.[occurrenceDate];
   const hasOverrideDeps = override && Object.hasOwn(override, "predecessors");
   const predecessors = hasOverrideDeps ? override.predecessors : task?.predecessors;
-  const depIndex = predecessors?.findIndex((dep) => dep.id === value.predecessorId && (!params?.predecessorOccurrenceDate || dep.occurrenceDate === params.predecessorOccurrenceDate)) ?? -1;
+  const depIndex = predecessorIndex ?? predecessors?.findIndex((dep) => dep.id === value.predecessorId && (!params?.predecessorOccurrenceDate || dep.occurrenceDate === params.predecessorOccurrenceDate)) ?? -1;
   const fieldPath = hasOverrideDeps ? `occurrenceOverrides.${occurrenceDate}.predecessors` : "predecessors";
   const location = index < 0 ? path : ["recurrence-truncated", "recurrence-empty", "invalid-recurrence"].includes(value.code) ? `${path}[${index}].recurrence` : `${path}[${index}].${fieldPath}${depIndex < 0 ? "" : `[${depIndex}].id`}`;
   return {

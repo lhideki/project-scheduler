@@ -245,14 +245,15 @@ function duplicateIds(values, path, kind, issues) {
 /** Shared adaptation of dependency diagnostics. Keep route separately from the
  * JSON location so every project issue uses the same path contract. */
 export function projectDependencyIssue(value, tasks, path = "tasks") {
-  const { params, path: dependencyPath, ...detail } = value;
+  const { params, path: dependencyPath, predecessorIndex, ...detail } = value;
   const index = tasks.findIndex(task => task.id === value.ids[0]);
   const task = tasks[index];
   const occurrenceDate = params?.occurrenceDate;
   const override = occurrenceDate && task?.occurrenceOverrides?.[occurrenceDate];
   const hasOverrideDeps = override && Object.hasOwn(override, "predecessors");
   const predecessors = hasOverrideDeps ? override.predecessors : task?.predecessors;
-  const depIndex = predecessors?.findIndex(dep => dep.id === value.predecessorId && (!params?.predecessorOccurrenceDate || dep.occurrenceDate === params.predecessorOccurrenceDate)) ?? -1;
+  // Repeated links to one source may have different types or lags.
+  const depIndex = predecessorIndex ?? predecessors?.findIndex(dep => dep.id === value.predecessorId && (!params?.predecessorOccurrenceDate || dep.occurrenceDate === params.predecessorOccurrenceDate)) ?? -1;
   const fieldPath = hasOverrideDeps ? `occurrenceOverrides.${occurrenceDate}.predecessors` : "predecessors";
   const location = index < 0 ? path : ["recurrence-truncated", "recurrence-empty", "invalid-recurrence"].includes(value.code)
     ? `${path}[${index}].recurrence`

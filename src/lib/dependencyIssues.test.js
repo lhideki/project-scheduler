@@ -17,6 +17,64 @@ const jaMessage = issue => formatDependencyIssueMessage(tJa, issue);
 const cal = makeCalendar(buildHolidayMap(2024, 2024));
 const PROJECT_START = "2024-01-09";
 
+describe("ignored dependencies on ancestor groups", () => {
+  it("identifies only the owner of the ignored link, without reporting a cycle or moving work", () => {
+    const items = [
+      task({ id: "g", name: "Build" }),
+      task({ id: "branch", parentId: "g" }),
+      task({ id: "leaf", parentId: "branch", predecessors: [fs("g", 1)] }),
+      task({ id: "outside", order: 1, predecessors: [fs("g")] }),
+    ];
+    const warnings = detectDependencyIssues(items);
+    expect(warnings).toMatchObject([{
+      code: "predecessor-ancestor", severity: "warning", blocking: false,
+      ids: ["leaf"], predecessorId: "g", params: { predName: "Build", label: "FS+1" },
+    }]);
+    expect(jaMessage(warnings[0])).toContain("Build");
+    expect(jaMessage(warnings[0])).toContain("FS+1");
+    const without = items.map(t => t.id === "leaf" ? { ...t, predecessors: [] } : t);
+    for (const leveling of [false, true]) {
+      const schedule = displaySchedule(items, { leveling });
+      const other = displaySchedule(without, { leveling });
+      for (const { id } of items) {
+        expect(schedule.get(id).schedStart).toBe(other.get(id).schedStart);
+        expect(schedule.get(id).schedFinish).toBe(other.get(id).schedFinish);
+      }
+    }
+  });
+
+  it("keeps blocking diagnostics before the ignored-link warning on the same row", () => {
+    const issues = detectDependencyIssues([
+      task({ id: "parent" }),
+      task({ id: "work", parentId: "parent", predecessors: [fs("parent"), fs("missing"), fs("work")] }),
+    ]);
+    expect(issues.map(issue => issue.code)).toEqual([
+      "self-dependency", "predecessor-missing", "predecessor-ancestor",
+    ]);
+  });
+
+  it("keeps inherited and individual occurrence diagnostics separate and ignores dormant settings", () => {
+    const parent = task({ id: "g" });
+    const series = task({ id: "s", parentId: "g", startDate: "2027-04-01", predecessors: [fs("g")],
+      recurrence: { frequency: "daily", interval: 1, endDate: "2027-04-03" },
+      occurrenceOverrides: {
+        "2027-04-03": { predecessors: [fs("g", 2)] },
+        "2027-04-05": { predecessors: [fs("g", 3)] },
+      },
+    });
+    const detect = t => detectDependencyIssues([parent, t]).filter(i => i.code === "predecessor-ancestor");
+    const issues = detect(series);
+    expect(issues).toMatchObject([
+      { ids: ["s"], params: { label: "FS" } },
+      { ids: ["s"], params: { occurrenceDate: "2027-04-03", label: "FS+2" } },
+    ]);
+    expect(issues[0].params.occurrenceDate).toBeUndefined();
+    expect(detect({ ...series, recurrence: { ...series.recurrence, endDate: "2027-04-01" },
+      occurrenceOverrides: { "2027-04-01": { predecessors: [] } } })).toEqual([]);
+    expect(detect({ ...series, predecessors: [fs("s")], occurrenceOverrides: {} })).toEqual([]);
+  });
+});
+
 describe("固定期日と後続の開始日", () => {
   const calendar = makeCalendar(buildHolidayMap(2027, 2027));
   const fixed = (id, fixedDate, extra = {}) => task({
